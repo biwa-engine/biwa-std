@@ -99,7 +99,7 @@ fn sys_ui_set_property(
 fn sys_ui_set_property_with_string(
   ui_id: Uint, kind: Uint,
   val_u: Uint, val_i: Int, val_f: Float,
-  val_s: String,
+  val_s_ptr: Uint, val_s_len: Uint,
 ) {{
   local.get 0
   local.get 1
@@ -107,6 +107,7 @@ fn sys_ui_set_property_with_string(
   local.get 3
   local.get 4
   local.get 5
+  local.get 6
   call $sys_ui_set_property_with_string
 }}
 
@@ -176,7 +177,8 @@ fn ui_set_uint_property(ui: UiId, kind: Uint, value: Uint) {
 
 // 文字列の property。数値の枠は使わない。
 fn ui_set_string_property(ui: UiId, kind: Uint, value: String) {
-  sys_ui_set_property_with_string(ui.as_raw(), kind, 0, 0, 0.0, value);
+  sys_ui_set_property_with_string(ui.as_raw(), kind, 0, 0, 0.0, value.host_ptr(), value.host_len());
+  package::string::host_release();
 }
 
 // property を 1 つ設定する。番号 (`PropertyKind`) と値の詰め方はここにしか書かない。

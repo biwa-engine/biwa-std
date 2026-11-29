@@ -112,13 +112,13 @@ impl String: Into[Content] {
 // `Into` を定義している std でだけこれが書ける。
 impl Int: Into[Content] {
   fn into(self) -> Content {
-    Content::Text(TextContent::plain(runtime::int_to_string(self)))
+    Content::Text(TextContent::plain(package::string::int_to_string(self)))
   }
 }
 
 impl Float: Into[Content] {
   fn into(self) -> Content {
-    Content::Text(TextContent::plain(runtime::float_to_string(self)))
+    Content::Text(TextContent::plain(package::string::float_to_string(self)))
   }
 }
 

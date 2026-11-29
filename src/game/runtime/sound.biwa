@@ -161,7 +161,8 @@ fn sys_sound_effect_set_param(effect: Uint, param: Uint, index: Uint, value: Flo
 // loop_end_ms = 0 はファイルの終わり。normalize が 1 ならラウドネス正規化の補正を足す (段 2。それまでエンジンは無視する)。
 [[native(arch="wasm")]]
 fn sys_sound_object_create(
-  path: String,
+  path_ptr: Uint,
+  path_len: Uint,
   bus: Uint,
   volume_db: Float,
   x: Float,
@@ -178,6 +179,7 @@ fn sys_sound_object_create(
   local.get 5
   local.get 6
   local.get 7
+  local.get 8
   call $sys_sound_object_create
 }}
 
@@ -212,8 +214,9 @@ fn sys_sound_object_add_transition(id: Uint, param: Uint, kind: Uint, value: Flo
 
 // 音のファイルの読み込みを先に始める。
 [[native(arch="wasm")]]
-fn sys_sound_preload(path: String) {{
+fn sys_sound_preload(path_ptr: Uint, path_len: Uint) {{
   local.get 0
+  local.get 1
   call $sys_sound_preload
 }}
 
@@ -556,8 +559,9 @@ pub(package) fn sound_object_create(
     Some(end) => end.as_ms(),
     None => 0,
   };
-  SoundObjectId::new(sys_sound_object_create(
-    path,
+  let id = sys_sound_object_create(
+    path.host_ptr(),
+    path.host_len(),
     bus.as_raw(),
     volume.as_db(),
     position.x(),
@@ -565,7 +569,9 @@ pub(package) fn sound_object_create(
     loop_range.start().as_ms(),
     loop_end_ms,
     loudness.as_raw(),
-  ))
+  );
+  package::string::host_release();
+  SoundObjectId::new(id)
 }
 
 pub(package) fn sound_object_add_start(id: SoundObjectId, after: Duration, offset: Duration, repetition: SoundRepetition) {
@@ -605,5 +611,6 @@ pub(package) fn sound_object_add_position_transition(
 }
 
 pub(package) fn sound_preload(path: String) {
-  sys_sound_preload(path);
+  sys_sound_preload(path.host_ptr(), path.host_len());
+  package::string::host_release();
 }
