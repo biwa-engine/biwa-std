@@ -14,6 +14,7 @@
 // ゲームからは `g.play_se(..)` / `g.change_bgm(..)` / `g.sound().buses().se()` のように使う。
 
 import package::string::String;
+import package::ops::Eq;
 import package::option::Option;
 import package::option::Option::Some;
 import package::option::Option::None;
@@ -769,7 +770,7 @@ impl[S] Game[S] {
   // 同じファイルが鳴っていれば何もしない。
   pub fn bgm_change(self, s: Sound, fade: Duration) -> Self {
     let same = match self.bgm.current {
-      Some(cur) => runtime::string_eq(cur.path, s.path),
+      Some(cur) => cur.path.eq(s.path),
       None => FALSE,
     };
     if same {

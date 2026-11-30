@@ -20,7 +20,8 @@
 [[native(arch="wasm")]]
 fn sys_content_push_text(
   ui_id: Uint,
-  text: String,
+  text_ptr: Uint,
+  text_len: Uint,
   speed: Float,
   size_unit: Uint,
   size_value: Float,
@@ -40,6 +41,7 @@ fn sys_content_push_text(
   local.get 7
   local.get 8
   local.get 9
+  local.get 10
   call $sys_content_push_text
 }}
 
@@ -79,15 +81,16 @@ pub(package) fn content_push_text(
   match size {
     Size::Vw(v) => {
       sys_content_push_text(
-        message_area.as_raw(), text, speed, 0, v, weight.weight(),
+        message_area.as_raw(), text.host_ptr(), text.host_len(), speed, 0, v, weight.weight(),
         color.r(), color.g(), color.b(), color.a());
     }
     Size::Vh(v) => {
       sys_content_push_text(
-        message_area.as_raw(), text, speed, 1, v, weight.weight(),
+        message_area.as_raw(), text.host_ptr(), text.host_len(), speed, 1, v, weight.weight(),
         color.r(), color.g(), color.b(), color.a());
     }
   }
+  package::string::host_release();
 }
 
 pub(package) fn content_flush(message_area: UiId) {

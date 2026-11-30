@@ -46,7 +46,8 @@ import package::time::Duration;
 [[native(arch="wasm")]]
 fn sys_canvas_object_create(
   canvas_ui_id: Uint,
-  path: String,
+  path_ptr: Uint,
+  path_len: Uint,
   layer: Uint,
   x: Float,
   y: Float,
@@ -64,6 +65,7 @@ fn sys_canvas_object_create(
   local.get 6
   local.get 7
   local.get 8
+  local.get 9
   call $sys_canvas_object_create
 }}
 
@@ -72,8 +74,11 @@ pub(package) fn canvas_object_create(
   path: String, layer: Uint,
   x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha, theta: Theta,
 ) -> Uint {
-  sys_canvas_object_create(
-    canvas.ui_id().as_raw(), path, layer, x.into(), y.into(), w.into(), h.into(), alpha.into(), theta.into())
+  let id = sys_canvas_object_create(
+    canvas.ui_id().as_raw(), path.host_ptr(), path.host_len(), layer,
+    x.into(), y.into(), w.into(), h.into(), alpha.into(), theta.into());
+  package::string::host_release();
+  id
 }
 
 // `after` ミリ秒後にオブジェクトを消す。
