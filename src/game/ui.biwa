@@ -248,7 +248,8 @@ pub(super) enum UiProperty {
 
 // UI Element のハンドラ (ホストが後で呼ぶ関数)。
 pub(super) enum UiEventHandler[S] {
-  WindowMainScene(Scene[S]),
+  // std の scene のドライバ (`scene::exec`)。ホストが `(Game[S], 根の Scene[S])` で呼ぶ。
+  WindowMainScene(fn(Game[S], Scene[S]) -> Game[S]),
   SceneStartButtonOnClick(fn(WindowHandle) -> Game[S]),
 }
 

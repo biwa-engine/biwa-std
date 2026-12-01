@@ -29,6 +29,7 @@ import package::game::canvas::CanvasObjectHTransition;
 import package::game::canvas::CanvasObjectAlphaTransition;
 import package::game::canvas::CanvasObjectThetaTransition;
 import package::game::ui::CanvasHandle;
+import package::game::ui::UiId;
 import package::time::Duration;
 
 // オブジェクトを canvas に置き、その id を返す。
@@ -94,6 +95,17 @@ fn sys_canvas_object_delete(id: Uint, after: Uint) {{
 
 pub(package) fn canvas_object_delete(id: Uint, after: Duration) {
   sys_canvas_object_delete(id, after.as_ms());
+}
+
+// 出力先の Canvas のオブジェクトをすべて今すぐ消す (scene の切れ目で std が呼ぶ)。
+[[native(arch="wasm")]]
+fn sys_canvas_clear(canvas_ui_id: Uint) {{
+  local.get 0
+  call $sys_canvas_clear
+}}
+
+pub(package) fn canvas_clear(canvas: UiId) {
+  sys_canvas_clear(canvas.as_raw());
 }
 
 // 次の発火 (`timeline_fire`) に備えて遷移を積む。積むだけで何も起きない。

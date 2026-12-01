@@ -1,0 +1,211 @@
+// scene の値・連結 (`-->`)・ドライバ (`docs/scene-chain.md`)。
+//
+// scene を値として使う位置 (`Window::new(scene1, ..)` や `scene1 --> scene2`) は、コンパイラが
+// `scene_new(id, version, <本体>)` の呼び出しに置き換える。`a --> b` は `scene_chain(a, b)` に、
+// scene の中の `#--> x` は `scene_goto(game, x)` になる。
+//
+// scene を実行するのはドライバ (`exec`) だけである。scene の名前を関数として直接呼ぶことはできない。
+// ドライバは scene の木をデータとして辿り、葉 (本体のある scene) を 1 つずつ呼ぶ。
+// 葉の切れ目では、スタックにドライバの枠しか無い。セーブはここを基点にする (`docs/save-data.md`)。
+
+import package::string::String;
+import package::option::Option;
+import package::option::Option::Some;
+import package::option::Option::None;
+import package::collections::Vec;
+import package::time::Duration;
+import package::game::Game;
+import package::game::sound::BgmState;
+import package::game::runtime;
+
+// scene の値。中身は「葉」か「連結」のどちらか。利用者は中を見ない。
+// 作るのはコンパイラ (`scene_new`) と `-->` (`scene_chain`) だけ。
+[[lang="scene"]]
+pub struct Scene[S] {
+  node: SceneNode[S],
+}
+
+enum SceneNode[S] {
+  Leaf(SceneLeaf[S]),
+  // 連結は平たくした葉の列で持つ (`(a --> b) --> c` も `a --> (b --> c)` も [a, b, c])。
+  Chain(Vec[SceneLeaf[S]]),
+}
+
+pub(package) struct SceneLeaf[S] {
+  // `<パッケージ>::<モジュール>::<scene の名前>`。
+  id: String,
+  // scene のソースのハッシュ (空白とコメントを除く)。
+  version: Uint,
+  // scene の本文。
+  body: fn(Game[S]) -> Game[S],
+}
+
+impl[S] SceneLeaf[S] {
+  pub(package) fn id(self) -> String { self.id }
+  pub(package) fn version(self) -> Uint { self.version }
+}
+
+impl[S] Scene[S] {
+  // 葉を順に `out` に積む。
+  fn push_leaves(self, out: Vec[SceneLeaf[S]]) {
+    match self.node {
+      SceneNode::Leaf(leaf) => { out.push(leaf); },
+      SceneNode::Chain(leaves) => {
+        let i = 0;
+        while i < leaves.len() {
+          out.push(leaves.get(i).unwrap());
+          i = i + 1;
+        }
+      },
+    }
+  }
+
+  // 葉の列。
+  pub(package) fn leaves(self) -> Vec[SceneLeaf[S]] {
+    let out: Vec[SceneLeaf[S]] = Vec::new();
+    self.push_leaves(out);
+    out
+  }
+}
+
+// ---- lang item APIs for compiler ----
+
+// scene の名前を値として使う位置の展開先。
+[[lang="scene_new"]]
+fn scene_new[S](id: String, version: Uint, body: fn(Game[S]) -> Game[S]) -> Scene[S] {
+  Scene { node = SceneNode::Leaf(SceneLeaf { id = id, version = version, body = body }) }
+}
+
+// `a --> b` の展開先。
+[[lang="scene_chain"]]
+fn scene_chain[S](a: Scene[S], b: Scene[S]) -> Scene[S] {
+  let leaves: Vec[SceneLeaf[S]] = Vec::new();
+  a.push_leaves(leaves);
+  b.push_leaves(leaves);
+  Scene { node = SceneNode::Chain(leaves) }
+}
+
+// scene の中の `#--> next` の展開先。戻らない (ドライバの `call_leaf` まで throw する)。
+[[lang="scene_goto"]]
+[[native(arch="wasm")]]
+fn scene_goto[S](game: Game[S], next: Scene[S]) {{
+  local.get 0
+  local.get 1
+  throw $biwa.scene_goto
+}}
+
+// ---- ドライバ ----
+
+// 例外の tag と、受けた値を置く global は `game/runtime.biwa` にある (wasm の import より後に置く必要があるため)。
+
+// 実行中の連結の位置。`#-->` で差し替えるたびに 1 段積む。
+pub(package) struct Frame[S] {
+  leaves: Vec[SceneLeaf[S]],
+  next: Uint,
+}
+
+impl[S] Frame[S] {
+  pub(package) fn of(s: Scene[S]) -> Self {
+    Self { leaves = s.leaves(), next = 0 }
+  }
+}
+
+// scene の実行の入口。Window が、`S` を当てはめたこの関数をハンドラ (`main_scene`) としてランタイムに預け、
+// 根の scene を値として預ける。ランタイムは、SceneStartButton の `on_click(window)` が返した `Game[S]` と
+// 根の scene を渡してこれを呼ぶ。
+pub(package) fn exec[S](game: Game[S], root: Scene[S]) -> Game[S] {
+  let stack: Vec[Frame[S]] = Vec::new();
+  stack.push(Frame::of(root));
+  drive(stack, game)
+}
+
+// スタックが尽きるまで葉を実行する。
+pub(package) fn drive[S](stack: Vec[Frame[S]], game: Game[S]) -> Game[S] {
+  let g = game;
+  let next = next_leaf(stack);
+  while next.is_some() {
+    // 葉の切れ目。スタックにはこの drive の枠しか無い。
+    g = run_leaf(stack, next.unwrap(), g);
+    // 出力は scene をまたがない。
+    clear_scene_outputs(g);
+    next = next_leaf(stack);
+  }
+  g
+}
+
+// 尽きた Frame を降ろし、次の葉を取って `next` を進める。
+fn next_leaf[S](stack: Vec[Frame[S]]) -> Option[SceneLeaf[S]] {
+  match stack.pop() {
+    None => None,
+    Some(frame) => {
+      match frame.leaves.get(frame.next) {
+        Some(leaf) => {
+          frame.next = frame.next + 1;
+          stack.push(frame);
+          Some(leaf)
+        },
+        None => next_leaf(stack),
+      }
+    },
+  }
+}
+
+// 葉を 1 つ実行する。`#-->` は例外で戻ってくる。
+fn run_leaf[S](stack: Vec[Frame[S]], leaf: SceneLeaf[S], game: Game[S]) -> Game[S] {
+  let outcome = call_leaf(leaf.body, game);
+  if outcome == 1 {
+    // `#--> next`: 今の葉の残りを next で差し替える。
+    let next: Scene[S] = caught_scene();
+    stack.push(Frame::of(next));
+  }
+  caught_game()
+}
+
+// scene の出力 (文章・canvas・音) を消す。BGM も止まる。
+fn clear_scene_outputs[S](game: Game[S]) {
+  game.window.message_area().clear();
+  runtime::canvas::canvas_clear(game.window.canvas().ui_id());
+  let buses = game.window.sound().buses();
+  buses.bgm().stop_all(Duration::ms(0));
+  buses.ambient().stop_all(Duration::ms(0));
+  buses.se().stop_all(Duration::ms(0));
+  buses.voice().stop_all(Duration::ms(0));
+  game.bgm = BgmState::new();
+}
+
+// 本体を呼ぶ。0 = 普通の終わり、1 = `#-->`、2 = ロード。
+// `Game[S]` は `caught_a` に、`#-->` の行き先は `caught_b` に置く (enum を native から作れないため)。
+[[native(arch="wasm")]]
+fn call_leaf[S](body: fn(Game[S]) -> Game[S], game: Game[S]) -> Uint {{
+  block $goto (result anyref anyref)
+    block $load (result anyref)
+      try_table (catch $biwa.scene_goto $goto) (catch $biwa.scene_load $load)
+        local.get 1
+        local.get 0
+        call_ref %heap:param0%
+        global.set $biwa.caught_a
+        i32.const 0
+        return
+      end
+      unreachable
+    end
+    global.set $biwa.caught_a
+    i32.const 2
+    return
+  end
+  global.set $biwa.caught_b
+  global.set $biwa.caught_a
+  i32.const 1
+}}
+
+[[native(arch="wasm")]]
+fn caught_game[S]() -> Game[S] {{
+  global.get $biwa.caught_a
+  ref.cast %ret%
+}}
+
+[[native(arch="wasm")]]
+fn caught_scene[S]() -> Scene[S] {{
+  global.get $biwa.caught_b
+  ref.cast %ret%
+}}

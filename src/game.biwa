@@ -9,6 +9,7 @@ pub mod image;
 pub mod sound;
 pub mod timeline;
 pub mod ui;
+pub mod driver;
 
 import package::string::String;
 import package::option::Option;
@@ -42,11 +43,9 @@ pub struct Game[S] {
   bgm: BgmState,
 }
 
-// scene の型。scene は `Game[S]` を受け取って (状態を進めた) `Game[S]` を返す関数である。
-//
-// `scene foo(g: MyGame) -> MyGame {{ .. }}` は `Scene[MyGameState]` の値として渡せる
-// (例えば UI の `Window` の `main_scene` に。`docs/ui-api.md` の改訂版)。
-pub type Scene[S] = fn(Game[S]) -> Game[S];
+// scene の値。`scene foo(g: MyGame) -> MyGame {{ .. }}` の名前を値として使うと `Scene[MyGameState]` になる。
+// `a --> b` で連結できる。実行するのは Window (`main_scene`) だけである (`docs/scene-chain.md`)。
+pub import driver::Scene;
 
 impl[S] Game[S] {
   // `window` は `Window::show()` が作ってランタイムに預け、ランタイムが `SceneStartButton` の
@@ -61,6 +60,11 @@ impl[S] Game[S] {
       window = window,
       bgm = BgmState::new(),
     }
+  }
+
+  // ゲームの状態。struct なら中身を書き換えると `Game` の中も変わる (同じ値を指す)。
+  pub fn states(self) -> S {
+    self.states
   }
 
   // Canvas API の出力先。
