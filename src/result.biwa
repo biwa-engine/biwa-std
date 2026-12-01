@@ -1,6 +1,7 @@
 // Result[V, E] 型
 //
 // enum で表現されており、成功または失敗の結果を表す。
+[[serialize]]
 pub enum Result[V, E] {
   Err(E),
   Ok(V),

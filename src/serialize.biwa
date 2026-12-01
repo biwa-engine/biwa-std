@@ -1,0 +1,435 @@
+// 値の直列化 (`docs/serialize.md`)。セーブデータ (`Game[S]` の `S`) を書くのに使う。
+//
+// - struct / enum は、定義に `[[serialize]]` を付けると、コンパイラが `Serialize` と `Deserialize` の impl を生成する。
+//   生成したコードは下の `Serializer` / `Deserializer` / `Slot` / `write` を使う。手で書くことは想定していない。
+// - 基本の型 (`Int`・`Float`・`Bool`・`String`) と `Vec[T]`・`Map[K, V]` は std が実装する。
+//   `Uint` は trait の impl では `Int` と同じ型なので、`Int` と同じに書く (32 bit をそのまま)。
+//   `Option[T]`・`Result[V, E]` は `[[serialize]]` で生成している。
+// - 関数・ホストの id (`UiId` など)・`Game[S]` は直列化できない (`Serialize` を実装しない)。
+//
+// 形式は自己記述で、フィールドとバリアントを**名前で**識別する。フィールドの並べ替え・追加 (読む側が知らないフィールドは読み飛ばす)
+// に耐える。足りないフィールドは `Err` になる。数値はリトルエンディアン、`Float` はビット列のまま書く。
+//
+//   値   := tag:u8 中身
+//   Int  (1) := i32 (`Uint` も)                       Float (3) := f32 のビット列   (2 は欠番)
+//   Bool (4) := u8           String (5) := 長さ:i32 UTF-8
+//   Struct (6)  := 個数:i32 (名前:String 値)*
+//   Variant (7) := 名前:String 個数:i32 (名前:String 値)*      (位置で書くペイロードの名前は `_0`, `_1`, ..)
+//   Seq (8)     := 個数:i32 値*
+//   Map (9)     := 個数:i32 (キー 値)*
+
+import package::option::Option;
+import package::option::Option::Some;
+import package::option::Option::None;
+import package::result::Result;
+import package::result::Result::Ok;
+import package::result::Result::Err;
+import package::string::String;
+import package::collections::Vec;
+import package::collections::Map;
+import package::ops::Eq;
+import package::bytes::ByteBuf;
+
+pub trait Serialize {
+  fn serialize(self, w: Serializer);
+}
+
+pub trait Deserialize {
+  fn deserialize(r: Deserializer) -> Result[Self, DeserializeError];
+}
+
+// 直列化した値。`to_bytes` で作り、`from_bytes` で戻す。中身のバイト列は std の中だけで扱う。
+pub struct Serialized {
+  buf: ByteBuf,
+}
+
+impl Serialized {
+  pub(package) fn buf(self) -> ByteBuf { self.buf }
+  pub(package) fn of(buf: ByteBuf) -> Self { Self { buf = buf } }
+  // バイト数。
+  pub fn len(self) -> Uint { self.buf.len() }
+}
+
+pub fn to_bytes[T: Serialize](value: T) -> Serialized {
+  let w = Serializer { buf = ByteBuf::new() };
+  value.serialize(w);
+  Serialized { buf = w.buf }
+}
+
+pub fn from_bytes[T: Deserialize](data: Serialized) -> Result[T, DeserializeError] {
+  from_buf(data.buf, 0)
+}
+
+// `buf` の `at` から 1 つの値を読む (セーブファイルの中の一部を読むのに使う)。
+pub(package) fn from_buf[T: Deserialize](buf: ByteBuf, at: Uint) -> Result[T, DeserializeError] {
+  let r = Deserializer { buf = buf, pos = at, error = None, field = "", variant = "", count = 0 };
+  T::deserialize(r)
+}
+
+// 読めなかった理由。
+pub struct DeserializeError {
+  message: String,
+}
+
+impl DeserializeError {
+  pub fn message(self) -> String { self.message }
+  pub(package) fn new(message: String) -> Self { Self { message = message } }
+}
+
+// ---- 書く ----
+
+// 値を書き出す先。
+pub struct Serializer {
+  buf: ByteBuf,
+}
+
+impl Serializer {
+  pub(package) fn buf(self) -> ByteBuf { self.buf }
+
+  pub fn int(self, v: Int) { self.buf.push_u8(1); self.buf.push_i32(v); }
+  pub fn float(self, v: Float) { self.buf.push_u8(3); self.buf.push_f32(v); }
+  pub fn bool(self, v: Bool) {
+    self.buf.push_u8(4);
+    if v { self.buf.push_u8(1); } else { self.buf.push_u8(0); }
+  }
+  pub fn string(self, v: String) { self.buf.push_u8(5); self.buf.push_string(v); }
+
+  // struct を書き始める。続けて `count` 個の (`field(名前)`, 値) を書く。
+  pub fn begin_struct(self, count: Uint) { self.buf.push_u8(6); self.buf.push_i32(uint_bits(count)); }
+  pub fn field(self, name: String) { self.buf.push_string(name); }
+
+  // enum のバリアントを書き始める。続けて `count` 個の (`field(名前)`, 値) を書く。
+  pub fn begin_variant(self, name: String, count: Uint) {
+    self.buf.push_u8(7);
+    self.buf.push_string(name);
+    self.buf.push_i32(uint_bits(count));
+  }
+
+  pub fn begin_seq(self, count: Uint) { self.buf.push_u8(8); self.buf.push_i32(uint_bits(count)); }
+  pub fn begin_map(self, count: Uint) { self.buf.push_u8(9); self.buf.push_i32(uint_bits(count)); }
+}
+
+// 生成したコードが、trait を import せずに値を書くための入口。
+pub fn write[T: Serialize](w: Serializer, value: T) {
+  value.serialize(w);
+}
+
+// ---- 読む ----
+
+// 値を読み出す元。誤りは最初の 1 つを中に覚え、以降の読み出しは既定の値を返す
+// (生成したコードは最後に `failed()` を見る)。
+pub struct Deserializer {
+  buf: ByteBuf,
+  pos: Uint,
+  error: Option[DeserializeError],
+  // 直近に読んだフィールドの名前・バリアントの名前・個数。
+  field: String,
+  variant: String,
+  count: Uint,
+}
+
+impl Deserializer {
+  pub(package) fn pos(self) -> Uint { self.pos }
+
+  pub fn failed(self) -> Bool { self.error.is_some() }
+
+  // `i < n` で、まだ誤りが無い (読み続けてよい)。
+  pub fn more(self, i: Uint, n: Uint) -> Bool {
+    if self.failed() { FALSE } else { i < n }
+  }
+
+  // 誤りを覚える (最初のものだけ)。
+  pub fn fail(self, message: String) {
+    if self.error.is_none() {
+      self.error = Some(DeserializeError { message = message });
+    }
+  }
+
+  pub fn ok[V](self, value: V) -> Result[V, DeserializeError] {
+    match self.error {
+      Some(e) => Err(e),
+      None => Ok(value),
+    }
+  }
+
+  pub fn err[V](self) -> Result[V, DeserializeError] {
+    match self.error {
+      Some(e) => Err(e),
+      None => Err(DeserializeError { message = "unknown error" }),
+    }
+  }
+
+  fn u8(self) -> Uint {
+    match self.buf.get_u8(self.pos) {
+      Some(v) => { self.pos = self.pos + 1; v },
+      None => { self.fail("unexpected end of data"); 0 },
+    }
+  }
+
+  fn i32(self) -> Int {
+    match self.buf.get_i32(self.pos) {
+      Some(v) => { self.pos = self.pos + 4; v },
+      None => { self.fail("unexpected end of data"); 0 },
+    }
+  }
+
+  fn count_field(self) -> Uint {
+    let n = self.i32();
+    if n < 0 {
+      self.fail("negative length");
+      0
+    } else {
+      int_as_uint(n)
+    }
+  }
+
+  fn raw_string(self) -> String {
+    match self.buf.get_string(self.pos) {
+      Some(s) => { self.pos = self.pos + 4 + s.byte_len(); s },
+      None => { self.fail("broken string"); "" },
+    }
+  }
+
+  // 次の値の種類が `tag` であることを確かめて読み進める。
+  fn expect(self, tag: Uint, what: String) -> Bool {
+    if self.failed() {
+      FALSE
+    } else {
+      let t = self.u8();
+      if t == tag {
+        TRUE
+      } else {
+        self.fail("expected ".concat(what));
+        FALSE
+      }
+    }
+  }
+
+  pub fn int(self) -> Int { if self.expect(1, "an Int") { self.i32() } else { 0 } }
+  pub fn float(self) -> Float {
+    if self.expect(3, "a Float") {
+      match self.buf.get_f32(self.pos) {
+        Some(v) => { self.pos = self.pos + 4; v },
+        None => { self.fail("unexpected end of data"); 0.0 },
+      }
+    } else {
+      0.0
+    }
+  }
+  pub fn bool(self) -> Bool { if self.expect(4, "a Bool") { self.u8() == 1 } else { FALSE } }
+  pub fn string(self) -> String { if self.expect(5, "a String") { self.raw_string() } else { "" } }
+
+  // struct を読み始め、フィールドの個数を返す。`type_name` は誤りの文に使う。
+  pub fn begin_struct(self, type_name: String) -> Uint {
+    if self.expect(6, "a struct ".concat(type_name)) { self.count_field() } else { 0 }
+  }
+
+  // 次のフィールドの名前を読む。`field_is` で比べる。
+  pub fn next_field(self) {
+    self.field = self.raw_string();
+  }
+
+  pub fn field_is(self, name: String) -> Bool { self.field.eq(name) }
+
+  // enum のバリアントを読み始める。`variant_is` で比べ、`count()` 個のフィールドが続く。
+  pub fn begin_variant(self, type_name: String) {
+    if self.expect(7, "an enum ".concat(type_name)) {
+      self.variant = self.raw_string();
+      self.count = self.count_field();
+    }
+  }
+
+  pub fn variant_is(self, name: String) -> Bool { self.variant.eq(name) }
+  pub fn count(self) -> Uint { self.count }
+
+  pub fn unknown_variant[V](self, type_name: String) -> Result[V, DeserializeError] {
+    self.fail("unknown variant ".concat(self.variant).concat(" of ").concat(type_name));
+    self.err()
+  }
+
+  pub fn begin_seq(self) -> Uint { if self.expect(8, "a sequence") { self.count_field() } else { 0 } }
+  pub fn begin_map(self) -> Uint { if self.expect(9, "a map") { self.count_field() } else { 0 } }
+
+  // 知らないフィールドの値を読み飛ばす。
+  pub fn skip(self) {
+    if self.failed() {
+    } else {
+      let tag = self.u8();
+      if tag == 0 {
+        self.fail("unknown value tag");
+      } else {
+      if tag <= 3 {
+        self.pos = self.pos + 4;
+      } else {
+        if tag == 4 {
+          self.pos = self.pos + 1;
+        } else {
+          if tag == 5 {
+            self.raw_string();
+          } else {
+            if tag == 6 {
+              self.skip_fields(self.count_field());
+            } else {
+              if tag == 7 {
+                self.raw_string();
+                self.skip_fields(self.count_field());
+              } else {
+                if tag == 8 {
+                  self.skip_values(self.count_field());
+                } else {
+                  if tag == 9 {
+                    self.skip_values(self.count_field() * 2);
+                  } else {
+                    self.fail("unknown value tag");
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      }
+    }
+  }
+
+  fn skip_fields(self, n: Uint) {
+    let i = 0;
+    while self.more(i, n) {
+      self.raw_string();
+      self.skip();
+      i = i + 1;
+    }
+  }
+
+  fn skip_values(self, n: Uint) {
+    let i = 0;
+    while self.more(i, n) {
+      self.skip();
+      i = i + 1;
+    }
+  }
+}
+
+// 生成したコードがフィールドの値を入れておく枠。
+pub struct Slot[T] {
+  value: Option[T],
+}
+
+impl[T] Slot[T] {
+  pub fn new() -> Self { Self { value = None } }
+
+  // 枠が空なら誤りにする。
+  pub fn require(self, r: Deserializer, type_name: String, field: String) {
+    if self.value.is_none() {
+      r.fail("missing field ".concat(field).concat(" of ").concat(type_name));
+    }
+  }
+
+  // 中身を取り出す。`require` の後、`r.failed()` でないときだけ呼ぶ。
+  pub fn take(self) -> T { self.value.unwrap() }
+}
+
+impl[T: Deserialize] Slot[T] {
+  pub fn fill(self, r: Deserializer) {
+    if r.failed() == FALSE {
+      match T::deserialize(r) {
+        Ok(v) => { self.value = Some(v); }
+        Err(e) => { r.fail(e.message()); }
+      }
+    }
+  }
+}
+
+// ---- 基本の型 ----
+
+impl Int: Serialize {
+  fn serialize(self, w: Serializer) { w.int(self); }
+}
+impl Int: Deserialize {
+  fn deserialize(r: Deserializer) -> Result[Int, DeserializeError] { let v = r.int(); r.ok(v) }
+}
+impl Float: Serialize {
+  fn serialize(self, w: Serializer) { w.float(self); }
+}
+impl Float: Deserialize {
+  fn deserialize(r: Deserializer) -> Result[Float, DeserializeError] { let v = r.float(); r.ok(v) }
+}
+impl Bool: Serialize {
+  fn serialize(self, w: Serializer) { w.bool(self); }
+}
+impl Bool: Deserialize {
+  fn deserialize(r: Deserializer) -> Result[Bool, DeserializeError] { let v = r.bool(); r.ok(v) }
+}
+impl String: Serialize {
+  fn serialize(self, w: Serializer) { w.string(self); }
+}
+impl String: Deserialize {
+  fn deserialize(r: Deserializer) -> Result[String, DeserializeError] { let v = r.string(); r.ok(v) }
+}
+
+impl[T: Serialize] Vec[T]: Serialize {
+  fn serialize(self, w: Serializer) {
+    w.begin_seq(self.len());
+    let i = 0;
+    while i < self.len() {
+      self.get(i).unwrap().serialize(w);
+      i = i + 1;
+    }
+  }
+}
+impl[T: Deserialize] Vec[T]: Deserialize {
+  fn deserialize(r: Deserializer) -> Result[Vec[T], DeserializeError] {
+    let out: Vec[T] = Vec::new();
+    let n = r.begin_seq();
+    let i = 0;
+    while r.more(i, n) {
+      match T::deserialize(r) {
+        Ok(v) => out.push(v),
+        Err(e) => r.fail(e.message()),
+      };
+      i = i + 1;
+    }
+    r.ok(out)
+  }
+}
+
+impl[K: Eq && Serialize, V: Serialize] Map[K, V]: Serialize {
+  fn serialize(self, w: Serializer) {
+    w.begin_map(self.len());
+    let i = 0;
+    while i < self.len() {
+      self.key_at(i).serialize(w);
+      self.value_at(i).serialize(w);
+      i = i + 1;
+    }
+  }
+}
+impl[K: Eq && Deserialize, V: Deserialize] Map[K, V]: Deserialize {
+  fn deserialize(r: Deserializer) -> Result[Map[K, V], DeserializeError] {
+    let out: Map[K, V] = Map::new();
+    let n = r.begin_map();
+    let i = 0;
+    while r.more(i, n) {
+      let k: Slot[K] = Slot::new();
+      let v: Slot[V] = Slot::new();
+      k.fill(r);
+      v.fill(r);
+      if r.failed() == FALSE {
+        out.insert(k.take(), v.take());
+      }
+      i = i + 1;
+    }
+    r.ok(out)
+  }
+}
+
+// `Uint` と `Int` は同じ 32 bit を別に読む。
+[[native(arch="wasm")]]
+fn uint_bits(v: Uint) -> Int {{
+  local.get 0
+}}
+
+[[native(arch="wasm")]]
+fn int_as_uint(v: Int) -> Uint {{
+  local.get 0
+}}

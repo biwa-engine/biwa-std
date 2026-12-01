@@ -202,6 +202,10 @@ impl[K: Eq, V] Map[K, V] {
     self.keys.len()
   }
 
+  // `i` 番目 (入れた順) のキーと値。`i < len()` であること。
+  pub(package) fn key_at(self, i: Uint) -> K { self.keys.get(i).unwrap() }
+  pub(package) fn value_at(self, i: Uint) -> V { self.values.get(i).unwrap() }
+
   // `key` が何番目か (`from` 番目から探す)。
   fn index_of(self, key: K, from: Uint) -> Option[Uint] {
     match self.keys.get(from) {

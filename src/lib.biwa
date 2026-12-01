@@ -12,5 +12,6 @@ pub mod ops;
 pub mod option;
 pub(package) mod panic;
 pub mod result;
+pub mod serialize;
 pub mod string;
 pub mod time;
