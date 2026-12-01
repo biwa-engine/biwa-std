@@ -2,6 +2,19 @@ import package::ops::Eq;
 import package::collections::Vec;
 import package::option::Option::Some;
 import package::option::Option::None;
+import package::bytes::Bytes;
+import package::bytes::bytes_null;
+import package::bytes::bytes_is_null;
+import package::bytes::bytes_new;
+import package::bytes::bytes_get;
+import package::bytes::bytes_set;
+import package::bytes::bytes_copy;
+import package::bytes::bytes_from_memory;
+import package::bytes::bytes_to_memory;
+import package::bytes::mem_load8;
+import package::bytes::scratch_alloc;
+import package::bytes::scratch_release;
+import package::bytes::utf8_char_count;
 
 // 文字列。中身は UTF-8 で、すべて wasm の側にある (ホストは中身を持たない)。
 //
@@ -25,12 +38,6 @@ pub struct String {
   // null なら静的。そうでなければ動的な中身。
   bytes: Bytes,
 }
-
-// 動的な文字列の中身。std の中だけで使う。
-[[native(arch="wasm")]]
-type Bytes = {{
-  (ref null $biwa.bytes)
-}};
 
 // 文字列リテラル。コンパイラが "..." をこの呼び出しに落とす
 // (`off` と `byte_len` は静的プール上の位置、`char_len` はビルド時に数えたコードポイント数)。
@@ -98,7 +105,7 @@ impl String {
   }
 
   // 中身を `dst` の `at` バイト目から書く。
-  fn write_into(self, dst: Bytes, at: Uint) {
+  pub(package) fn write_into(self, dst: Bytes, at: Uint) {
     if self.is_static() {
       bytes_from_memory(dst, at, self.off, self.byte_len);
     } else {
@@ -163,6 +170,14 @@ fn bytes_equal(a: String, b: String) -> Bool {
 // syscall に渡すために使ったスクラッチ領域を捨てる。
 pub(package) fn host_release() {
   scratch_release();
+}
+
+// UTF-8 のバイト列 (`bytes` の `start` から `len` バイト) を文字列にする。中身は写す。
+// 正しい UTF-8 であることは呼ぶ側が保証する (ホストから受け取ったものなど)。
+pub(package) fn from_utf8(bytes: Bytes, start: Uint, len: Uint) -> String {
+  let copy = bytes_new(len);
+  bytes_copy(copy, 0, bytes, start, len);
+  String { off = 0, byte_len = len, char_len = utf8_char_count(copy, 0, len), bytes = copy }
 }
 
 // --- 数値から文字列へ ---------------------------------------------------------
@@ -349,11 +364,10 @@ fn fixed_notation(k: Int, n: Int) -> Bool {
 
 [[native(arch="wasm")]]
 {{
-  ;; 動的な文字列の中身 (UTF-8)。
-  (type $biwa.bytes (array (mut i8)))
-
-  ;; スクラッチ領域の次の空き。0 なら `__biwa_static_end` から始める。
-  ;; syscall の wrapper が使い、戻った後に `host_release` で 0 に戻す (再入は無いので単純な bump で足りる)。
+  ;; スクラッチ領域の次の空き (`std::bytes` の `scratch_alloc` が使う)。0 なら `__biwa_static_end` から始める。
+  ;; syscall の wrapper が使い、戻った後に `scratch_release` で 0 に戻す (再入は無いので単純な bump で足りる)。
+  ;; `bytes.biwa` ではなくここに置くのは、global は import より後に置く必要があるため
+  ;; (module native はモジュールの順に並び、`bytes` は `game::runtime` の import より前に来る)。
   (global $biwa.scratch_top (mut i32) (i32.const 0))
 
   ;; 10^k (k >= 0)。
@@ -549,163 +563,4 @@ fn f32_is_infinite(x: Float) -> Bool {{
   local.get 0
   f32.const inf
   f32.eq
-}}
-
-[[native(arch="wasm")]]
-fn bytes_null() -> Bytes {{
-  ref.null $biwa.bytes
-}}
-
-[[native(arch="wasm")]]
-fn bytes_is_null(b: Bytes) -> Bool {{
-  local.get 0
-  ref.is_null
-}}
-
-// 長さ `len` の 0 で埋めたバイト列。
-[[native(arch="wasm")]]
-fn bytes_new(len: Uint) -> Bytes {{
-  local.get 0
-  array.new_default $biwa.bytes
-}}
-
-[[native(arch="wasm")]]
-fn bytes_get(b: Bytes, i: Uint) -> Uint {{
-  local.get 0
-  local.get 1
-  array.get_u $biwa.bytes
-}}
-
-[[native(arch="wasm")]]
-fn bytes_set(b: Bytes, i: Uint, v: Uint) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  array.set $biwa.bytes
-}}
-
-[[native(arch="wasm")]]
-fn bytes_copy(dst: Bytes, dst_index: Uint, src: Bytes, src_index: Uint, len: Uint) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  local.get 4
-  array.copy $biwa.bytes $biwa.bytes
-}}
-
-// 線形メモリの `ptr` から `len` バイトを `dst` の `dst_index` からに写す。
-[[native(arch="wasm")]]
-fn bytes_from_memory(dst: Bytes, dst_index: Uint, ptr: Uint, len: Uint) {{
-  (local $i i32)
-  block $done
-    loop $next
-      local.get $i
-      local.get 3
-      i32.ge_u
-      br_if $done
-      local.get 0
-      local.get 1
-      local.get $i
-      i32.add
-      local.get 2
-      local.get $i
-      i32.add
-      i32.load8_u
-      array.set $biwa.bytes
-      local.get $i
-      i32.const 1
-      i32.add
-      local.set $i
-      br $next
-    end
-  end
-}}
-
-// `src` の先頭から `len` バイトを線形メモリの `ptr` からに写す。
-[[native(arch="wasm")]]
-fn bytes_to_memory(src: Bytes, ptr: Uint, len: Uint) {{
-  (local $i i32)
-  block $done
-    loop $next
-      local.get $i
-      local.get 2
-      i32.ge_u
-      br_if $done
-      local.get 1
-      local.get $i
-      i32.add
-      local.get 0
-      local.get $i
-      array.get_u $biwa.bytes
-      i32.store8
-      local.get $i
-      i32.const 1
-      i32.add
-      local.set $i
-      br $next
-    end
-  end
-}}
-
-[[native(arch="wasm")]]
-fn mem_load8(ptr: Uint) -> Uint {{
-  local.get 0
-  i32.load8_u
-}}
-
-// スクラッチ領域から `len` バイトを取り、先頭を返す。足りなければ memory を伸ばす。
-[[native(arch="wasm")]]
-fn scratch_alloc(len: Uint) -> Uint {{
-  (local $ptr i32)
-  (local $end i32)
-  (local $have i32)
-  global.get $biwa.scratch_top
-  i32.eqz
-  if
-    global.get $__biwa_static_end
-    global.set $biwa.scratch_top
-  end
-  global.get $biwa.scratch_top
-  local.set $ptr
-  local.get $ptr
-  local.get 0
-  i32.add
-  local.set $end
-  memory.size
-  i32.const 16
-  i32.shl
-  local.set $have
-  local.get $end
-  local.get $have
-  i32.gt_u
-  if
-    local.get $end
-    local.get $have
-    i32.sub
-    i32.const 65535
-    i32.add
-    i32.const 16
-    i32.shr_u
-    memory.grow
-    i32.const -1
-    i32.eq
-    if
-      unreachable
-    end
-  end
-  ;; 次の確保は 8 バイト境界から。
-  local.get $end
-  i32.const 7
-  i32.add
-  i32.const -8
-  i32.and
-  global.set $biwa.scratch_top
-  local.get $ptr
-}}
-
-[[native(arch="wasm")]]
-fn scratch_release() {{
-  i32.const 0
-  global.set $biwa.scratch_top
 }}

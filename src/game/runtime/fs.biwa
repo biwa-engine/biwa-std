@@ -1,0 +1,140 @@
+// ---- FileSystem SubSystem ----
+//
+// ゲームごとの置き場所の下の、論理的な相対パスでファイルを丸ごと読み書きする (`std::fs`)。
+// 置き場所 (ネイティブはファイル、Web は IndexedDB) はランタイムが決める。設計は `docs/filesystem.md`。
+//
+// エンジンとの取り決め (戻り値の番号) を知っているのはこのモジュールだけである。
+// - 0 以上: 成功 (read / list は全体のバイト長)
+// - -1: 無い (read / list)
+// - -2: 入出力の失敗
+// - -3: パスが規則に合わない
+
+import package::option::Option;
+import package::option::Option::Some;
+import package::option::Option::None;
+import package::result::Result;
+import package::string::String;
+import package::bytes::ByteBuf;
+import package::bytes::scratch_alloc;
+import package::bytes::scratch_release;
+import package::fs::FsError;
+
+// --- syscall thin shim ---
+
+// `path` のファイルを読む。全体のバイト長を返し、`out_cap` に収まるときだけ `out_ptr` に書く。
+[[native(arch="wasm")]]
+fn sys_fs_read(path_ptr: Uint, path_len: Uint, out_ptr: Uint, out_cap: Uint) -> Int {{
+  local.get 0
+  local.get 1
+  local.get 2
+  local.get 3
+  call $sys_fs_read
+}}
+
+// `path` に中身を丸ごと書く (一時ファイルに書いてから置き換える)。
+[[native(arch="wasm")]]
+fn sys_fs_write(path_ptr: Uint, path_len: Uint, data_ptr: Uint, data_len: Uint) -> Int {{
+  local.get 0
+  local.get 1
+  local.get 2
+  local.get 3
+  call $sys_fs_write
+}}
+
+// `path` を消す。無いものを消すのは成功。
+[[native(arch="wasm")]]
+fn sys_fs_remove(path_ptr: Uint, path_len: Uint) -> Int {{
+  local.get 0
+  local.get 1
+  call $sys_fs_remove
+}}
+
+// `dir` の直下の名前を `\n` で区切って返す (ディレクトリは末尾に `/`)。長さの扱いは read と同じ。
+[[native(arch="wasm")]]
+fn sys_fs_list(dir_ptr: Uint, dir_len: Uint, out_ptr: Uint, out_cap: Uint) -> Int {{
+  local.get 0
+  local.get 1
+  local.get 2
+  local.get 3
+  call $sys_fs_list
+}}
+
+// --- wrapper with std types and its abstraction ---
+
+fn error_of(code: Int) -> FsError {
+  if code == -1 {
+    FsError::NotFound
+  } else {
+    if code == -3 {
+      FsError::InvalidPath
+    } else {
+      FsError::Io
+    }
+  }
+}
+
+fn status_of(code: Int) -> Option[FsError] {
+  if code < 0 {
+    Some(error_of(code))
+  } else {
+    None
+  }
+}
+
+// 読みの syscall (read / list) を、出力先を広げながら呼ぶ。
+// `list` が TRUE なら sys_fs_list、そうでなければ sys_fs_read。
+fn read_with(path: String, list: Bool) -> Result[ByteBuf, FsError] {
+  read_with_capacity(path, list, 4096)
+}
+
+fn read_with_capacity(path: String, list: Bool, cap: Uint) -> Result[ByteBuf, FsError] {
+  // パスと出力先の両方をスクラッチ領域に取る。終わったらまとめて捨てる。
+  let path_ptr = path.host_ptr();
+  let out_ptr = scratch_alloc(cap);
+  let n = call_read(list, path_ptr, path.host_len(), out_ptr, cap);
+  if n < 0 {
+    scratch_release();
+    Result::Err(error_of(n))
+  } else {
+    if n > cap {
+      // 収まらなかった。大きさが分かったので、取り直して呼び直す。
+      scratch_release();
+      read_with_capacity(path, list, n)
+    } else {
+      let buf = ByteBuf::from_memory(out_ptr, n);
+      scratch_release();
+      Result::Ok(buf)
+    }
+  }
+}
+
+fn call_read(list: Bool, path_ptr: Uint, path_len: Uint, out_ptr: Uint, out_cap: Uint) -> Int {
+  if list {
+    sys_fs_list(path_ptr, path_len, out_ptr, out_cap)
+  } else {
+    sys_fs_read(path_ptr, path_len, out_ptr, out_cap)
+  }
+}
+
+pub(package) fn fs_read(path: String) -> Result[ByteBuf, FsError] {
+  read_with(path, FALSE)
+}
+
+pub(package) fn fs_write(path: String, data: ByteBuf) -> Option[FsError] {
+  let path_ptr = path.host_ptr();
+  let data_ptr = data.host_ptr();
+  let code = sys_fs_write(path_ptr, path.host_len(), data_ptr, data.host_len());
+  scratch_release();
+  status_of(code)
+}
+
+pub(package) fn fs_remove(path: String) -> Option[FsError] {
+  let code = sys_fs_remove(path.host_ptr(), path.host_len());
+  scratch_release();
+  status_of(code)
+}
+
+// 直下の名前の列 (`\n` 区切りの UTF-8) をそのまま返す。分けるのは `std::fs`。
+pub(package) fn fs_list(dir: String) -> Result[ByteBuf, FsError] {
+  read_with(dir, TRUE)
+}
