@@ -154,6 +154,18 @@ fn content_flush_and_wait[S](game: Game[S]) {
   // チェックポイント。ロードの再実行で目的のチェックポイントより前なら、待たずに進む (早送り)。
   // 目的のチェックポイントに着いたら早送りをやめるので、このページは普通に出る。
   let skipping = game.journal.checkpoint();
+  // 既読のページを飛ばすモード: 既読なら待たない。未読のページに着いたらモードを切る。
+  let read = game.journal.mark_read();
+  if skipping {
+  } else {
+    if game.journal.is_skipping_read() {
+      if read {
+        skipping = TRUE;
+      } else {
+        game.journal.set_skip_read(FALSE);
+      }
+    }
+  }
   game.window.message_area().flush();
   if skipping {
   } else {

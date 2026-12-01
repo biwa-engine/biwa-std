@@ -18,6 +18,7 @@ import package::result::Result;
 import package::result::Result::Ok;
 import package::result::Result::Err;
 import package::collections::Vec;
+import package::collections::Map;
 import package::time::Duration;
 import package::serialize::Serialized;
 import package::serialize::to_bytes;
@@ -138,6 +139,10 @@ pub(package) struct Journal {
   // 今のページの内容 (メニューから戻ったときに出し直す) と本文。
   page: Vec[TextContent],
   page_text: String,
+  // 既読: scene (`id#版`) ごとに、読んだチェックポイントの最大。プレイをまたいで `read.dat` に残す。読むまでは None。
+  read: Option[Map[String, Uint]],
+  // 既読のページを飛ばすモード (`k` で切り替える。未読のページに着くと切れる)。
+  skip_read: Bool,
 }
 
 impl Journal {
@@ -146,6 +151,7 @@ impl Journal {
       current = None, previous = None, below = Vec::new(), history = Vec::new(),
       replaying = FALSE, replay_inputs = Vec::new(), replay_pos = 0, target = 0,
       prepared = None, pending_load = None, page = Vec::new(), page_text = "",
+      read = None, skip_read = FALSE,
     }
   }
 
@@ -275,6 +281,54 @@ impl Journal {
     }
   }
 
+  // 今のチェックポイント (`checkpoint` の後) が既読か。既読でなければ既読にする (`read.dat` に書く)。
+  pub(package) fn mark_read(self) -> Bool {
+    match self.current {
+      Some(r) => {
+        let table = self.read_table();
+        let key = r.id.concat("#").concat(int_to_string(r.version));
+        let cp = r.log.checkpoints;
+        let seen: Uint = 0;
+        match table.get(key) {
+          Some(v) => { seen = v; }
+          None => {}
+        }
+        if cp <= seen {
+          TRUE
+        } else {
+          table.insert(key, cp);
+          fs::write("read.dat", to_bytes(table).buf());
+          FALSE
+        }
+      },
+      None => FALSE,
+    }
+  }
+
+  fn read_table(self) -> Map[String, Uint] {
+    match self.read {
+      Some(t) => t,
+      None => {
+        let loaded: Map[String, Uint] = Map::new();
+        match fs::read("read.dat") {
+          Ok(buf) => {
+            let r: Result[Map[String, Uint], DeserializeError] = from_bytes(Serialized::of(buf));
+            match r {
+              Ok(t) => { loaded = t; }
+              Err(_) => {}
+            }
+          }
+          Err(_) => {}
+        }
+        self.read = Some(loaded);
+        loaded
+      },
+    }
+  }
+
+  pub(package) fn is_skipping_read(self) -> Bool { self.skip_read }
+  pub(package) fn set_skip_read(self, on: Bool) { self.skip_read = on; }
+
   pub(package) fn clear_page(self) {
     self.page = Vec::new();
     self.page_text = "";
@@ -374,7 +428,8 @@ pub(package) fn caught_save() -> SaveFile {{
 
 // `>>` で待つ。進む入力で戻る。待っている間に、セーブ・ロード・バックログ・メニューを扱う。
 //
-// キー: `s` クイックセーブ、`l` クイックロード、戻る (↑・ホイール) バックログ、メニュー (右クリック・Escape) スロットの画面。
+// キー: `s` クイックセーブ、`l` クイックロード、`k` 既読を飛ばす、戻る (↑・ホイール) バックログ、
+// メニュー (右クリック・Escape) スロットの画面。
 pub(package) fn wait_at_checkpoint[S](game: Game[S]) {
   let waiting = TRUE;
   while waiting {
@@ -389,6 +444,12 @@ pub(package) fn wait_at_checkpoint[S](game: Game[S]) {
         } else {
           if input.is_key(108) {
             quickload(game);
+          } else {
+            if input.is_key(107) {
+              // 既読を飛ばすモードを始める (このページから進む)。
+              game.journal.set_skip_read(TRUE);
+              waiting = FALSE;
+            }
           }
         }
       },
