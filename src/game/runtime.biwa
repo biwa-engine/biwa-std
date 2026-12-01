@@ -3,6 +3,7 @@ pub(super) mod canvas;
 pub(super) mod ui;
 pub(super) mod sound;
 pub(super) mod timeline;
+pub(package) mod fs;
 
 // エンジン (基盤ランタイム) との境界。
 //
@@ -90,6 +91,12 @@ pub(super) mod timeline;
   (import "biwa:engine" "sys_sound_object_add_stop" (func $sys_sound_object_add_stop (param i32 i32)))
   (import "biwa:engine" "sys_sound_object_add_transition" (func $sys_sound_object_add_transition (param i32 i32 i32 f32 i32 i32)))
   (import "biwa:engine" "sys_sound_preload" (func $sys_sound_preload (param i32 i32)))
+
+  ;; FileSystem SubSystem (`std::fs`)。パスと中身は線形メモリ上の (ptr, len)。どれも止まる (call)。
+  (import "biwa:engine" "sys_fs_read" (func $sys_fs_read (param i32 i32 i32 i32) (result i32)))
+  (import "biwa:engine" "sys_fs_write" (func $sys_fs_write (param i32 i32 i32 i32) (result i32)))
+  (import "biwa:engine" "sys_fs_remove" (func $sys_fs_remove (param i32 i32) (result i32)))
+  (import "biwa:engine" "sys_fs_list" (func $sys_fs_list (param i32 i32 i32 i32) (result i32)))
   
 }}
 

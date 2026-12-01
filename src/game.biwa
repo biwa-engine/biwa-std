@@ -1,4 +1,4 @@
-mod runtime;
+pub(package) mod runtime;
 pub mod canvas;
 pub mod character;
 pub mod color;

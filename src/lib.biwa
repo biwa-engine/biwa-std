@@ -3,8 +3,10 @@
 // - ノベルゲーム実装のためのAPI (game module)
 // の両方を提供する
 
+pub(package) mod bytes;
 pub mod collections;
 pub mod convert;
+pub(package) mod fs;
 pub mod game;
 pub mod ops;
 pub mod option;

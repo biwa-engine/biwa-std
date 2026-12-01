@@ -1,0 +1,86 @@
+// ファイルを丸ごと読み書きする (FileSystem SubSystem)。std の中だけで使う (`pub(package)`)。
+//
+// パスはゲームごとの置き場所の下の、`/` 区切りの相対パスである。各部分は `[A-Za-z0-9._-]` の 1〜64 文字で、
+// `.` と `..` は使えない。深さは 4 まで。置き場所 (ネイティブはファイル、Web は IndexedDB) はランタイムが決める。
+// 書き込みは丸ごとで、一時ファイルに書いてから置き換えるので、途中で落ちても前の版が残る。
+// 設計は `docs/filesystem.md`。
+//
+// セーブ (`std::game::save`、まだ無い) とプレイをまたぐデータが使う。ゲームの作者に直接見せるかは後で決める。
+
+import package::option::Option;
+import package::option::Option::Some;
+import package::option::Option::None;
+import package::result::Result;
+import package::string::String;
+import package::collections::Vec;
+import package::bytes::ByteBuf;
+import package::game::runtime;
+
+pub(package) enum FsError {
+  // ファイル (またはディレクトリ) が無い。
+  NotFound,
+  // パスが規則に合わない。
+  InvalidPath,
+  // 読み書きに失敗した (権限・容量など)。
+  Io,
+}
+
+pub(package) fn read(path: String) -> Result[ByteBuf, FsError] {
+  runtime::fs::fs_read(path)
+}
+
+// 失敗したときだけ `Some(FsError)`。
+pub(package) fn write(path: String, data: ByteBuf) -> Option[FsError] {
+  runtime::fs::fs_write(path, data)
+}
+
+// 無いものを消すのは成功 (None)。
+pub(package) fn remove(path: String) -> Option[FsError] {
+  runtime::fs::fs_remove(path)
+}
+
+// `dir` の直下の名前 (名前順)。ディレクトリは末尾に `/` が付く。`dir` が `""` なら置き場所の直下。
+pub(package) fn list(dir: String) -> Result[Vec[String], FsError] {
+  match runtime::fs::fs_list(dir) {
+    Result::Ok(buf) => Result::Ok(split_lines(buf)),
+    Result::Err(e) => Result::Err(e),
+  }
+}
+
+// `\n` で区切る。空の行は捨てる。
+fn split_lines(buf: ByteBuf) -> Vec[String] {
+  let names: Vec[String] = Vec::new();
+  let start = 0;
+  let i = 0;
+  while i < buf.len() {
+    if byte_at(buf, i) == 10 {
+      push_name(names, buf, start, i - start);
+      start = i + 1;
+    } else {
+    }
+    i = i + 1;
+  }
+  push_name(names, buf, start, buf.len() - start);
+  names
+}
+
+fn push_name(names: Vec[String], buf: ByteBuf, start: Uint, len: Uint) {
+  if len > 0 {
+    names.push(name_of(buf, start, len));
+  } else {
+  }
+}
+
+fn name_of(buf: ByteBuf, start: Uint, len: Uint) -> String {
+  match buf.slice_string(start, len) {
+    Some(s) => s,
+    None => "",
+  }
+}
+
+fn byte_at(buf: ByteBuf, i: Uint) -> Uint {
+  match buf.get_u8(i) {
+    Some(b) => b,
+    None => 0,
+  }
+}
