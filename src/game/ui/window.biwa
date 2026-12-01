@@ -6,6 +6,8 @@ import package::collections::Vec;
 import package::game::Scene;
 import package::game::Game;
 import package::game::driver;
+import package::serialize::Serialize;
+import package::serialize::Deserialize;
 import package::game::ui::Page;
 import package::game::ui::ScenePage;
 import package::game::ui::apply_id;
@@ -40,7 +42,8 @@ pub struct Window[S] {
   sound: Option[SoundBuses],
 }
 
-impl[S] Window[S] {
+// `S` (ゲームの状態) はセーブするので、直列化できなければならない (`[[serialize]]` を付ける。`docs/serialize.md`)。
+impl[S: Serialize && Deserialize] Window[S] {
   // Window を組み立てる。まだ syscall は発行しない。
   //
   // - `main_scene`: scene 本体。`SceneStartButton` が押されると始まる。

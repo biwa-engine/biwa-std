@@ -52,6 +52,8 @@ pub(package) mod fs;
   (import "biwa:engine" "sys_timeline_await_synced" (func $sys_timeline_await_synced))
   (import "biwa:engine" "sys_timeline_sleep" (func $sys_timeline_sleep (param i32)))
   (import "biwa:engine" "sys_timeline_wait_click" (func $sys_timeline_wait_click))
+  (import "biwa:engine" "sys_timeline_wait_input" (func $sys_timeline_wait_input (result i32)))
+  (import "biwa:engine" "sys_timeline_set_skip" (func $sys_timeline_set_skip (param i32)))
 
   ;; Canvas API。第一引数は出力先の Canvas の ui_id。
   ;; 座標・大きさ・theta は f32 (座標と大きさは canvas の範囲が -50.0..50.0 の単位)、alpha は i32。

@@ -10,9 +10,12 @@ pub mod sound;
 pub mod timeline;
 pub mod ui;
 pub mod driver;
+pub(package) mod journal;
 
 import package::string::String;
 import package::option::Option;
+import package::option::Option::Some;
+import package::option::Option::None;
 import image::Image;
 import canvas::CanvasObject;
 import canvas::Position;
@@ -21,6 +24,8 @@ import ui::CanvasHandle;
 import sound::BgmState;
 import sound::Bus;
 import sound::Volume;
+import journal::Journal;
+import package::collections::Vec;
 
 // 進行中のノベルゲームを表す構造体
 // S: ゲーム内で(セーブ、ロードも関係なく)継続して保持したい状態をいくつもメンバに含む構造体
@@ -41,6 +46,8 @@ pub struct Game[S] {
   window: WindowHandle,
   // 今鳴っている BGM (`change_bgm`)。1 回のプレイの寿命のもの。
   bgm: BgmState,
+  // 実行の記録 (セーブ・ロード・バックログ)。std だけが触る。
+  journal: Journal,
 }
 
 // scene の値。`scene foo(g: MyGame) -> MyGame {{ .. }}` の名前を値として使うと `Scene[MyGameState]` になる。
@@ -59,7 +66,24 @@ impl[S] Game[S] {
       states = states,
       window = window,
       bgm = BgmState::new(),
+      journal = Journal::new(),
     }
+  }
+
+  // セーブのスロット `slot` (`"quick"`、`"slot1"`〜`"slot9"`) から続ける。scene を始めるとそのセーブの続きになる。
+  // セーブが無い・読めないときは、そのまま最初から始まる。`SceneStartButton` の `on_click` で使う。
+  pub fn continue_from(self, slot: String) -> Self {
+    match journal::read_save(slot) {
+      Some(save) => { self.journal.set_pending_load(save); },
+      None => {},
+    }
+    self
+  }
+
+  // 選択肢を出し、選ばれた番号 (0 から) を返す (raw な API。Selection API で置き換える予定)。
+  // 選んだ番号は記録され、ロードの再実行では記録の値を返す。
+  pub fn choose(self, options: Vec[String]) -> Uint {
+    journal::choose(self, options)
   }
 
   // ゲームの状態。struct なら中身を書き換えると `Game` の中も変わる (同じ値を指す)。

@@ -17,6 +17,7 @@
 //   Variant (7) := 名前:String 個数:i32 (名前:String 値)*      (位置で書くペイロードの名前は `_0`, `_1`, ..)
 //   Seq (8)     := 個数:i32 値*
 //   Map (9)     := 個数:i32 (キー 値)*
+//   Bytes (10)  := 長さ:i32 バイト列   (`Serialized` を入れ子にするのに使う)
 
 import package::option::Option;
 import package::option::Option::Some;
@@ -106,6 +107,11 @@ impl Serializer {
   }
 
   pub fn begin_seq(self, count: Uint) { self.buf.push_u8(8); self.buf.push_i32(uint_bits(count)); }
+  pub(package) fn bytes(self, v: ByteBuf) {
+    self.buf.push_u8(10);
+    self.buf.push_i32(uint_bits(v.len()));
+    self.buf.push_buf(v);
+  }
   pub fn begin_map(self, count: Uint) { self.buf.push_u8(9); self.buf.push_i32(uint_bits(count)); }
 }
 
@@ -248,6 +254,18 @@ impl Deserializer {
   }
 
   pub fn begin_seq(self) -> Uint { if self.expect(8, "a sequence") { self.count_field() } else { 0 } }
+
+  pub(package) fn bytes(self) -> ByteBuf {
+    if self.expect(10, "bytes") {
+      let n = self.count_field();
+      match self.buf.slice(self.pos, n) {
+        Some(b) => { self.pos = self.pos + n; b },
+        None => { self.fail("unexpected end of data"); ByteBuf::new() },
+      }
+    } else {
+      ByteBuf::new()
+    }
+  }
   pub fn begin_map(self) -> Uint { if self.expect(9, "a map") { self.count_field() } else { 0 } }
 
   // 知らないフィールドの値を読み飛ばす。
@@ -280,7 +298,11 @@ impl Deserializer {
                   if tag == 9 {
                     self.skip_values(self.count_field() * 2);
                   } else {
-                    self.fail("unknown value tag");
+                    if tag == 10 {
+                      self.pos = self.pos + self.count_field();
+                    } else {
+                      self.fail("unknown value tag");
+                    }
                   }
                 }
               }
@@ -341,6 +363,16 @@ impl[T: Deserialize] Slot[T] {
 }
 
 // ---- 基本の型 ----
+
+impl Serialized: Serialize {
+  fn serialize(self, w: Serializer) { w.bytes(self.buf); }
+}
+impl Serialized: Deserialize {
+  fn deserialize(r: Deserializer) -> Result[Serialized, DeserializeError] {
+    let b = r.bytes();
+    r.ok(Serialized { buf = b })
+  }
+}
 
 impl Int: Serialize {
   fn serialize(self, w: Serializer) { w.int(self); }

@@ -49,7 +49,78 @@ fn sys_timeline_wait_click() {{
   call $sys_timeline_wait_click
 }}
 
+// 入力が来るまで待ち、その種類を返す (1 = 進む、2 = 戻る、3 = 先へ、4 = メニュー、0x10000 + 文字 = キー)。
+// 「進む」は、進行中のもの (文字送り・sync の演出) があれば、まずそれを畳む (そのときは返らない)。
+[[native(arch="wasm")]]
+fn sys_timeline_wait_input() -> Uint {{
+  call $sys_timeline_wait_input
+}}
+
+// 早送りモードを切り替える。早送りの間、エンジンは待たず、時間で動くものを終端まで進め、音を鳴らさない。
+[[native(arch="wasm")]]
+fn sys_timeline_set_skip(on: Uint) {{
+  local.get 0
+  call $sys_timeline_set_skip
+}}
+
 // --- wrapper with std types and its abstraction ---
+
+// プレイヤーの入力。番号はエンジンとの取り決めで、ここにしか書かない。
+pub(package) enum Input {
+  // 進む (クリック・Enter・Space)。
+  Advance,
+  // 戻る (ホイールを上・↑・PageUp)。
+  Back,
+  // 先へ (ホイールを下・↓・PageDown)。
+  Forward,
+  // メニュー (右クリック・Escape)。
+  Menu,
+  // 文字のキー (Unicode のコードポイント。小文字)。
+  Key(Uint),
+}
+
+impl Input {
+  // 文字のキー `c` (コードポイント) か。
+  pub(package) fn is_key(self, c: Uint) -> Bool {
+    match self {
+      Input::Key(k) => k == c,
+      _ => FALSE,
+    }
+  }
+
+  // 数字のキー (1〜9) なら、その数。
+  pub(package) fn digit(self) -> Option[Uint] {
+    match self {
+      Input::Key(k) => { if k >= 49 { if k <= 57 { Some(k - 48) } else { None } } else { None } },
+      _ => None,
+    }
+  }
+}
+
+pub(package) fn timeline_wait_input() -> Input {
+  let code = sys_timeline_wait_input();
+  if code == 1 {
+    Input::Advance
+  } else {
+    if code == 2 {
+      Input::Back
+    } else {
+      if code == 3 {
+        Input::Forward
+      } else {
+        if code == 4 {
+          Input::Menu
+        } else {
+          if code >= 65536 { Input::Key(code - 65536) } else { Input::Advance }
+        }
+      }
+    }
+  }
+}
+
+pub(package) fn timeline_set_skip(on: Bool) {
+  if on { sys_timeline_set_skip(1); } else { sys_timeline_set_skip(0); }
+}
 
 impl TimelineSync {
   fn as_raw(self) -> Uint {

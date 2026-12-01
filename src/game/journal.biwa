@@ -1,0 +1,622 @@
+// 実行の記録 (ジャーナル)・セーブ/ロード・中断中の UI (`docs/save-data.md`)。
+//
+// ジャーナルは `Game[S]` が持つ std の値で、ランタイムは記録に関わらない。
+//
+// - 葉の scene を始めるたびに、ドライバがその scene の記録 (`RunRecord`) を作る。中身は scene の id と版、
+//   先頭の `Game[S]` を直列化したもの (基点)、ドライバの続きのスタックの位置、`#-->` の行き先を取り直すための
+//   下の段の記録。
+// - scene の中では、チェックポイント (`>>`) の数・入力 (選択の番号)・各ページの本文を記録する。
+// - セーブは今の scene の記録と、今のチェックポイントの番号を書く。ロードはその scene の先頭の `Game[S]` に戻し、
+//   早送りで目的のチェックポイントまで再実行する (入力は記録の値を返す)。
+
+import package::string::String;
+import package::string::int_to_string;
+import package::option::Option;
+import package::option::Option::Some;
+import package::option::Option::None;
+import package::result::Result;
+import package::result::Result::Ok;
+import package::result::Result::Err;
+import package::collections::Vec;
+import package::time::Duration;
+import package::serialize::Serialized;
+import package::serialize::to_bytes;
+import package::serialize::from_bytes;
+import package::serialize::DeserializeError;
+import package::fs;
+import package::ops::Eq;
+import package::game::Game;
+import package::game::content;
+import package::game::content::TextContent;
+import package::game::runtime;
+import package::game::runtime::timeline::Input;
+
+// セーブファイルの印と形式の版。
+pub(package) fn save_magic() -> String { "biwa-save" }
+pub(package) fn save_format() -> Uint { 1 }
+
+// バックログで戻れるページの数 (今の scene と 1 つ前の scene の、新しいほうから)。
+fn backlog_limit() -> Uint { 64 }
+
+// scene の中の記録。
+[[serialize]]
+pub(package) struct RunLog {
+  // 通ったチェックポイント (`>>`) の数。
+  checkpoints: Uint,
+  // 入力 (選択の番号) の列。
+  inputs: Vec[Uint],
+  // チェックポイントごとのページの本文 (バックログに使う)。
+  pages: Vec[String],
+}
+
+impl RunLog {
+  pub(package) fn new() -> Self {
+    Self { checkpoints = 0, inputs = Vec::new(), pages = Vec::new() }
+  }
+}
+
+// 1 つの葉の scene の実行の記録。
+[[serialize]]
+pub(package) struct RunRecord {
+  id: String,
+  version: Uint,
+  // scene の先頭の `Game[S]` (の名前と状態) を直列化したもの。
+  base: Serialized,
+  log: RunLog,
+  // scene を始めたときのドライバの続きのスタックの各段の `next`。
+  position: Vec[Uint],
+  // スタックの 1 段目以降を積んだ (`#-->` した) scene の記録。下の段から順に。
+  below: Vec[RunRecord],
+}
+
+impl RunRecord {
+  pub(package) fn id(self) -> String { self.id }
+  pub(package) fn version(self) -> Uint { self.version }
+  pub(package) fn base(self) -> Serialized { self.base }
+  pub(package) fn log(self) -> RunLog { self.log }
+  pub(package) fn position(self) -> Vec[Uint] { self.position }
+  pub(package) fn below(self) -> Vec[RunRecord] { self.below }
+  pub(package) fn inputs(self) -> Vec[Uint] { self.log.inputs }
+
+  // 同じ scene・同じ基点で、記録を空にしたもの (再実行で記録し直すため)。
+  pub(package) fn restarted(self) -> RunRecord {
+    RunRecord {
+      id = self.id, version = self.version, base = self.base, log = RunLog::new(),
+      position = self.position, below = self.below,
+    }
+  }
+}
+
+// 実行の履歴の 1 つ (表示とデバッグ用)。`kind`: 0 = 普通に終わった、1 = `#-->` で移った。
+[[serialize]]
+pub(package) struct HistoryItem {
+  id: String,
+  version: Uint,
+  kind: Uint,
+}
+
+// セーブファイルの中身。
+[[serialize]]
+pub(package) struct SaveFile {
+  magic: String,
+  format: Uint,
+  game: String,
+  // 見出し (セーブしたページの本文)。
+  headline: String,
+  // セーブしたときの scene の記録。
+  record: RunRecord,
+  // セーブしたときのチェックポイント (その scene の何番目の `>>` で待っていたか)。
+  checkpoint: Uint,
+  history: Vec[HistoryItem],
+}
+
+impl SaveFile {
+  pub(package) fn record(self) -> RunRecord { self.record }
+  pub(package) fn checkpoint(self) -> Uint { self.checkpoint }
+  pub(package) fn history(self) -> Vec[HistoryItem] { self.history }
+  pub(package) fn headline(self) -> String { self.headline }
+}
+
+pub(package) struct Journal {
+  // 今実行している scene の記録。
+  current: Option[RunRecord],
+  // 1 つ前に終わった scene の記録 (バックログから戻るのに使う)。
+  previous: Option[RunRecord],
+  // スタックの 1 段目以降を積んだ scene の記録。
+  below: Vec[RunRecord],
+  history: Vec[HistoryItem],
+  // 再実行 (早送り) の状態。
+  replaying: Bool,
+  replay_inputs: Vec[Uint],
+  replay_pos: Uint,
+  // 普通の進行に戻るチェックポイント。0 なら最後まで早送り (`#-->` の行き先を取り直すとき)。
+  target: Uint,
+  // ロードで用意した記録。次の葉の始まりでこれを使う。
+  prepared: Option[RunRecord],
+  // ロードの要求 (タイトルから `continue_from` で続けるとき)。
+  pending_load: Option[SaveFile],
+  // 今のページの内容 (メニューから戻ったときに出し直す) と本文。
+  page: Vec[TextContent],
+  page_text: String,
+}
+
+impl Journal {
+  pub(package) fn new() -> Self {
+    Self {
+      current = None, previous = None, below = Vec::new(), history = Vec::new(),
+      replaying = FALSE, replay_inputs = Vec::new(), replay_pos = 0, target = 0,
+      prepared = None, pending_load = None, page = Vec::new(), page_text = "",
+    }
+  }
+
+  pub(package) fn is_replaying(self) -> Bool { self.replaying }
+
+  // ---- ドライバから ----
+
+  // 葉の scene を始める。ロードで用意した記録があればそれを使い、早送りを始める。
+  pub(package) fn begin_leaf(self, id: String, version: Uint, base: Serialized, position: Vec[Uint]) {
+    match self.prepared {
+      Some(record) => {
+        self.prepared = None;
+        self.current = Some(record.restarted());
+        if self.target > 0 {
+          self.replaying = TRUE;
+          runtime::timeline::timeline_set_skip(TRUE);
+        }
+      },
+      None => {
+        self.current = Some(RunRecord {
+          id = id, version = version, base = base, log = RunLog::new(),
+          position = position, below = copy_records(self.below),
+        });
+      },
+    }
+  }
+
+  // 葉の scene が普通に終わった。
+  pub(package) fn end_leaf(self) {
+    self.finish_replay();
+    self.push_history(0);
+    self.previous = self.current;
+    self.current = None;
+  }
+
+  // 葉の scene が `#-->` で終わった。その記録はスタックの新しい段の下の記録になる。
+  pub(package) fn end_leaf_goto(self) {
+    self.finish_replay();
+    self.push_history(1);
+    match self.current {
+      Some(r) => { self.below.push(r); self.previous = Some(r); },
+      None => {},
+    }
+    self.current = None;
+  }
+
+  // スタックの段が降ろされた。下の記録を段の数 (`frames - 1`) に揃える。
+  pub(package) fn trim_below(self, frames: Uint) {
+    while self.below.len() + 1 > frames {
+      self.below.pop();
+    }
+  }
+
+  fn push_history(self, kind: Uint) {
+    match self.current {
+      Some(r) => { self.history.push(HistoryItem { id = r.id, version = r.version, kind = kind }); },
+      None => {},
+    }
+  }
+
+  // ロードの用意: `record` の scene を先頭から、`checkpoint` まで早送りで再実行する (0 なら早送りしない)。
+  pub(package) fn prepare(self, record: RunRecord, checkpoint: Uint, below: Vec[RunRecord], history: Vec[HistoryItem]) {
+    self.prepared = Some(record);
+    self.replay_inputs = record.inputs();
+    self.replay_pos = 0;
+    self.target = checkpoint;
+    self.below = below;
+    self.history = history;
+  }
+
+  // `#-->` の行き先を取り直す再実行の用意 (最後まで早送り)。
+  pub(package) fn prepare_rerun(self, record: RunRecord) {
+    self.current = Some(record.restarted());
+    self.replay_inputs = record.inputs();
+    self.replay_pos = 0;
+    self.target = 0;
+    self.replaying = TRUE;
+  }
+
+  pub(package) fn finish_replay(self) {
+    if self.replaying {
+      self.replaying = FALSE;
+      runtime::timeline::timeline_set_skip(FALSE);
+    }
+  }
+
+  pub(package) fn take_pending_load(self) -> Option[SaveFile] {
+    let p = self.pending_load;
+    self.pending_load = None;
+    p
+  }
+
+  pub(package) fn set_pending_load(self, save: SaveFile) {
+    self.pending_load = Some(save);
+  }
+
+  // ---- scene の中から ----
+
+  // ページに内容を足した。
+  pub(package) fn push_page(self, c: TextContent) {
+    self.page.push(c);
+    self.page_text = self.page_text.concat(c.text());
+  }
+
+  // チェックポイント (`>>`) に着いた。早送りを続けるなら TRUE (待たない)。
+  pub(package) fn checkpoint(self) -> Bool {
+    match self.current {
+      Some(r) => {
+        r.log.checkpoints = r.log.checkpoints + 1;
+        r.log.pages.push(self.page_text);
+        if self.replaying {
+          if self.target == 0 {
+            TRUE
+          } else {
+            if r.log.checkpoints < self.target {
+              TRUE
+            } else {
+              self.finish_replay();
+              FALSE
+            }
+          }
+        } else {
+          FALSE
+        }
+      },
+      None => FALSE,
+    }
+  }
+
+  pub(package) fn clear_page(self) {
+    self.page = Vec::new();
+    self.page_text = "";
+  }
+
+  // 入力を記録する。再実行中なら記録の値を返す (記録が尽きていれば None。早送りもやめる)。
+  pub(package) fn replayed_input(self) -> Option[Uint] {
+    if self.replaying {
+      match self.replay_inputs.get(self.replay_pos) {
+        Some(v) => {
+          self.replay_pos = self.replay_pos + 1;
+          self.record_input(v);
+          Some(v)
+        },
+        None => {
+          // 記録と食い違った。ここから普通に進める。
+          self.finish_replay();
+          None
+        },
+      }
+    } else {
+      None
+    }
+  }
+
+  pub(package) fn record_input(self, v: Uint) {
+    match self.current {
+      Some(r) => { r.log.inputs.push(v); },
+      None => {},
+    }
+  }
+
+  // 今のページで待っているところのセーブ。
+  pub(package) fn snapshot(self, game_name: String) -> Option[SaveFile] {
+    match self.current {
+      Some(r) => Some(SaveFile {
+        magic = save_magic(), format = save_format(), game = game_name, headline = self.page_text,
+        record = r, checkpoint = r.log.checkpoints, history = self.history,
+      }),
+      None => None,
+    }
+  }
+}
+
+fn copy_records(v: Vec[RunRecord]) -> Vec[RunRecord] {
+  let out: Vec[RunRecord] = Vec::new();
+  let i = 0;
+  while i < v.len() {
+    out.push(v.get(i).unwrap());
+    i = i + 1;
+  }
+  out
+}
+
+// ---- セーブファイル ----
+
+fn slot_path(slot: String) -> String {
+  "saves/".concat(slot).concat(".sav")
+}
+
+pub(package) fn write_save(slot: String, save: SaveFile) -> Bool {
+  fs::write(slot_path(slot), to_bytes(save).buf()).is_none()
+}
+
+pub(package) fn read_save(slot: String) -> Option[SaveFile] {
+  match fs::read(slot_path(slot)) {
+    Ok(buf) => {
+      let r: Result[SaveFile, DeserializeError] = from_bytes(Serialized::of(buf));
+      match r {
+        Ok(save) => { if save.magic.eq(save_magic()) { Some(save) } else { None } },
+        Err(_) => None,
+      }
+    },
+    Err(_) => None,
+  }
+}
+
+// ---- ロードの要求 (ドライバまで throw する) ----
+
+pub(package) fn throw_load(save: SaveFile) {
+  throw_load_raw(save);
+}
+
+[[native(arch="wasm")]]
+fn throw_load_raw(save: SaveFile) {{
+  local.get 0
+  throw $biwa.scene_load
+}}
+
+[[native(arch="wasm")]]
+pub(package) fn caught_save() -> SaveFile {{
+  global.get $biwa.caught_a
+  ref.cast %ret%
+}}
+
+// ---- チェックポイントでの待ち (中断中の UI) ----
+
+// `>>` で待つ。進む入力で戻る。待っている間に、セーブ・ロード・バックログ・メニューを扱う。
+//
+// キー: `s` クイックセーブ、`l` クイックロード、戻る (↑・ホイール) バックログ、メニュー (右クリック・Escape) スロットの画面。
+pub(package) fn wait_at_checkpoint[S](game: Game[S]) {
+  let waiting = TRUE;
+  while waiting {
+    let input = runtime::timeline::timeline_wait_input();
+    match input {
+      Input::Advance => { waiting = FALSE; },
+      Input::Back => { backlog(game); },
+      Input::Menu => { slot_menu(game); },
+      _ => {
+        if input.is_key(115) {
+          quicksave(game);
+        } else {
+          if input.is_key(108) {
+            quickload(game);
+          }
+        }
+      },
+    }
+  }
+}
+
+fn quicksave[S](game: Game[S]) {
+  match game.journal.snapshot(game.name) {
+    Some(save) => { write_save("quick", save); },
+    None => {},
+  }
+}
+
+fn quickload[S](game: Game[S]) {
+  match read_save("quick") {
+    Some(save) => { throw_load(save); }
+    None => {},
+  }
+}
+
+// スロット (1〜9) の画面。数字でスロットを選び、`s` でセーブ、`l` でロード。進む・メニューで戻る。
+fn slot_menu[S](game: Game[S]) {
+  let slot: Uint = 1;
+  let open = TRUE;
+  while open {
+    show_lines(game, slot_lines(slot));
+    let input = runtime::timeline::timeline_wait_input();
+    match input.digit() {
+      Some(d) => { slot = d; },
+      None => {
+        match input {
+          Input::Advance => { open = FALSE; },
+          Input::Menu => { open = FALSE; },
+          Input::Back => { if slot > 1 { slot = slot - 1; } },
+          Input::Forward => { if slot < 9 { slot = slot + 1; } },
+          _ => {
+            if input.is_key(115) {
+              match game.journal.snapshot(game.name) {
+                Some(save) => { write_save(slot_name(slot), save); },
+                None => {},
+              }
+            } else {
+              if input.is_key(108) {
+                match read_save(slot_name(slot)) {
+                  Some(save) => { throw_load(save); }
+                  None => {},
+                }
+              }
+            }
+          },
+        }
+      },
+    }
+  }
+  restore_page(game);
+}
+
+fn slot_name(slot: Uint) -> String {
+  "slot".concat(int_to_string(slot))
+}
+
+fn slot_lines(selected: Uint) -> Vec[String] {
+  let lines: Vec[String] = Vec::of("セーブ / ロード    数字・↑↓: 選ぶ   S: セーブ   L: ロード   Esc: 戻る");
+  let i: Uint = 1;
+  while i <= 9 {
+    let mark = marker(i == selected);
+    let body = match read_save(slot_name(i)) {
+      Some(save) => first_line(save.headline),
+      None => "(空き)",
+    };
+    lines.push(mark.concat(int_to_string(i)).concat(": ").concat(body));
+    i = i + 1;
+  }
+  lines
+}
+
+fn marker(selected: Bool) -> String {
+  if selected { "▶ " } else { "   " }
+}
+
+fn first_line(s: String) -> String {
+  s
+}
+
+// バックログ。戻る・先へでページを移り、`j` でそのページから再開する。進む・メニューで戻る。
+fn backlog[S](game: Game[S]) {
+  let pages = backlog_pages(game);
+  let n = pages.len();
+  if n == 0 {
+  } else {
+    let i = n - 1;
+    let open = TRUE;
+    while open {
+      let entry = pages.get(i).unwrap();
+      show_lines(game, Vec::of("バックログ  ".concat(int_to_string(i + 1)).concat(" / ").concat(int_to_string(n)).concat("   ↑↓: 移る   J: ここから再開   Esc: 戻る")));
+      push_line(game, entry.text);
+      game.window.message_area().flush();
+      let input = runtime::timeline::timeline_wait_input();
+      match input {
+        Input::Back => { if i > 0 { i = i - 1; } },
+        Input::Forward => { if i + 1 < n { i = i + 1; } else { open = FALSE; } },
+        Input::Advance => { open = FALSE; },
+        Input::Menu => { open = FALSE; },
+        _ => {
+          if input.is_key(106) {
+            match game.journal.snapshot(game.name) {
+              Some(save) => {
+                save.record = entry.record;
+                save.checkpoint = entry.checkpoint;
+                save.history = Vec::new();
+                throw_load(save);
+              },
+              None => {},
+            }
+          }
+        },
+      }
+    }
+    restore_page(game);
+  }
+}
+
+struct BacklogEntry {
+  text: String,
+  record: RunRecord,
+  checkpoint: Uint,
+}
+
+// 1 つ前の scene と今の scene のページ (今のページは除く)。新しいほうから最大 `backlog_limit()` 個。
+fn backlog_pages[S](game: Game[S]) -> Vec[BacklogEntry] {
+  let all: Vec[BacklogEntry] = Vec::new();
+  match game.journal.previous {
+    Some(r) => { push_entries(all, r, r.log.pages.len()); },
+    None => {},
+  }
+  match game.journal.current {
+    Some(r) => {
+      // 最後のページは今見ているもの。
+      let n = r.log.pages.len();
+      if n > 0 { push_entries(all, r, n - 1); }
+    },
+    None => {},
+  }
+  let out: Vec[BacklogEntry] = Vec::new();
+  let start: Uint = 0;
+  if all.len() > backlog_limit() { start = all.len() - backlog_limit(); }
+  let i = start;
+  while i < all.len() {
+    out.push(all.get(i).unwrap());
+    i = i + 1;
+  }
+  out
+}
+
+fn push_entries(out: Vec[BacklogEntry], r: RunRecord, count: Uint) {
+  let i = 0;
+  while i < count {
+    out.push(BacklogEntry { text = r.log.pages.get(i).unwrap(), record = r, checkpoint = i + 1 });
+    i = i + 1;
+  }
+}
+
+// ---- 選択 (raw な API) ----
+
+// 選択肢を出し、選ばれた番号 (0 から) を返す。↑↓ で選び、進むで決める。数字のキーで直接選べる。
+// 選んだ番号はジャーナルに記録し、ロードの再実行では記録の値を返す。
+pub(package) fn choose[S](game: Game[S], options: Vec[String]) -> Uint {
+  match game.journal.replayed_input() {
+    Some(v) => v,
+    None => {
+      let n = options.len();
+      let selected: Uint = 0;
+      let chosen: Option[Uint] = None;
+      while chosen.is_none() {
+        let lines: Vec[String] = Vec::new();
+        let i = 0;
+        while i < n {
+          let mark = marker(i == selected);
+          lines.push(mark.concat(int_to_string(i + 1)).concat(". ").concat(options.get(i).unwrap()));
+          i = i + 1;
+        }
+        show_lines(game, lines);
+        let input = runtime::timeline::timeline_wait_input();
+        match input.digit() {
+          Some(d) => { if d <= n { chosen = Some(d - 1); } },
+          None => {
+            match input {
+              Input::Advance => { chosen = Some(selected); },
+              Input::Back => { if selected > 0 { selected = selected - 1; } },
+              Input::Forward => { if selected + 1 < n { selected = selected + 1; } },
+              _ => {},
+            }
+          },
+        }
+      }
+      let v = chosen.unwrap();
+      game.journal.record_input(v);
+      game.window.message_area().clear();
+      v
+    },
+  }
+}
+
+// ---- メッセージ欄に出す ----
+
+fn show_lines[S](game: Game[S], lines: Vec[String]) {
+  game.window.message_area().clear();
+  let i = 0;
+  while i < lines.len() {
+    push_line(game, lines.get(i).unwrap());
+    i = i + 1;
+  }
+  game.window.message_area().flush();
+}
+
+fn push_line[S](game: Game[S], line: String) {
+  content::push_instant(game, line.concat("\n"));
+}
+
+// メニューやバックログから戻ったときに、今のページを出し直す。
+fn restore_page[S](game: Game[S]) {
+  game.window.message_area().clear();
+  let page = game.journal.page;
+  let i = 0;
+  while i < page.len() {
+    content::push_instant_content(game, page.get(i).unwrap());
+    i = i + 1;
+  }
+  game.window.message_area().flush();
+}
