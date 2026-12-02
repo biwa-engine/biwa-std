@@ -264,7 +264,6 @@ fn restore[S: Serialize && Deserialize](stack: Vec[Frame[S]], root: Scene[S], no
           Some(g) => {
             // `#-->` の行き先を取り直す: 最後まで早送り。
             g.journal.prepare_rerun(b);
-            runtime::timeline::timeline_set_skip(TRUE);
             let outcome = call_leaf(leaf.unwrap().body, g);
             g.journal.finish_replay();
             clear_scene_outputs(g);

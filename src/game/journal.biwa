@@ -130,6 +130,9 @@ pub(package) struct Journal {
   history: Vec[HistoryItem],
   // 再実行 (早送り) の状態。
   replaying: Bool,
+  // エンジンを早送りモードにしているか。ロードでは目的のチェックポイントの 1 つ前で切り (そのページは普通に流す)、
+  // 記録の入力 (選択) は目的のチェックポイントまで返し続ける (`replaying`)。
+  skipping: Bool,
   replay_inputs: Vec[Uint],
   replay_pos: Uint,
   // 普通の進行に戻るチェックポイント。0 なら最後まで早送り (`#-->` の行き先を取り直すとき)。
@@ -153,7 +156,7 @@ impl Journal {
   pub(package) fn new() -> Self {
     Self {
       current = None, previous = None, below = Vec::new(), history = Vec::new(),
-      replaying = FALSE, replay_inputs = Vec::new(), replay_pos = 0, target = 0,
+      replaying = FALSE, skipping = FALSE, replay_inputs = Vec::new(), replay_pos = 0, target = 0,
       prepared = None, pending_load = None, page = Vec::new(), page_text = "",
       read = None, skip_read = FALSE, auto = FALSE,
     }
@@ -171,7 +174,8 @@ impl Journal {
         self.current = Some(record.restarted());
         if self.target > 0 {
           self.replaying = TRUE;
-          runtime::timeline::timeline_set_skip(TRUE);
+          // 目的のページ (`target` 番目) は普通に流すので、早送りするのはその前のページがあるときだけ。
+          if self.target > 1 { self.start_skip(); }
         }
       },
       None => {
@@ -233,11 +237,25 @@ impl Journal {
     self.replay_pos = 0;
     self.target = 0;
     self.replaying = TRUE;
+    self.start_skip();
   }
 
   pub(package) fn finish_replay(self) {
-    if self.replaying {
-      self.replaying = FALSE;
+    self.replaying = FALSE;
+    self.stop_skip();
+  }
+
+  fn start_skip(self) {
+    if self.skipping == FALSE {
+      self.skipping = TRUE;
+      runtime::timeline::timeline_set_skip(TRUE);
+    }
+  }
+
+  // 早送りを終える。エンジンは、早送りの間に始まった有限のもの (遷移・音) を終端まで進めてから戻る。
+  fn stop_skip(self) {
+    if self.skipping {
+      self.skipping = FALSE;
       runtime::timeline::timeline_set_skip(FALSE);
       // 早送りの間に押されたものは捨てる (ロードのキーなど)。
       runtime::timeline::timeline_drain_inputs();
@@ -273,6 +291,9 @@ impl Journal {
             TRUE
           } else {
             if r.log.checkpoints < self.target {
+              // 目的の 1 つ前のページを過ぎたら早送りを終える。目的のページはその演出・ボイスごと普通に流す
+              // (記録の入力はまだ返し続ける)。
+              if r.log.checkpoints + 1 == self.target { self.stop_skip(); }
               TRUE
             } else {
               self.finish_replay();
