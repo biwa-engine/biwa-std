@@ -10,6 +10,7 @@ pub mod sound;
 pub mod timeline;
 pub mod ui;
 pub mod driver;
+pub mod event;
 pub mod input;
 pub(package) mod journal;
 

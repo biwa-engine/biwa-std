@@ -1,10 +1,10 @@
-// プレイヤーの入力 (`docs/input-events.md`)。
+// プレイヤーの入力 (`docs/events.md`)。キー・ボタンの種類と、入力と意味の対応 (`KeyBindings`)。
 //
 // ランタイムは入力に意味を付けず、キー・ホイール・クリックをそのまま返す。何をするか (進む・セーブ・文字送りを畳む…) は
 // std が決め、その対応 (`KeyBindings`) は std の既定値 → 開発者の設定 (`DeveloperConfig::with_key_bindings`) →
 // プレイヤーの設定 (`Game::set_key_bindings`) の順に上書きできる。
 //
-// 生の値 (syscall の戻り値) から `Input` への写しは `game::runtime::timeline` に閉じている。
+// 生の値 (syscall の戻り値) から `game::event::Event` への写しは `game::runtime::timeline` に閉じている。
 
 import package::option::Option;
 import package::option::Option::Some;
@@ -13,24 +13,7 @@ import package::collections::Vec;
 import package::game::canvas::Cx;
 import package::game::canvas::Cy;
 import package::game::ui::UiId;
-
-// 1 つの入力イベント。
-pub enum Input {
-  // キーが押された。`repeat` は押し続けたことによる繰り返し。
-  KeyDown { key: InputKey, repeat: Bool },
-  KeyUp { key: InputKey },
-  // ホイール (ノッチ数。下・右が正)。
-  Wheel { dy: Int, dx: Int },
-  // マウスのボタン。`target` は当たったもの (一番手前で一番深い UI Element)、(`x`, `y`) は ScenePage の Canvas の座標。
-  ClickDown { button: MouseButton, target: ClickTarget, x: Cx, y: Cy },
-  ClickUp { button: MouseButton, target: ClickTarget, x: Cx, y: Cy },
-  // 文字送りが終わった。
-  RevealFinished,
-  // sync 印の演出 (canvas と音) がすべて終わった。
-  SyncFinished,
-  // 待つ時間が過ぎた。
-  Timeout,
-}
+import package::game::event::Event;
 
 pub enum MouseButton {
   Left,
@@ -81,29 +64,29 @@ pub enum Trigger {
 }
 
 impl Trigger {
-  pub(package) fn matches(self, input: Input) -> Bool {
+  pub(package) fn matches(self, input: Event) -> Bool {
     match self {
       Trigger::Key(k) => {
         match input {
-          Input::KeyDown { key = key, repeat = repeat } => { if repeat { FALSE } else { key.is(k) } },
+          Event::KeyDown { key = key, repeat = repeat } => { if repeat { FALSE } else { key.is(k) } },
           _ => FALSE,
         }
       },
       Trigger::Click(b) => {
         match input {
-          Input::ClickDown { button = button, target = _t, x = _x, y = _y } => button.raw() == b.raw(),
+          Event::ClickDown { button = button, target = _t, x = _x, y = _y } => button.raw() == b.raw(),
           _ => FALSE,
         }
       },
       Trigger::WheelUp => {
         match input {
-          Input::Wheel { dy = dy, dx = _dx } => dy < 0,
+          Event::Wheel { dy = dy, dx = _dx } => dy < 0,
           _ => FALSE,
         }
       },
       Trigger::WheelDown => {
         match input {
-          Input::Wheel { dy = dy, dx = _dx } => dy > 0,
+          Event::Wheel { dy = dy, dx = _dx } => dy > 0,
           _ => FALSE,
         }
       },
@@ -169,18 +152,18 @@ impl KeyBindings {
   pub fn with_auto(self, v: Vec[Trigger]) -> Self { self.auto = v; self }
   pub fn with_resume(self, v: Vec[Trigger]) -> Self { self.resume = v; self }
 
-  pub(package) fn is_advance(self, i: Input) -> Bool { any(self.advance, i) }
-  pub(package) fn is_back(self, i: Input) -> Bool { any(self.back, i) }
-  pub(package) fn is_forward(self, i: Input) -> Bool { any(self.forward, i) }
-  pub(package) fn is_menu(self, i: Input) -> Bool { any(self.menu, i) }
-  pub(package) fn is_quick_save(self, i: Input) -> Bool { any(self.quick_save, i) }
-  pub(package) fn is_quick_load(self, i: Input) -> Bool { any(self.quick_load, i) }
-  pub(package) fn is_skip_read(self, i: Input) -> Bool { any(self.skip_read, i) }
-  pub(package) fn is_auto(self, i: Input) -> Bool { any(self.auto, i) }
-  pub(package) fn is_resume(self, i: Input) -> Bool { any(self.resume, i) }
+  pub(package) fn is_advance(self, i: Event) -> Bool { any(self.advance, i) }
+  pub(package) fn is_back(self, i: Event) -> Bool { any(self.back, i) }
+  pub(package) fn is_forward(self, i: Event) -> Bool { any(self.forward, i) }
+  pub(package) fn is_menu(self, i: Event) -> Bool { any(self.menu, i) }
+  pub(package) fn is_quick_save(self, i: Event) -> Bool { any(self.quick_save, i) }
+  pub(package) fn is_quick_load(self, i: Event) -> Bool { any(self.quick_load, i) }
+  pub(package) fn is_skip_read(self, i: Event) -> Bool { any(self.skip_read, i) }
+  pub(package) fn is_auto(self, i: Event) -> Bool { any(self.auto, i) }
+  pub(package) fn is_resume(self, i: Event) -> Bool { any(self.resume, i) }
 }
 
-fn any(triggers: Vec[Trigger], input: Input) -> Bool {
+fn any(triggers: Vec[Trigger], input: Event) -> Bool {
   let i = 0;
   let hit = FALSE;
   while i < triggers.len() {
@@ -191,9 +174,9 @@ fn any(triggers: Vec[Trigger], input: Input) -> Bool {
 }
 
 // 数字のキー (1〜9。テンキーも) なら、その数。スロットや選択肢を直接選ぶのに使う。
-pub(package) fn digit(input: Input) -> Option[Uint] {
+pub(package) fn digit(input: Event) -> Option[Uint] {
   match input {
-    Input::KeyDown { key = key, repeat = repeat } => {
+    Event::KeyDown { key = key, repeat = repeat } => {
       if repeat {
         None
       } else {

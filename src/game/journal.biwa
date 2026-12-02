@@ -31,7 +31,7 @@ import package::game::content;
 import package::game::content::TextContent;
 import package::game::runtime;
 import package::game::input;
-import package::game::input::Input;
+import package::game::event::Event;
 import package::game::input::KeyBindings;
 
 // セーブファイルの印と形式の版。
@@ -441,13 +441,13 @@ fn bindings[S](game: Game[S]) -> KeyBindings {
 }
 
 // プレイヤーの操作だけを待つ (Notify は溜めたまま)。
-fn wait_any() -> Input {
-  runtime::timeline::timeline_wait_input(None, runtime::timeline::mask_user())
+fn wait_any() -> Event {
+  runtime::timeline::timeline_wait_event(None, runtime::timeline::mask_user())
 }
 
 // プレイヤーの操作と Notify を待つ (オートモード)。
-fn wait_with_notify() -> Input {
-  runtime::timeline::timeline_wait_input(None, runtime::timeline::mask_all())
+fn wait_with_notify() -> Event {
+  runtime::timeline::timeline_wait_event(None, runtime::timeline::mask_all())
 }
 
 // 「進む」: 文字送りか sync の演出が途中なら、まずそれを畳む (畳んだら FALSE)。何も途中でなければ TRUE (進んでよい)。
@@ -459,12 +459,12 @@ fn advance_or_complete[S](game: Game[S]) -> Bool {
 }
 
 // チェックポイントでの次の入力。オート中は、文字送りの途中なら終わり (Notify) を待ち、終わっていれば待ち時間で時間切れにする。
-fn next_checkpoint_input[S](game: Game[S]) -> Input {
+fn next_checkpoint_input[S](game: Game[S]) -> Event {
   if game.journal.auto {
     if game.window.message_area().is_revealing() {
       wait_with_notify()
     } else {
-      runtime::timeline::timeline_wait_input(Some(game.window.config().user().auto_wait()), runtime::timeline::mask_user())
+      runtime::timeline::timeline_wait_event(Some(game.window.config().user().auto_wait()), runtime::timeline::mask_user())
     }
   } else {
     wait_any()
@@ -478,7 +478,7 @@ pub(package) fn wait_at_checkpoint[S](game: Game[S]) {
     let b = bindings(game);
     let input = next_checkpoint_input(game);
     match input {
-      Input::Timeout => {
+      Event::Timeout => {
         if game.journal.auto {
           if game.window.message_area().is_revealing() {
           } else {
@@ -526,7 +526,7 @@ pub(package) fn wait_at_checkpoint[S](game: Game[S]) {
 // sync 印の演出が終わるまで待つ (`se_play_and_wait` など)。「進む」で畳める。
 pub(package) fn await_synced[S](game: Game[S]) {
   while runtime::timeline::timeline_has_synced() {
-    let input = runtime::timeline::timeline_wait_input(None, runtime::timeline::mask_user() + runtime::timeline::mask_notify());
+    let input = runtime::timeline::timeline_wait_event(None, runtime::timeline::mask_user() + runtime::timeline::mask_notify());
     if bindings(game).is_advance(input) {
       runtime::timeline::timeline_complete_synced();
     }
