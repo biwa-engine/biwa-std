@@ -1,0 +1,586 @@
+// プレイヤーの入力 (`docs/input-events.md`)。
+//
+// ランタイムは入力に意味を付けず、キー・ホイール・クリックをそのまま返す。何をするか (進む・セーブ・文字送りを畳む…) は
+// std が決め、その対応 (`KeyBindings`) は std の既定値 → 開発者の設定 (`DeveloperConfig::with_key_bindings`) →
+// プレイヤーの設定 (`Game::set_key_bindings`) の順に上書きできる。
+//
+// 生の値 (syscall の戻り値) から `Input` への写しは `game::runtime::timeline` に閉じている。
+
+import package::option::Option;
+import package::option::Option::Some;
+import package::option::Option::None;
+import package::collections::Vec;
+import package::game::canvas::Cx;
+import package::game::canvas::Cy;
+import package::game::ui::UiId;
+
+// 1 つの入力イベント。
+pub enum Input {
+  // キーが押された。`repeat` は押し続けたことによる繰り返し。
+  KeyDown { key: InputKey, repeat: Bool },
+  KeyUp { key: InputKey },
+  // ホイール (ノッチ数。下・右が正)。
+  Wheel { dy: Int, dx: Int },
+  // マウスのボタン。`target` は当たったもの (一番手前で一番深い UI Element)、(`x`, `y`) は ScenePage の Canvas の座標。
+  ClickDown { button: MouseButton, target: ClickTarget, x: Cx, y: Cy },
+  ClickUp { button: MouseButton, target: ClickTarget, x: Cx, y: Cy },
+  // 文字送りが終わった。
+  RevealFinished,
+  // sync 印の演出 (canvas と音) がすべて終わった。
+  SyncFinished,
+  // 待つ時間が過ぎた。
+  Timeout,
+}
+
+pub enum MouseButton {
+  Left,
+  Middle,
+  Right,
+  Back,
+  Forward,
+  Other(Uint),
+}
+
+impl MouseButton {
+  pub(package) fn from_raw(raw: Uint) -> Self {
+    if raw == 0 { MouseButton::Left } else {
+    if raw == 1 { MouseButton::Middle } else {
+    if raw == 2 { MouseButton::Right } else {
+    if raw == 3 { MouseButton::Back } else {
+    if raw == 4 { MouseButton::Forward } else { MouseButton::Other(raw) } } } } }
+  }
+
+  pub(package) fn raw(self) -> Uint {
+    match self {
+      MouseButton::Left => 0,
+      MouseButton::Middle => 1,
+      MouseButton::Right => 2,
+      MouseButton::Back => 3,
+      MouseButton::Forward => 4,
+      MouseButton::Other(r) => r,
+    }
+  }
+}
+
+// クリックで当たったもの。
+pub enum ClickTarget {
+  Nothing,
+  Ui(UiId),
+  // canvas のオブジェクト (今は返らない)。
+  CanvasObject(Uint),
+}
+
+// 入力と意味の対応の 1 つ。
+pub enum Trigger {
+  // キーを押す (繰り返しは含めない)。
+  Key(InputKey),
+  // ボタンを押す。
+  Click(MouseButton),
+  WheelUp,
+  WheelDown,
+}
+
+impl Trigger {
+  pub(package) fn matches(self, input: Input) -> Bool {
+    match self {
+      Trigger::Key(k) => {
+        match input {
+          Input::KeyDown { key = key, repeat = repeat } => { if repeat { FALSE } else { key.is(k) } },
+          _ => FALSE,
+        }
+      },
+      Trigger::Click(b) => {
+        match input {
+          Input::ClickDown { button = button, target = _t, x = _x, y = _y } => button.raw() == b.raw(),
+          _ => FALSE,
+        }
+      },
+      Trigger::WheelUp => {
+        match input {
+          Input::Wheel { dy = dy, dx = _dx } => dy < 0,
+          _ => FALSE,
+        }
+      },
+      Trigger::WheelDown => {
+        match input {
+          Input::Wheel { dy = dy, dx = _dx } => dy > 0,
+          _ => FALSE,
+        }
+      },
+    }
+  }
+}
+
+// 入力と意味の対応。それぞれの意味に、それを起こす入力の列を持つ。
+pub struct KeyBindings {
+  // 進む (文字送りや演出の途中なら、まずそれを畳む)。
+  advance: Vec[Trigger],
+  // バックログを開く・前へ。
+  back: Vec[Trigger],
+  // 次へ (選択肢・バックログ)。
+  forward: Vec[Trigger],
+  // メニュー (セーブ・ロードのスロット) を開く・閉じる。
+  menu: Vec[Trigger],
+  quick_save: Vec[Trigger],
+  quick_load: Vec[Trigger],
+  // 既読のページを飛ばす。
+  skip_read: Vec[Trigger],
+  // オートモードの切り替え。
+  auto: Vec[Trigger],
+  // バックログのページから再開する。
+  resume: Vec[Trigger],
+}
+
+impl KeyBindings {
+  // std の既定。
+  pub fn standard() -> Self {
+    let advance: Vec[Trigger] = Vec::of(Trigger::Click(MouseButton::Left));
+    advance.push(Trigger::Key(InputKey::Enter));
+    advance.push(Trigger::Key(InputKey::Space));
+    advance.push(Trigger::Key(InputKey::NumpadEnter));
+    let back: Vec[Trigger] = Vec::of(Trigger::WheelUp);
+    back.push(Trigger::Key(InputKey::ArrowUp));
+    back.push(Trigger::Key(InputKey::PageUp));
+    let forward: Vec[Trigger] = Vec::of(Trigger::WheelDown);
+    forward.push(Trigger::Key(InputKey::ArrowDown));
+    forward.push(Trigger::Key(InputKey::PageDown));
+    let menu: Vec[Trigger] = Vec::of(Trigger::Click(MouseButton::Right));
+    menu.push(Trigger::Key(InputKey::Escape));
+    Self {
+      advance = advance,
+      back = back,
+      forward = forward,
+      menu = menu,
+      quick_save = Vec::of(Trigger::Key(InputKey::S)),
+      quick_load = Vec::of(Trigger::Key(InputKey::L)),
+      skip_read = Vec::of(Trigger::Key(InputKey::K)),
+      auto = Vec::of(Trigger::Key(InputKey::A)),
+      resume = Vec::of(Trigger::Key(InputKey::J)),
+    }
+  }
+
+  pub fn with_advance(self, v: Vec[Trigger]) -> Self { self.advance = v; self }
+  pub fn with_back(self, v: Vec[Trigger]) -> Self { self.back = v; self }
+  pub fn with_forward(self, v: Vec[Trigger]) -> Self { self.forward = v; self }
+  pub fn with_menu(self, v: Vec[Trigger]) -> Self { self.menu = v; self }
+  pub fn with_quick_save(self, v: Vec[Trigger]) -> Self { self.quick_save = v; self }
+  pub fn with_quick_load(self, v: Vec[Trigger]) -> Self { self.quick_load = v; self }
+  pub fn with_skip_read(self, v: Vec[Trigger]) -> Self { self.skip_read = v; self }
+  pub fn with_auto(self, v: Vec[Trigger]) -> Self { self.auto = v; self }
+  pub fn with_resume(self, v: Vec[Trigger]) -> Self { self.resume = v; self }
+
+  pub(package) fn is_advance(self, i: Input) -> Bool { any(self.advance, i) }
+  pub(package) fn is_back(self, i: Input) -> Bool { any(self.back, i) }
+  pub(package) fn is_forward(self, i: Input) -> Bool { any(self.forward, i) }
+  pub(package) fn is_menu(self, i: Input) -> Bool { any(self.menu, i) }
+  pub(package) fn is_quick_save(self, i: Input) -> Bool { any(self.quick_save, i) }
+  pub(package) fn is_quick_load(self, i: Input) -> Bool { any(self.quick_load, i) }
+  pub(package) fn is_skip_read(self, i: Input) -> Bool { any(self.skip_read, i) }
+  pub(package) fn is_auto(self, i: Input) -> Bool { any(self.auto, i) }
+  pub(package) fn is_resume(self, i: Input) -> Bool { any(self.resume, i) }
+}
+
+fn any(triggers: Vec[Trigger], input: Input) -> Bool {
+  let i = 0;
+  let hit = FALSE;
+  while i < triggers.len() {
+    if triggers.get(i).unwrap().matches(input) { hit = TRUE; }
+    i = i + 1;
+  }
+  hit
+}
+
+// 数字のキー (1〜9。テンキーも) なら、その数。スロットや選択肢を直接選ぶのに使う。
+pub(package) fn digit(input: Input) -> Option[Uint] {
+  match input {
+    Input::KeyDown { key = key, repeat = repeat } => {
+      if repeat {
+        None
+      } else {
+        let h = key.hid();
+        if h >= 30 {
+          if h <= 38 { Some(h - 29) } else {
+            if h >= 89 { if h <= 97 { Some(h - 88) } else { None } } else { None }
+          }
+        } else {
+          None
+        }
+      }
+    },
+    _ => None,
+  }
+}
+
+// 配列によらない物理的なキー。番号は USB HID の Keyboard/Keypad Usage ID (W3C の `KeyboardEvent.code` と対応する)。
+// 文字の入力 (配列・IME に依る) ではない。名前の入力などは、後で足す文字入力のイベントで扱う。
+pub enum InputKey {
+  A,
+  B,
+  C,
+  D,
+  E,
+  F,
+  G,
+  H,
+  I,
+  J,
+  K,
+  L,
+  M,
+  N,
+  O,
+  P,
+  Q,
+  R,
+  S,
+  T,
+  U,
+  V,
+  W,
+  X,
+  Y,
+  Z,
+  Num1,
+  Num2,
+  Num3,
+  Num4,
+  Num5,
+  Num6,
+  Num7,
+  Num8,
+  Num9,
+  Num0,
+  Enter,
+  Escape,
+  Backspace,
+  Tab,
+  Space,
+  Minus,
+  Equal,
+  BracketLeft,
+  BracketRight,
+  Backslash,
+  Semicolon,
+  Quote,
+  Backquote,
+  Comma,
+  Period,
+  Slash,
+  CapsLock,
+  F1,
+  F2,
+  F3,
+  F4,
+  F5,
+  F6,
+  F7,
+  F8,
+  F9,
+  F10,
+  F11,
+  F12,
+  PrintScreen,
+  ScrollLock,
+  Pause,
+  Insert,
+  Home,
+  PageUp,
+  Delete,
+  End,
+  PageDown,
+  ArrowRight,
+  ArrowLeft,
+  ArrowDown,
+  ArrowUp,
+  NumLock,
+  NumpadDivide,
+  NumpadMultiply,
+  NumpadSubtract,
+  NumpadAdd,
+  NumpadEnter,
+  Numpad1,
+  Numpad2,
+  Numpad3,
+  Numpad4,
+  Numpad5,
+  Numpad6,
+  Numpad7,
+  Numpad8,
+  Numpad9,
+  Numpad0,
+  NumpadDecimal,
+  IntlBackslash,
+  ContextMenu,
+  IntlRo,
+  KanaMode,
+  IntlYen,
+  Convert,
+  NonConvert,
+  Lang1,
+  Lang2,
+  ControlLeft,
+  ShiftLeft,
+  AltLeft,
+  MetaLeft,
+  ControlRight,
+  ShiftRight,
+  AltRight,
+  MetaRight,
+  // 一覧に無いキー (HID の番号)。
+  Other(Uint),
+}
+
+impl InputKey {
+  // USB HID の Usage ID。
+  pub fn hid(self) -> Uint {
+    match self {
+      InputKey::A => 4,
+      InputKey::B => 5,
+      InputKey::C => 6,
+      InputKey::D => 7,
+      InputKey::E => 8,
+      InputKey::F => 9,
+      InputKey::G => 10,
+      InputKey::H => 11,
+      InputKey::I => 12,
+      InputKey::J => 13,
+      InputKey::K => 14,
+      InputKey::L => 15,
+      InputKey::M => 16,
+      InputKey::N => 17,
+      InputKey::O => 18,
+      InputKey::P => 19,
+      InputKey::Q => 20,
+      InputKey::R => 21,
+      InputKey::S => 22,
+      InputKey::T => 23,
+      InputKey::U => 24,
+      InputKey::V => 25,
+      InputKey::W => 26,
+      InputKey::X => 27,
+      InputKey::Y => 28,
+      InputKey::Z => 29,
+      InputKey::Num1 => 30,
+      InputKey::Num2 => 31,
+      InputKey::Num3 => 32,
+      InputKey::Num4 => 33,
+      InputKey::Num5 => 34,
+      InputKey::Num6 => 35,
+      InputKey::Num7 => 36,
+      InputKey::Num8 => 37,
+      InputKey::Num9 => 38,
+      InputKey::Num0 => 39,
+      InputKey::Enter => 40,
+      InputKey::Escape => 41,
+      InputKey::Backspace => 42,
+      InputKey::Tab => 43,
+      InputKey::Space => 44,
+      InputKey::Minus => 45,
+      InputKey::Equal => 46,
+      InputKey::BracketLeft => 47,
+      InputKey::BracketRight => 48,
+      InputKey::Backslash => 49,
+      InputKey::Semicolon => 51,
+      InputKey::Quote => 52,
+      InputKey::Backquote => 53,
+      InputKey::Comma => 54,
+      InputKey::Period => 55,
+      InputKey::Slash => 56,
+      InputKey::CapsLock => 57,
+      InputKey::F1 => 58,
+      InputKey::F2 => 59,
+      InputKey::F3 => 60,
+      InputKey::F4 => 61,
+      InputKey::F5 => 62,
+      InputKey::F6 => 63,
+      InputKey::F7 => 64,
+      InputKey::F8 => 65,
+      InputKey::F9 => 66,
+      InputKey::F10 => 67,
+      InputKey::F11 => 68,
+      InputKey::F12 => 69,
+      InputKey::PrintScreen => 70,
+      InputKey::ScrollLock => 71,
+      InputKey::Pause => 72,
+      InputKey::Insert => 73,
+      InputKey::Home => 74,
+      InputKey::PageUp => 75,
+      InputKey::Delete => 76,
+      InputKey::End => 77,
+      InputKey::PageDown => 78,
+      InputKey::ArrowRight => 79,
+      InputKey::ArrowLeft => 80,
+      InputKey::ArrowDown => 81,
+      InputKey::ArrowUp => 82,
+      InputKey::NumLock => 83,
+      InputKey::NumpadDivide => 84,
+      InputKey::NumpadMultiply => 85,
+      InputKey::NumpadSubtract => 86,
+      InputKey::NumpadAdd => 87,
+      InputKey::NumpadEnter => 88,
+      InputKey::Numpad1 => 89,
+      InputKey::Numpad2 => 90,
+      InputKey::Numpad3 => 91,
+      InputKey::Numpad4 => 92,
+      InputKey::Numpad5 => 93,
+      InputKey::Numpad6 => 94,
+      InputKey::Numpad7 => 95,
+      InputKey::Numpad8 => 96,
+      InputKey::Numpad9 => 97,
+      InputKey::Numpad0 => 98,
+      InputKey::NumpadDecimal => 99,
+      InputKey::IntlBackslash => 100,
+      InputKey::ContextMenu => 101,
+      InputKey::IntlRo => 135,
+      InputKey::KanaMode => 136,
+      InputKey::IntlYen => 137,
+      InputKey::Convert => 138,
+      InputKey::NonConvert => 139,
+      InputKey::Lang1 => 144,
+      InputKey::Lang2 => 145,
+      InputKey::ControlLeft => 224,
+      InputKey::ShiftLeft => 225,
+      InputKey::AltLeft => 226,
+      InputKey::MetaLeft => 227,
+      InputKey::ControlRight => 228,
+      InputKey::ShiftRight => 229,
+      InputKey::AltRight => 230,
+      InputKey::MetaRight => 231,
+      InputKey::Other(h) => h,
+    }
+  }
+
+  // USB HID の Usage ID から。一覧に無ければ `Other`。
+  pub fn from_hid(hid: Uint) -> Self {
+    let all = InputKey::all();
+    let i = 0;
+    let found: Option[InputKey] = None;
+    while i < all.len() {
+      let k = all.get(i).unwrap();
+      if k.hid() == hid { found = Some(k); i = all.len(); } else { i = i + 1; }
+    }
+    match found {
+      Some(k) => k,
+      None => InputKey::Other(hid),
+    }
+  }
+
+  // 一覧のすべてのキー。
+  fn all() -> Vec[InputKey] {
+    let v: Vec[InputKey] = Vec::of(InputKey::A);
+    v.push(InputKey::B);
+    v.push(InputKey::C);
+    v.push(InputKey::D);
+    v.push(InputKey::E);
+    v.push(InputKey::F);
+    v.push(InputKey::G);
+    v.push(InputKey::H);
+    v.push(InputKey::I);
+    v.push(InputKey::J);
+    v.push(InputKey::K);
+    v.push(InputKey::L);
+    v.push(InputKey::M);
+    v.push(InputKey::N);
+    v.push(InputKey::O);
+    v.push(InputKey::P);
+    v.push(InputKey::Q);
+    v.push(InputKey::R);
+    v.push(InputKey::S);
+    v.push(InputKey::T);
+    v.push(InputKey::U);
+    v.push(InputKey::V);
+    v.push(InputKey::W);
+    v.push(InputKey::X);
+    v.push(InputKey::Y);
+    v.push(InputKey::Z);
+    v.push(InputKey::Num1);
+    v.push(InputKey::Num2);
+    v.push(InputKey::Num3);
+    v.push(InputKey::Num4);
+    v.push(InputKey::Num5);
+    v.push(InputKey::Num6);
+    v.push(InputKey::Num7);
+    v.push(InputKey::Num8);
+    v.push(InputKey::Num9);
+    v.push(InputKey::Num0);
+    v.push(InputKey::Enter);
+    v.push(InputKey::Escape);
+    v.push(InputKey::Backspace);
+    v.push(InputKey::Tab);
+    v.push(InputKey::Space);
+    v.push(InputKey::Minus);
+    v.push(InputKey::Equal);
+    v.push(InputKey::BracketLeft);
+    v.push(InputKey::BracketRight);
+    v.push(InputKey::Backslash);
+    v.push(InputKey::Semicolon);
+    v.push(InputKey::Quote);
+    v.push(InputKey::Backquote);
+    v.push(InputKey::Comma);
+    v.push(InputKey::Period);
+    v.push(InputKey::Slash);
+    v.push(InputKey::CapsLock);
+    v.push(InputKey::F1);
+    v.push(InputKey::F2);
+    v.push(InputKey::F3);
+    v.push(InputKey::F4);
+    v.push(InputKey::F5);
+    v.push(InputKey::F6);
+    v.push(InputKey::F7);
+    v.push(InputKey::F8);
+    v.push(InputKey::F9);
+    v.push(InputKey::F10);
+    v.push(InputKey::F11);
+    v.push(InputKey::F12);
+    v.push(InputKey::PrintScreen);
+    v.push(InputKey::ScrollLock);
+    v.push(InputKey::Pause);
+    v.push(InputKey::Insert);
+    v.push(InputKey::Home);
+    v.push(InputKey::PageUp);
+    v.push(InputKey::Delete);
+    v.push(InputKey::End);
+    v.push(InputKey::PageDown);
+    v.push(InputKey::ArrowRight);
+    v.push(InputKey::ArrowLeft);
+    v.push(InputKey::ArrowDown);
+    v.push(InputKey::ArrowUp);
+    v.push(InputKey::NumLock);
+    v.push(InputKey::NumpadDivide);
+    v.push(InputKey::NumpadMultiply);
+    v.push(InputKey::NumpadSubtract);
+    v.push(InputKey::NumpadAdd);
+    v.push(InputKey::NumpadEnter);
+    v.push(InputKey::Numpad1);
+    v.push(InputKey::Numpad2);
+    v.push(InputKey::Numpad3);
+    v.push(InputKey::Numpad4);
+    v.push(InputKey::Numpad5);
+    v.push(InputKey::Numpad6);
+    v.push(InputKey::Numpad7);
+    v.push(InputKey::Numpad8);
+    v.push(InputKey::Numpad9);
+    v.push(InputKey::Numpad0);
+    v.push(InputKey::NumpadDecimal);
+    v.push(InputKey::IntlBackslash);
+    v.push(InputKey::ContextMenu);
+    v.push(InputKey::IntlRo);
+    v.push(InputKey::KanaMode);
+    v.push(InputKey::IntlYen);
+    v.push(InputKey::Convert);
+    v.push(InputKey::NonConvert);
+    v.push(InputKey::Lang1);
+    v.push(InputKey::Lang2);
+    v.push(InputKey::ControlLeft);
+    v.push(InputKey::ShiftLeft);
+    v.push(InputKey::AltLeft);
+    v.push(InputKey::MetaLeft);
+    v.push(InputKey::ControlRight);
+    v.push(InputKey::ShiftRight);
+    v.push(InputKey::AltRight);
+    v.push(InputKey::MetaRight);
+    v
+  }
+
+  pub fn is(self, other: InputKey) -> Bool { self.hid() == other.hid() }
+}

@@ -49,10 +49,12 @@ pub(package) mod fs;
   
   ;; Timeline。演出 (canvas と音) の発火と待ち、エンジン時計の上の sleep、クリック待ち。
   (import "biwa:engine" "sys_timeline_fire" (func $sys_timeline_fire (param i32)))
-  (import "biwa:engine" "sys_timeline_await_synced" (func $sys_timeline_await_synced))
-  (import "biwa:engine" "sys_timeline_sleep" (func $sys_timeline_sleep (param i32)))
-  (import "biwa:engine" "sys_timeline_wait_click" (func $sys_timeline_wait_click))
-  (import "biwa:engine" "sys_timeline_wait_input" (func $sys_timeline_wait_input (result i32)))
+  ;; 入力イベントを (kind, a, b, x, y) で返す (`docs/input-events.md`)。
+  (import "biwa:engine" "sys_timeline_wait_input" (func $sys_timeline_wait_input (param i32 i32) (result i32 i32 i32 f32 f32)))
+  (import "biwa:engine" "sys_timeline_complete_synced" (func $sys_timeline_complete_synced (result i32)))
+  (import "biwa:engine" "sys_timeline_has_synced" (func $sys_timeline_has_synced (result i32)))
+  (import "biwa:engine" "sys_content_reveal_all" (func $sys_content_reveal_all (param i32) (result i32)))
+  (import "biwa:engine" "sys_content_is_revealing" (func $sys_content_is_revealing (param i32) (result i32)))
   (import "biwa:engine" "sys_timeline_set_skip" (func $sys_timeline_set_skip (param i32)))
 
   ;; Canvas API。第一引数は出力先の Canvas の ui_id。
@@ -109,6 +111,12 @@ pub(package) mod fs;
   (tag $biwa.scene_load (param anyref))          ;; ロードの要求
   (global $biwa.caught_a (mut anyref) (ref.null any))
   (global $biwa.caught_b (mut anyref) (ref.null any))
+
+  ;; `sys_timeline_wait_input` が返した値のうち、kind 以外 (`game::runtime::timeline` が読む)。
+  (global $biwa.input_a (mut i32) (i32.const 0))
+  (global $biwa.input_b (mut i32) (i32.const 0))
+  (global $biwa.input_x (mut f32) (f32.const 0))
+  (global $biwa.input_y (mut f32) (f32.const 0))
 }}
 
 

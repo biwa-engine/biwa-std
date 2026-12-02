@@ -10,6 +10,7 @@ pub mod sound;
 pub mod timeline;
 pub mod ui;
 pub mod driver;
+pub mod input;
 pub(package) mod journal;
 
 import package::string::String;
@@ -78,6 +79,20 @@ impl[S] Game[S] {
       None => {},
     }
     self
+  }
+
+  // 入力と意味の対応 (プレイヤーの設定)。変えるとプレイをまたいで (Window の寿命で) 続く。
+  pub fn key_bindings(self) -> input::KeyBindings {
+    self.window.config().user().key_bindings()
+  }
+
+  pub fn set_key_bindings(self, b: input::KeyBindings) {
+    self.window.config().user().set_key_bindings(b);
+  }
+
+  // オートモードの待ち時間 (プレイヤーの設定)。
+  pub fn set_auto_wait(self, d: package::time::Duration) {
+    self.window.config().user().set_auto_wait(d);
   }
 
   // 選択肢を出し、選ばれた番号 (0 から) を返す (raw な API。Selection API で置き換える予定)。

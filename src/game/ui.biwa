@@ -103,9 +103,6 @@ impl WindowHandle {
   // クリックが来るまでシーンを止める。
   //
   // クリックはどの出力先にも属さないので ui_id を取らない。
-  pub(super) fn wait(self) {
-    runtime::timeline::timeline_wait_click();
-  }
 
   pub(super) fn canvas(self) -> CanvasHandle {
     self.canvas
@@ -174,6 +171,15 @@ impl MessageAreaHandle {
   // 枠を空にする。呼ぶ時機を決めるのは std であってエンジンではない。
   pub(super) fn clear(self) {
     runtime::content::content_clear(self.ui_id);
+  }
+
+  // 文字送りを完了させる。途中だったら TRUE。
+  pub(super) fn reveal_all(self) -> Bool {
+    runtime::content::content_reveal_all(self.ui_id)
+  }
+
+  pub(super) fn is_revealing(self) -> Bool {
+    runtime::content::content_is_revealing(self.ui_id)
   }
 
   // fn set_talker_name(self, name: String);
@@ -416,7 +422,8 @@ impl[S] UiElement[S] {
 
 // UI Element の id (エンジンが振る ui_id)。素の `Uint` と取り違えないよう包んである。
 // 中身を取り出すのはエンジンとの境界 (`mod runtime`) だけである。
-pub(super) struct UiId {
+// クリックで当たったもの (`ClickTarget::Ui`) として外にも出るので `pub` だが、中身は見せない。
+pub struct UiId {
   value: Uint,
 }
 
