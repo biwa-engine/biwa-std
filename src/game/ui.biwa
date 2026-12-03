@@ -8,7 +8,6 @@ mod link;
 mod message_area;
 mod page;
 mod scene_page;
-mod scene_start_button;
 mod vertical;
 mod window;
 
@@ -17,9 +16,16 @@ import package::option::Option;
 import package::option::Option::Some;
 import package::option::Option::None;
 import package::collections::Vec;
-import package::game::Game;
-import package::game::Scene;
+import package::collections::Map;
+import package::ops::Eq;
+import package::convert::Into;
 import package::game::config::Config;
+import package::game::event::Event;
+import package::game::input::MouseButton;
+import package::game::input::ClickTarget;
+import package::game::save::SaveData;
+import package::game::save::SaveSlots;
+import package::game::save::Session;
 import package::game::sound::SoundBuses;
 import package::game::sound::GameSound;
 import package::game::font::TextWeight;
@@ -37,7 +43,6 @@ pub import window::Window;
 pub import page::Page;
 pub import scene_page::ScenePage;
 pub import box::Box;
-pub import scene_start_button::SceneStartButton;
 pub import link::Link;
 pub import horizontal::Horizontal;
 pub import vertical::Vertical;
@@ -52,19 +57,13 @@ pub import layers::Layers;
 // これは `docs/ui-api.md` の UI Element `Window` とは別物である。
 // UI Element の `Window` (root element) は本ファイル下部の「UI Element」節にある。
 //
-// `WindowHandle` は、Window (= アプリケーション全体) の寿命を持つ値の束で、
-// `Game[S]` はプレイの間これを持ち続け、Window への副作用の経路にする。
-// scene からは `game.window.wait()` のように使われる。
+// `WindowHandle` は、Window (= アプリケーション全体) の寿命を持つ値の束である。
+// `Window::show()` が作り、UI のハンドラ (`on_click`・`on_load` など) に渡す。
+// ゲーム (`Game[S]`) はプレイの間これを持ち続け、Window への副作用の経路にする
+// (scene からは `game.window` として使われる)。
 //
-// 受け渡しの流れ:
-// 1. `Window::show()` がこれを組み立て、ランタイムに預ける (`sys_ui_set_value`)。
-// 2. `SceneStartButton` が押されると、ランタイムは預かった値を中身を見ずにそのまま `on_click` に渡す。
-// 3. `on_click` がこれを `Game::new` に渡す。
-//
-// ランタイムとの取り決めは「Window に預けた値を `on_click` に渡す」ことだけなので、
-// ここに何を足しても、ランタイムや ABI は変わらない。
-// `fn main()` の値を `Game` まで運ぶ道はこれしか無い
-// (クロージャが無いので、`on_click` は `main` の変数を捕まえられない)。
+// UI の要素の表 (押したときの動き)・Page の遷移・実行中のゲーム (セーブのため) もここにある。
+// どれも std の中だけの値で、ランタイムは知らない。
 //
 // **共有の意味**: struct は参照なので、`Game` が持つ `WindowHandle` と、そこから取り出した
 // struct を書き換えれば、同じ Window を指す他の持ち主からも変わって見える
@@ -86,6 +85,12 @@ pub struct WindowHandle {
   config: Config,
   // 音のバスの木 (`Window::sound`。既定は `SoundBuses::standard()`)。出力に繋がっていて、プレイをまたいで続く。
   sound: SoundBuses,
+  // UI の要素の表 (押したときの動き・id)。
+  registry: UiRegistry,
+  // Page の遷移。
+  nav: Navigator,
+  // 実行中のゲーム (セーブのため)。
+  session: Session,
 }
 
 impl WindowHandle {
@@ -97,12 +102,69 @@ impl WindowHandle {
       message_area = MessageAreaHandle { ui_id = message_area.ui_id() },
       config = config,
       sound = sound,
+      registry = UiRegistry::new(),
+      nav = Navigator::new(),
+      session = Session::new(),
     }
   }
 
-  // クリックが来るまでシーンを止める。
+  // その名前の Page を見せる (`Page::new` の名前)。今のハンドラが返ってから行う (予約する)。
   //
-  // クリックはどの出力先にも属さないので ui_id を取らない。
+  // ゲームの実行中は、ゲームの画面 (ScenePage) の手前に重ねて見せ、ゲームは待ちのまま続く。
+  // その名前の Page が無ければ止める。
+  pub fn load_page(self, name: String) {
+    self.nav.pending = Some(Navigation::Page(name));
+  }
+
+  // ゲームの画面 (ScenePage) を見せる。今のハンドラが返ってから行う (予約する)。
+  //
+  // - ゲームの外: ScenePage を見せ、その `on_load` を `save` と一緒に呼ぶ (そこでゲームを始める)。
+  // - ゲームの実行中: `None` なら、重ねていた Page を隠してゲームの画面に戻る。`Some(save)` ならそのセーブをロードする。
+  pub fn load_scene_page(self, save: Option[SaveData]) {
+    self.nav.pending = Some(Navigation::Scene(save));
+  }
+
+  // 実行中のゲームをやめる。`Game::exec` から返り、ScenePage の `on_load` の続きが走る。
+  // ゲームの外では何もしない。
+  pub fn quit_game(self) {
+    if self.session.is_running() {
+      self.nav.pending = None;
+      throw_game_exit();
+    }
+  }
+
+  // セーブのスロット。
+  pub fn save_slots(self) -> SaveSlots {
+    SaveSlots::new(self)
+  }
+
+  // `id` の要素 (Box か Link) の文字を変える。その id の要素が無ければ何もしない。
+  pub fn set_text(self, id: String, text: String) {
+    match self.registry.find(id) {
+      Some(ui) => { runtime::ui::ui_set_property(ui, UiProperty::Text(text)); },
+      None => {},
+    }
+  }
+
+  // `id` の要素を見せる・隠す。隠した要素は描かれず、押せない (場所は占める)。その id の要素が無ければ何もしない。
+  pub fn set_visible(self, id: String, visible: Bool) {
+    match self.registry.find(id) {
+      Some(ui) => { set_visibility(ui, visible); },
+      None => {},
+    }
+  }
+
+  pub(package) fn registry(self) -> UiRegistry {
+    self.registry
+  }
+
+  pub(package) fn nav(self) -> Navigator {
+    self.nav
+  }
+
+  pub(package) fn session(self) -> Session {
+    self.session
+  }
 
   pub(super) fn canvas(self) -> CanvasHandle {
     self.canvas
@@ -240,23 +302,13 @@ pub(super) enum UiProperty {
   TextSize(UiSize),
   TextWeight(Uint),
   TextColor(Color),
-  WindowScenePage(ScenePageId),
-  ScenePageCanvas(CanvasId),
-  ScenePageMessageArea(MessageAreaId),
-  PageId(String),
-  OnClickLink(String),
+  // 見えるか (`visibility`)。隠した要素は描かれず、押せない (場所は占める)。子も隠れる。
+  Visibility(Bool),
   Text(String),
   TextFont(String),
   BackgroundImage(String),
   Image(String),
   Id(String),
-}
-
-// UI Element のハンドラ (ホストが後で呼ぶ関数)。
-pub(super) enum UiEventHandler[S] {
-  // std の scene のドライバ (`scene::exec`)。ホストが `(Game[S], 根の Scene[S])` で呼ぶ。
-  WindowMainScene(fn(Game[S], Scene[S]) -> Game[S]),
-  SceneStartButtonOnClick(fn(WindowHandle) -> Game[S]),
 }
 
 // UI のレイアウトで使う大きさ。Message Window の `Size` (vw/vh のみ) と違い、
@@ -345,7 +397,7 @@ fn apply_size(id: UiId, size: Option[UiSize], prop: fn(UiSize) -> UiProperty) {
 }
 
 // テキストとその装飾 property をまとめて発行する。
-// テキストを持てるのは Link と Box である。
+// テキストを持てるのは Box (と、ランタイムから見れば Box である Link) である。
 fn apply_text_properties(
   id: UiId,
   text: Option[String],
@@ -374,48 +426,57 @@ fn apply_text_properties(
 }
 
 // 子要素をまとめて materialize し、親に積む。
-// Horizontal / Vertical / HorizontalGrid / Page で共通する。
-fn push_children[S](parent_id: UiId, children: Vec[UiElement[S]]) {
+// Horizontal / Vertical / HorizontalGrid / Layers / Page で共通する。
+fn push_children(parent_id: UiId, children: Vec[UiElement], reg: UiRegistry) {
   let i = 0;
   while i < children.len() {
-    let child_id = children.get(i).unwrap().materialize();
-    runtime::ui::ui_push_child(parent_id, child_id);
+    place(reg, parent_id, children.get(i).unwrap());
     i = i + 1;
   }
+}
+
+// 子要素を 1 つ materialize し、親に積む。要素の表に親を覚える (押されたものから親へ辿るため)。
+fn place(reg: UiRegistry, parent_id: UiId, child: UiElement) {
+  let child_id = child.materialize(reg);
+  reg.set_parent(child_id, parent_id);
+  runtime::ui::ui_push_child(parent_id, child_id);
+}
+
+// 見せる・隠す。
+fn set_visibility(id: UiId, visible: Bool) {
+  runtime::ui::ui_set_property(id, UiProperty::Visibility(visible));
 }
 
 // Biwa 側で組み立てる UI Element の値としての木。
 //
 // syscall はここでは発行しない。`materialize()` が唯一の消費点であり、
 // 木を再帰的に辿って初めて `sys_ui_*` を発行する。
-pub enum UiElement[S] {
-  Box(Box[S]),
-  Link(Link[S]),
-  Horizontal(Horizontal[S]),
-  Vertical(Vertical[S]),
-  HorizontalGrid(HorizontalGrid[S]),
-  Image(UiImage[S]),
-  Canvas(Canvas[S]),
-  MessageArea(MessageArea[S]),
-  Layers(Layers[S]),
-  SceneStartButton(SceneStartButton[S]),
+pub enum UiElement {
+  Box(Box),
+  Link(Link),
+  Horizontal(Horizontal),
+  Vertical(Vertical),
+  HorizontalGrid(HorizontalGrid),
+  Image(UiImage),
+  Canvas(Canvas),
+  MessageArea(MessageArea),
+  Layers(Layers),
 }
 
-impl[S] UiElement[S] {
-  // 木を辿って syscall を発行し、実際に UI Element として出現させる。
+impl UiElement {
+  // 木を辿って syscall を発行し、実際に UI Element として出現させる。押したときの動きと id は `reg` に記録する。
   // enum の variant で分岐するのはここ 1 箇所だけである。
-  pub(super) fn materialize(self) -> UiId {
+  pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
     match self {
-      UiElement::Box(el) => el.materialize(),
-      UiElement::Link(el) => el.materialize(),
-      UiElement::Horizontal(el) => el.materialize(),
-      UiElement::Vertical(el) => el.materialize(),
-      UiElement::HorizontalGrid(el) => el.materialize(),
-      UiElement::Image(el) => el.materialize(),
-      UiElement::Canvas(el) => el.materialize(),
-      UiElement::MessageArea(el) => el.materialize(),
-      UiElement::Layers(el) => el.materialize(),
-      UiElement::SceneStartButton(el) => el.materialize(),
+      UiElement::Box(el) => el.materialize(reg),
+      UiElement::Link(el) => el.materialize(reg),
+      UiElement::Horizontal(el) => el.materialize(reg),
+      UiElement::Vertical(el) => el.materialize(reg),
+      UiElement::HorizontalGrid(el) => el.materialize(reg),
+      UiElement::Image(el) => el.materialize(reg),
+      UiElement::Canvas(el) => el.materialize(reg),
+      UiElement::MessageArea(el) => el.materialize(reg),
+      UiElement::Layers(el) => el.materialize(reg),
     }
   }
 }
@@ -437,22 +498,8 @@ impl UiId {
   }
 }
 
-// `ScenePage` の ID。Window に scene を映すページとして結びつける (`UiProperty::WindowScenePage`)。
-pub struct ScenePageId {
-  ui_id: UiId,
-}
-
-impl ScenePageId {
-  pub(super) fn new(ui_id: UiId) -> Self {
-    Self { ui_id = ui_id }
-  }
-
-  pub(super) fn as_raw(self) -> Uint {
-    self.ui_id.as_raw()
-  }
-}
-
 // `Canvas` の ID。ScenePage に scene の Canvas API の出力先として渡す (`Canvas::canvas_id()`)。
+// 実体は ScenePage の子孫として自分で配置する (型では担保できない)。
 //
 // 中身は ui_id だが、他の Element の ui_id と取り違えないよう包んである。
 // 描画の API を持つ `CanvasHandle` (ゲームが始まってから使う出力先) とは役割で分けている。
@@ -493,3 +540,406 @@ impl MessageAreaId {
     self.ui_id.as_raw()
   }
 }
+
+// --- UI のイベント ------------------------------------------------------------
+//
+// ランタイムは押された要素 (ui_id) と、その中の座標を返すだけである。どの要素が何をするか
+// (押したときに呼ぶ関数・Link の行き先・入力 UI の値) は std がこの表に持ち、std が配る。
+//
+// イベントを待つのは 2 か所である。
+// - `Window::show()` のイベントループ (ゲームの外)
+// - ゲームの中の待ち (`>>`・選択・演出の終わり。`game::journal`)
+// どちらも、押された要素を `dispatch` で配り、ハンドラが返ってから予約された遷移を行う。
+
+// 値の無い要素 (Box・Link) の値。
+pub struct NoValue {}
+
+// UI のハンドラに渡すイベント。`U` は要素の値の型 (値の無い要素では `NoValue`)。
+pub struct UiEvent[U] {
+  element: UiEventElement[U],
+}
+
+impl[U] UiEvent[U] {
+  // イベントを受け取った要素。
+  pub fn element(self) -> UiEventElement[U] {
+    self.element
+  }
+}
+
+// イベントを受け取った要素。
+pub struct UiEventElement[U] {
+  id: Option[String],
+  value: U,
+}
+
+impl[U] UiEventElement[U] {
+  // 要素に付けた id (`.id(..)`)。付けていなければ None。
+  pub fn id(self) -> Option[String] {
+    self.id
+  }
+
+  // 要素の値 (入力 UI なら、変わった後の値)。
+  pub fn value(self) -> U {
+    self.value
+  }
+}
+
+fn ui_event[U](id: Option[String], value: U) -> UiEvent[U] {
+  UiEvent { element = UiEventElement { id = id, value = value } }
+}
+
+// 押したときの動き。
+pub(package) enum Behavior {
+  // `Box::on_click`。
+  Click(fn(WindowHandle, UiEvent[NoValue])),
+  // `Link`: その名前の Page を見せる。
+  Link(String),
+}
+
+// UI の要素の表。ui_id ごとに、親・押したときの動き・id を持つ。`Window::show()` が木を materialize しながら作る。
+pub(package) struct UiRegistry {
+  // ui_id → 親の ui_id (0 なら無い)。ui_id はランタイムが 1 から順に振る。
+  parents: Vec[Uint],
+  behaviors: Vec[Option[Behavior]],
+  names: Vec[Option[String]],
+  // id → ui_id。
+  by_name: Map[String, Uint],
+}
+
+impl UiRegistry {
+  pub(package) fn new() -> Self {
+    Self { parents = Vec::new(), behaviors = Vec::new(), names = Vec::new(), by_name = Map::new() }
+  }
+
+  fn grow(self, raw: Uint) {
+    while self.parents.len() <= raw {
+      self.parents.push(0);
+      self.behaviors.push(None);
+      self.names.push(None);
+    }
+  }
+
+  // 要素を表に載せる。`name` は要素の id (`.id(..)`)。
+  pub(package) fn add(self, ui: UiId, name: Option[String]) {
+    let raw = ui.as_raw();
+    self.grow(raw);
+    self.names.set(raw, name);
+    match name {
+      Some(n) => { self.by_name.insert(n, raw); },
+      None => {},
+    }
+  }
+
+  pub(package) fn set_parent(self, child: UiId, parent: UiId) {
+    let raw = child.as_raw();
+    self.grow(raw);
+    self.parents.set(raw, parent.as_raw());
+  }
+
+  pub(package) fn set_behavior(self, ui: UiId, behavior: Behavior) {
+    let raw = ui.as_raw();
+    self.grow(raw);
+    self.behaviors.set(raw, Some(behavior));
+  }
+
+  // id から要素を引く。
+  pub(package) fn find(self, name: String) -> Option[UiId] {
+    match self.by_name.get(name) {
+      Some(raw) => Some(UiId::new(raw)),
+      None => None,
+    }
+  }
+
+  fn behavior(self, raw: Uint) -> Option[Behavior] {
+    match self.behaviors.get(raw) {
+      Some(b) => b,
+      None => None,
+    }
+  }
+
+  fn name(self, raw: Uint) -> Option[String] {
+    match self.names.get(raw) {
+      Some(n) => n,
+      None => None,
+    }
+  }
+
+  // 押された要素から親へ辿り、押したときの動きを持ついちばん近い要素 (の ui_id)。
+  fn handler_of(self, target: ClickTarget) -> Option[Uint] {
+    match target {
+      ClickTarget::Ui(ui) => {
+        let raw = ui.as_raw();
+        let found: Option[Uint] = None;
+        while raw > 0 {
+          if self.behavior(raw).is_some() {
+            found = Some(raw);
+            raw = 0;
+          } else {
+            raw = match self.parents.get(raw) {
+              Some(p) => p,
+              None => 0,
+            };
+          }
+        }
+        found
+      },
+      _ => None,
+    }
+  }
+}
+
+// 要素の中の座標 (-50〜50) か。
+fn inside(x: Cx, y: Cy) -> Bool {
+  let fx: Float = x.into();
+  let fy: Float = y.into();
+  let ok = FALSE;
+  if fx >= -50.0 { if fx <= 50.0 { if fy >= -50.0 { if fy <= 50.0 { ok = TRUE; } } } }
+  ok
+}
+
+// プレイヤーの操作を UI に配る。UI の要素が受け取ったら TRUE (ゲームの「進む」などには使わない)。
+//
+// 押したときの動きは、左ボタンを要素の上で押して、同じ要素の上で離したときに起こる。
+pub(package) fn dispatch(window: WindowHandle, ev: Event) -> Bool {
+  let reg = window.registry;
+  match ev {
+    Event::ClickDown { button = _b, target = target, x = _x, y = _y } => reg.handler_of(target).is_some(),
+    Event::ClickUp { button = button, target = target, x = x, y = y } => {
+      match reg.handler_of(target) {
+        Some(raw) => {
+          if button.raw() == MouseButton::Left.raw() {
+            if inside(x, y) { activate(window, raw); }
+          }
+          TRUE
+        },
+        None => FALSE,
+      }
+    },
+    Event::PointerMove { button = _b, target = target, x = _x, y = _y } => reg.handler_of(target).is_some(),
+    _ => FALSE,
+  }
+}
+
+// 要素の動きを起こす。
+fn activate(window: WindowHandle, raw: Uint) {
+  let reg = window.registry;
+  match reg.behavior(raw) {
+    Some(behavior) => {
+      match behavior {
+        Behavior::Click(f) => { f(window, ui_event(reg.name(raw), NoValue {})); },
+        Behavior::Link(page) => { window.load_page(page); },
+      }
+    },
+    None => {},
+  }
+}
+
+// --- Page の遷移 --------------------------------------------------------------
+//
+// Page は std だけが知る。ランタイムから見れば、Window の下の Layers に Page がすべて積んであり、
+// std が `visibility` で見せる・隠すだけである。ScenePage はいちばん奥にある。
+
+pub(package) enum Navigation {
+  Page(String),
+  Scene(Option[SaveData]),
+}
+
+struct PageEntry {
+  name: String,
+  ui: UiId,
+  on_load: Option[fn(WindowHandle)],
+}
+
+struct ScenePageEntry {
+  ui: UiId,
+  on_load: Option[fn(WindowHandle, Option[SaveData])],
+}
+
+pub(package) struct Navigator {
+  pages: Vec[PageEntry],
+  scene_page: Option[ScenePageEntry],
+  // 予約された遷移。ハンドラが返ってから行う。
+  pending: Option[Navigation],
+  // 見せている Page (`pages` の何番目か)。ゲームの実行中なら、ScenePage の手前に重ねているもの。
+  shown: Option[Uint],
+  // 閉じる要求が来た。`Window::show()` を抜ける。
+  closing: Bool,
+}
+
+impl Navigator {
+  pub(package) fn new() -> Self {
+    Self { pages = Vec::new(), scene_page = None, pending = None, shown = None, closing = FALSE }
+  }
+
+  pub(package) fn add_page(self, name: String, ui: UiId, on_load: Option[fn(WindowHandle)]) {
+    self.pages.push(PageEntry { name = name, ui = ui, on_load = on_load });
+  }
+
+  pub(package) fn set_scene_page(self, ui: UiId, on_load: Option[fn(WindowHandle, Option[SaveData])]) {
+    self.scene_page = Some(ScenePageEntry { ui = ui, on_load = on_load });
+  }
+
+  pub(package) fn is_closing(self) -> Bool {
+    self.closing
+  }
+
+  // ゲームの手前に Page を重ねているか。
+  pub(package) fn is_overlaid(self) -> Bool {
+    self.shown.is_some()
+  }
+
+  fn index_of(self, name: String) -> Uint {
+    let i = 0;
+    let found: Option[Uint] = None;
+    while i < self.pages.len() {
+      if self.pages.get(i).unwrap().name.eq(name) {
+        found = Some(i);
+        i = self.pages.len();
+      } else {
+        i = i + 1;
+      }
+    }
+    match found {
+      Some(i) => i,
+      // その名前の Page が無い。
+      None => package::panic::abort(),
+    }
+  }
+
+  // `index` の Page だけを見せる (None なら Page をすべて隠す)。
+  fn show_only(self, index: Option[Uint]) {
+    let i = 0;
+    while i < self.pages.len() {
+      let visible = match index {
+        Some(k) => k == i,
+        None => FALSE,
+      };
+      set_visibility(self.pages.get(i).unwrap().ui, visible);
+      i = i + 1;
+    }
+    self.shown = index;
+  }
+
+  fn show_scene_page(self, visible: Bool) {
+    match self.scene_page {
+      Some(entry) => { set_visibility(entry.ui, visible); },
+      None => {},
+    }
+  }
+
+  // 重ねていた Page を隠す (ゲームの画面に戻る)。
+  pub(package) fn hide_pages(self) {
+    self.show_only(None);
+  }
+
+  fn take_pending(self) -> Option[Navigation] {
+    if self.closing {
+      self.pending = None;
+    }
+    let p = self.pending;
+    self.pending = None;
+    p
+  }
+}
+
+// `Window::show()` のイベントループ。閉じる要求が来たら返る (`main` が返ると閉じる)。
+//
+// Page を 1 つも渡していなければ、ScenePage を `None` で見せる (ヘッドレスなど、タイトル画面の無い使い方)。
+pub(package) fn run_window(window: WindowHandle) {
+  let nav = window.nav;
+  match nav.pages.get(0) {
+    Some(first) => { nav.pending = Some(Navigation::Page(first.name)); },
+    None => { nav.pending = Some(Navigation::Scene(None)); },
+  }
+  settle(window);
+  while nav.closing == FALSE {
+    let ev = runtime::timeline::timeline_wait_event(None, runtime::timeline::mask_user());
+    match ev {
+      Event::Close => { nav.closing = TRUE; },
+      _ => {
+        dispatch(window, ev);
+        settle(window);
+      },
+    }
+  }
+}
+
+// ゲームの外の遷移を行う。`on_load` がさらに遷移を予約すれば、続けて行う。
+fn settle(window: WindowHandle) {
+  let nav = window.nav;
+  let next = nav.take_pending();
+  while next.is_some() {
+    match next.unwrap() {
+      Navigation::Page(name) => {
+        let index = nav.index_of(name);
+        nav.show_scene_page(FALSE);
+        nav.show_only(Some(index));
+        match nav.pages.get(index).unwrap().on_load {
+          Some(f) => { f(window); },
+          None => {},
+        }
+      },
+      Navigation::Scene(save) => {
+        nav.show_only(None);
+        nav.show_scene_page(TRUE);
+        match nav.scene_page {
+          Some(entry) => {
+            match entry.on_load {
+              Some(f) => { f(window, save); },
+              None => {},
+            }
+          },
+          None => {},
+        }
+      },
+    }
+    next = nav.take_pending();
+  }
+}
+
+// ゲームの中の遷移を行う (ゲームの中の待ちが、UI のイベントを配った後に呼ぶ)。
+//
+// - `load_page`: その Page を ScenePage の手前に重ねる。ゲームは待ちのまま。
+// - `load_scene_page(None)`: 重ねていた Page を隠す。
+// - `load_scene_page(Some(save))`: 重ねていた Page を隠し、そのセーブをロードする (戻らない)。
+pub(package) fn settle_in_game(window: WindowHandle) -> Option[SaveData] {
+  let nav = window.nav;
+  let load: Option[SaveData] = None;
+  let next = nav.take_pending();
+  while next.is_some() {
+    match next.unwrap() {
+      Navigation::Page(name) => {
+        let index = nav.index_of(name);
+        nav.show_only(Some(index));
+        match nav.pages.get(index).unwrap().on_load {
+          Some(f) => { f(window); },
+          None => {},
+        }
+        next = nav.take_pending();
+      },
+      Navigation::Scene(save) => {
+        nav.show_only(None);
+        match save {
+          Some(s) => {
+            load = Some(s);
+            next = None;
+          },
+          None => { next = nav.take_pending(); },
+        }
+      },
+    }
+  }
+  load
+}
+
+// ゲームの実行中に閉じる要求が来た。ゲームを抜け、`Window::show()` も抜ける。
+pub(package) fn close_in_game(window: WindowHandle) {
+  window.nav.closing = TRUE;
+  throw_game_exit();
+}
+
+// 実行中のゲームを抜ける (`Game::exec` が受ける)。
+[[native(arch="wasm")]]
+fn throw_game_exit() {{
+  throw $biwa.game_exit
+}}

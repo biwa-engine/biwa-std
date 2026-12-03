@@ -10,12 +10,9 @@
 import package::string::String;
 import package::game::color::Color;
 import package::game::ui::UiId;
-import package::game::Scene;
 import package::game::ui::UiSize;
 import package::game::ui::UiElement;
 import package::game::ui::UiProperty;
-import package::game::ui::UiEventHandler;
-import package::game::ui::WindowHandle;
 
 
 // UI Element を作り、その id を返す。
@@ -37,8 +34,9 @@ pub(package) fn ui_create_page() -> UiId {
   UiId::new(sys_ui_create(1))
 }
 
-pub(package) fn ui_create_scene_page() -> UiId {
-  UiId::new(sys_ui_create(11))
+// Page の重なり (`Window::show`)。
+pub(package) fn ui_create_layers() -> UiId {
+  UiId::new(sys_ui_create(10))
 }
 
 // Canvas / MessageArea は、ScenePage に ID を渡すために `new()` の時点で作る
@@ -55,18 +53,19 @@ pub(package) fn ui_create_message_area() -> UiId {
 //
 // Canvas / MessageArea は `new()` の時点で作ってあるので (`ui_create_canvas` /
 // `ui_create_message_area`)、それらの `materialize` はこれを呼ばない。
-pub(package) fn ui_create[S](ui: UiElement[S]) -> UiId {
+//
+// Link は std だけの部品で、ランタイムから見れば Box である。
+pub(package) fn ui_create(ui: UiElement) -> UiId {
   match ui {
     UiElement::Box(_) => UiId::new(sys_ui_create(2)),
-    UiElement::Link(_) => UiId::new(sys_ui_create(3)),
+    UiElement::Link(_) => UiId::new(sys_ui_create(2)),
     UiElement::Horizontal(_) => UiId::new(sys_ui_create(4)),
     UiElement::Vertical(_) => UiId::new(sys_ui_create(5)),
     UiElement::HorizontalGrid(_) => UiId::new(sys_ui_create(6)),
     UiElement::Image(_) => UiId::new(sys_ui_create(7)),
     UiElement::Canvas(_) => ui_create_canvas(),
     UiElement::MessageArea(_) => ui_create_message_area(),
-    UiElement::Layers(_) => UiId::new(sys_ui_create(10)),
-    UiElement::SceneStartButton(_) => UiId::new(sys_ui_create(12)),
+    UiElement::Layers(_) => ui_create_layers(),
   }
 }
 
@@ -95,7 +94,7 @@ fn sys_ui_set_property(
   call $sys_ui_set_property
 }}
 
-// 文字列を伴う property を設定する (例: Page の page_id, Link の on_click_link)。
+// 文字列を伴う property を設定する (例: Box の text)。
 [[native(arch="wasm")]]
 fn sys_ui_set_property_with_string(
   ui_id: Uint, kind: Uint,
@@ -127,45 +126,6 @@ pub(package) fn ui_push_child(parent: UiId, child: UiId) {
   sys_ui_push_child(parent.as_raw(), child.as_raw());
 }
 
-// Element にハンドラ (ホストが後で呼ぶ関数) を設定する。
-//
-// `kind` はハンドラの種類で、番号は engine の `api/ui.ts` (`HandlerKind`) が正。
-// ホストは kind ごとに決まった形 (引数と戻り値) で `f` を呼ぶので、
-// `A` / `R` がその形に合っていることは、これを呼ぶ std の型付きの API が保証する。
-// ホストは引数・戻り値の中身を見ない (`docs/host-function-values.md`)。
-//
-// 積んで直ちに返る syscall である。同じ Element・同じ kind に設定し直すと置き換わる。
-// ハンドラは Element が消えるときに手放される。
-//
-// 今は引数 1 つの関数だけを扱う (要るものがそれだけなので)。
-// 他の個数が要れば、個数ごとに native を足す (wasm の import は同じでよい)。
-[[native(arch="wasm")]]
-fn sys_ui_set_handler[A, R](ui_id: Uint, kind: Uint, f: fn(A) -> R) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  call $sys_ui_set_handler
-}}
-
-// 引数が 2 つの関数のハンドラ。
-[[native(arch="wasm")]]
-fn sys_ui_set_handler2[A, B, R](ui_id: Uint, kind: Uint, f: fn(A, B) -> R) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  call $sys_ui_set_handler
-}}
-
-// `v` は struct (WasmGC の参照型) に限る。どの struct の参照も anyref の部分型なので、
-// 型名をここに書かずに済む (関数の funcref と同じ)。
-[[native(arch="wasm")]]
-fn sys_ui_set_value[T](ui_id: Uint, kind: Uint, v: T) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  call $sys_ui_set_value
-}}
-
 // 大きさの property。val_u1 が単位 (0 = vw, 1 = vh, 2 = percent)、val_f が値。
 fn ui_set_size_property(ui: UiId, kind: Uint, size: UiSize) {
   match size {
@@ -191,6 +151,10 @@ fn ui_set_string_property(ui: UiId, kind: Uint, value: String) {
   package::string::host_release();
 }
 
+fn visibility_raw(visible: Bool) -> Uint {
+  if visible { 0 } else { 1 }
+}
+
 // property を 1 つ設定する。番号 (`PropertyKind`) と値の詰め方はここにしか書かない。
 pub(package) fn ui_set_property(ui: UiId, prop: UiProperty) {
   match prop {
@@ -209,34 +173,12 @@ pub(package) fn ui_set_property(ui: UiId, prop: UiProperty) {
     UiProperty::TextSize(size) => ui_set_size_property(ui, 12, size),
     UiProperty::TextWeight(weight) => ui_set_uint_property(ui, 13, weight),
     UiProperty::TextColor(c) => ui_set_color_property(ui, 14, c),
-    UiProperty::WindowScenePage(scene_page) => ui_set_uint_property(ui, 15, scene_page.as_raw()),
-    UiProperty::ScenePageCanvas(canvas) => ui_set_uint_property(ui, 16, canvas.as_raw()),
-    UiProperty::ScenePageMessageArea(message_area) => ui_set_uint_property(ui, 17, message_area.as_raw()),
-    UiProperty::PageId(page_id) => ui_set_string_property(ui, 100, page_id),
-    UiProperty::OnClickLink(page_id) => ui_set_string_property(ui, 101, page_id),
+    // 0 = visible、1 = hidden。
+    UiProperty::Visibility(visible) => ui_set_uint_property(ui, 18, visibility_raw(visible)),
     UiProperty::Text(text) => ui_set_string_property(ui, 102, text),
     UiProperty::TextFont(font) => ui_set_string_property(ui, 103, font),
     UiProperty::BackgroundImage(path) => ui_set_string_property(ui, 104, path),
     UiProperty::Image(path) => ui_set_string_property(ui, 105, path),
     UiProperty::Id(id) => ui_set_string_property(ui, 106, id),
   }
-}
-
-// ハンドラ (ホストが後で呼ぶ関数) を設定する。番号 (`HandlerKind`) はここにしか書かない。
-pub(package) fn ui_set_handler[S](ui: UiId, handler: UiEventHandler[S]) {
-  match handler {
-    UiEventHandler::WindowMainScene(h) => sys_ui_set_handler2(ui.as_raw(), 0, h),
-    UiEventHandler::SceneStartButtonOnClick(h) => sys_ui_set_handler(ui.as_raw(), 1, h),
-  }
-}
-
-// Window に `WindowHandle` を預ける。番号 (`ValueKind`) はここにしか書かない。
-// ホストは scene を始めるときに、これをそのまま `SceneStartButton` の `on_click` に渡す。
-pub(package) fn ui_set_window_handle(ui: UiId, handle: WindowHandle) {
-  sys_ui_set_value(ui.as_raw(), 0, handle);
-}
-
-// Window に根の scene を預ける。ホストは scene を始めるときに、これを `main_scene` に渡す。
-pub(package) fn ui_set_root_scene[S](ui: UiId, root: Scene[S]) {
-  sys_ui_set_value(ui.as_raw(), 1, root);
 }

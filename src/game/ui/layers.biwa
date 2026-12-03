@@ -8,6 +8,7 @@ import package::game::ui::UiElement;
 import package::game::ui::apply_id;
 import package::game::ui::push_children;
 import package::game::ui::UiId;
+import package::game::ui::UiRegistry;
 import package::game::runtime;
 
 // 子を重ねる Element (`docs/ui-api.md` の `Layers`)。
@@ -16,19 +17,19 @@ import package::game::runtime;
 // 互いに干渉しない。前後は push された順で決まり、**後から push したものほど上**になる
 // (`Layers::new(Vec::of(下)).push(上)`)。背景の Canvas の上にメッセージ枠を重ねる、
 // といった用途に使う。
-pub struct Layers[S] {
-  children: Vec[UiElement[S]],
+pub struct Layers {
+  children: Vec[UiElement],
   id: Option[String],
 }
 
-impl[S] Layers[S] {
+impl Layers {
   // 先頭が一番下のレイヤーになる。
-  pub fn new(children: Vec[UiElement[S]]) -> Self {
+  pub fn new(children: Vec[UiElement]) -> Self {
     Self { children = children, id = None }
   }
 
   // 一番上にレイヤーを 1 枚足す。
-  pub fn push(self, child: UiElement[S]) -> Self {
+  pub fn push(self, child: UiElement) -> Self {
     self.children.push(child);
     self
   }
@@ -40,16 +41,17 @@ impl[S] Layers[S] {
   }
 
   // 木を辿って syscall を発行する。子は下のレイヤーから順に積む。
-  pub(super) fn materialize(self) -> UiId {
+  pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
     let id = runtime::ui::ui_create(self.into());
     apply_id(id, self.id);
-    push_children(id, self.children);
+    reg.add(id, self.id);
+    push_children(id, self.children, reg);
     id
   }
 }
 
-impl[S] Layers[S]: Into[UiElement[S]] {
-  fn into(self) -> UiElement[S] {
+impl Layers: Into[UiElement] {
+  fn into(self) -> UiElement {
     UiElement::Layers(self)
   }
 }

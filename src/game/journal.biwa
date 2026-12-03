@@ -33,10 +33,11 @@ import package::game::runtime;
 import package::game::input;
 import package::game::event::Event;
 import package::game::input::KeyBindings;
+import package::game::ui;
 
 // セーブファイルの印と形式の版。
 pub(package) fn save_magic() -> String { "biwa-save" }
-pub(package) fn save_format() -> Uint { 1 }
+pub(package) fn save_format() -> Uint { 2 }
 
 // バックログで戻れるページの数 (今の scene と 1 つ前の scene の、新しいほうから)。
 fn backlog_limit() -> Uint { 64 }
@@ -104,6 +105,8 @@ pub(package) struct SaveFile {
   magic: String,
   format: Uint,
   game: String,
+  // 根の scene (`Game::exec` に渡したもの) の葉の id の列。ロードで違えば、先頭から始める。
+  root: Vec[String],
   // 見出し (セーブしたページの本文)。
   headline: String,
   // セーブしたときの scene の記録。
@@ -118,6 +121,7 @@ impl SaveFile {
   pub(package) fn checkpoint(self) -> Uint { self.checkpoint }
   pub(package) fn history(self) -> Vec[HistoryItem] { self.history }
   pub(package) fn headline(self) -> String { self.headline }
+  pub(package) fn root(self) -> Vec[String] { self.root }
 }
 
 pub(package) struct Journal {
@@ -139,9 +143,9 @@ pub(package) struct Journal {
   target: Uint,
   // ロードで用意した記録。次の葉の始まりでこれを使う。
   prepared: Option[RunRecord],
-  // ロードの要求 (タイトルから `continue_from` で続けるとき)。
+  // ロードの要求 (`Game::load`)。
   pending_load: Option[SaveFile],
-  // 今のページの内容 (メニューから戻ったときに出し直す) と本文。
+  // 今のページの内容 (バックログから戻ったときに出し直す) と本文。
   page: Vec[TextContent],
   page_text: String,
   // 既読: scene (`id#版`) ごとに、読んだチェックポイントの最大。プレイをまたいで `read.dat` に残す。読むまでは None。
@@ -389,10 +393,10 @@ impl Journal {
   }
 
   // 今のページで待っているところのセーブ。
-  pub(package) fn snapshot(self, game_name: String) -> Option[SaveFile] {
+  pub(package) fn snapshot(self, game_name: String, root: Vec[String]) -> Option[SaveFile] {
     match self.current {
       Some(r) => Some(SaveFile {
-        magic = save_magic(), format = save_format(), game = game_name, headline = self.page_text,
+        magic = save_magic(), format = save_format(), game = game_name, root = root, headline = self.page_text,
         record = r, checkpoint = r.log.checkpoints, history = self.history,
       }),
       None => None,
@@ -412,8 +416,9 @@ fn copy_records(v: Vec[RunRecord]) -> Vec[RunRecord] {
 
 // ---- セーブファイル ----
 
+// スロットの id をファイル名に使える形にする (違う id は違うファイルになる)。
 fn slot_path(slot: String) -> String {
-  "saves/".concat(slot).concat(".sav")
+  "saves/".concat(slot.to_file_name()).concat(".sav")
 }
 
 pub(package) fn write_save(slot: String, save: SaveFile) -> Bool {
@@ -435,7 +440,7 @@ pub(package) fn read_save(slot: String) -> Option[SaveFile] {
 
 // ---- ロードの要求 (ドライバまで throw する) ----
 
-fn throw_load(save: SaveFile) {
+pub(package) fn throw_load(save: SaveFile) {
   throw_load_raw(save);
 }
 
@@ -454,21 +459,50 @@ pub(package) fn caught_save() -> SaveFile {{
 // ---- チェックポイントでの待ち (中断中の UI) ----
 //
 // 入力と意味の対応は `KeyBindings` (プレイヤーの設定) が決める。既定:
-// 進む (左クリック・Enter・Space)、クイックセーブ / ロード (S / L)、既読を飛ばす (K)、オート (A)、
-// バックログ (ホイール上・↑)、メニュー (右クリック・Escape)。
+// 進む (左クリック・Enter・Space)、既読を飛ばす (K)、オート (A)、バックログ (ホイール上・↑)。
+// セーブ・ロード・メニューはゲームが UI の Page で作る。
+//
+// 待ちはすべて `wait_game` を通る。押された UI の要素はここで配り (`ui::dispatch`)、ハンドラが予約した遷移もここで行う。
+// - Page を重ねている間は、ゲームの入力 (進むなど) とオートの時間切れを使わない。
+// - 閉じる要求が来たら、ゲームを抜ける。
 
 fn bindings[S](game: Game[S]) -> KeyBindings {
   game.window.config().user().key_bindings()
 }
 
+// ゲームの中の待ち。UI のイベントと遷移はここで扱い、ゲームが使うイベントだけを返す。
+fn wait_game[S](game: Game[S], timeout: Option[Duration], mask: Uint) -> Event {
+  let window = game.window;
+  let got: Option[Event] = None;
+  while got.is_none() {
+    let ev = runtime::timeline::timeline_wait_event(timeout, mask);
+    match ev {
+      Event::Close => { ui::close_in_game(window); },
+      Event::RevealFinished => { got = Some(ev); },
+      Event::SyncFinished => { got = Some(ev); },
+      _ => {
+        if ui::dispatch(window, ev) {
+          match ui::settle_in_game(window) {
+            Some(save) => { throw_load(save.file()); },
+            None => {},
+          }
+        } else {
+          if window.nav().is_overlaid() == FALSE { got = Some(ev); }
+        }
+      },
+    }
+  }
+  got.unwrap()
+}
+
 // プレイヤーの操作だけを待つ (Notify は溜めたまま)。
-fn wait_any() -> Event {
-  runtime::timeline::timeline_wait_event(None, runtime::timeline::mask_user())
+fn wait_any[S](game: Game[S]) -> Event {
+  wait_game(game, None, runtime::timeline::mask_user())
 }
 
 // プレイヤーの操作と Notify を待つ (オートモード)。
-fn wait_with_notify() -> Event {
-  runtime::timeline::timeline_wait_event(None, runtime::timeline::mask_all())
+fn wait_with_notify[S](game: Game[S]) -> Event {
+  wait_game(game, None, runtime::timeline::mask_all())
 }
 
 // 「進む」: 文字送りか sync の演出が途中なら、まずそれを畳む (畳んだら FALSE)。何も途中でなければ TRUE (進んでよい)。
@@ -483,16 +517,16 @@ fn advance_or_complete[S](game: Game[S]) -> Bool {
 fn next_checkpoint_input[S](game: Game[S]) -> Event {
   if game.journal.auto {
     if game.window.message_area().is_revealing() {
-      wait_with_notify()
+      wait_with_notify(game)
     } else {
-      runtime::timeline::timeline_wait_event(Some(game.window.config().user().auto_wait()), runtime::timeline::mask_user())
+      wait_game(game, Some(game.window.config().user().auto_wait()), runtime::timeline::mask_user())
     }
   } else {
-    wait_any()
+    wait_any(game)
   }
 }
 
-// `>>` で待つ。進む入力で戻る。待っている間に、セーブ・ロード・バックログ・メニュー・オートを扱う。
+// `>>` で待つ。進む入力で戻る。待っている間に、バックログ・既読を飛ばす・オートと、UI のイベントを扱う。
 pub(package) fn wait_at_checkpoint[S](game: Game[S]) {
   let waiting = TRUE;
   while waiting {
@@ -516,25 +550,13 @@ pub(package) fn wait_at_checkpoint[S](game: Game[S]) {
           if b.is_back(input) {
             backlog(game);
           } else {
-            if b.is_menu(input) {
-              slot_menu(game);
+            if b.is_skip_read(input) {
+              // 既読を飛ばすモードを始める (このページから進む)。
+              game.journal.set_skip_read(TRUE);
+              waiting = FALSE;
             } else {
-              if b.is_quick_save(input) {
-                quicksave(game);
-              } else {
-                if b.is_quick_load(input) {
-                  quickload(game);
-                } else {
-                  if b.is_skip_read(input) {
-                    // 既読を飛ばすモードを始める (このページから進む)。
-                    game.journal.set_skip_read(TRUE);
-                    waiting = FALSE;
-                  } else {
-                    if b.is_auto(input) {
-                      game.journal.auto = TRUE;
-                    }
-                  }
-                }
+              if b.is_auto(input) {
+                game.journal.auto = TRUE;
               }
             }
           }
@@ -547,56 +569,18 @@ pub(package) fn wait_at_checkpoint[S](game: Game[S]) {
 // sync 印の演出が終わるまで待つ (`se_play_and_wait` など)。「進む」で畳める。
 pub(package) fn await_synced[S](game: Game[S]) {
   while runtime::timeline::timeline_has_synced() {
-    let input = runtime::timeline::timeline_wait_event(None, runtime::timeline::mask_user() + runtime::timeline::mask_notify());
+    let input = wait_game(game, None, runtime::timeline::mask_user() + runtime::timeline::mask_notify());
     if bindings(game).is_advance(input) {
       runtime::timeline::timeline_complete_synced();
     }
   }
 }
 
-fn quicksave[S](game: Game[S]) {
-  match game.journal.snapshot(game.name) {
-    Some(save) => { write_save("quick", save); },
-    None => {},
-  }
-}
-
-fn quickload[S](game: Game[S]) {
-  match read_save("quick") {
-    Some(save) => { throw_load(save); }
-    None => {},
-  }
-}
-
-// スロット (1〜9) の画面。数字でスロットを選び、`s` でセーブ、`l` でロード。進む・メニューで戻る。
-fn slot_name(slot: Uint) -> String {
-  "slot".concat(int_to_string(slot))
-}
-
-fn slot_lines(selected: Uint) -> Vec[String] {
-  let lines: Vec[String] = Vec::of("セーブ / ロード");
-  let i: Uint = 1;
-  while i <= 9 {
-    let mark = marker(i == selected);
-    let body = match read_save(slot_name(i)) {
-      Some(save) => first_line(save.headline),
-      None => "(空き)",
-    };
-    lines.push(mark.concat(int_to_string(i)).concat(": ").concat(body));
-    i = i + 1;
-  }
-  lines
-}
-
 fn marker(selected: Bool) -> String {
   if selected { "▶ " } else { "   " }
 }
 
-fn first_line(s: String) -> String {
-  s
-}
-
-// バックログ。戻る・先へでページを移り、`j` でそのページから再開する。進む・メニューで戻る。
+// バックログのページ。
 struct BacklogEntry {
   text: String,
   record: RunRecord,
@@ -638,53 +622,7 @@ fn push_entries(out: Vec[BacklogEntry], r: RunRecord, count: Uint) {
 }
 
 
-// スロット (1〜9) の画面。数字・前へ・次へで選び、クイックセーブ / ロードのキーでセーブ / ロード。進む・メニューで戻る。
-fn slot_menu[S](game: Game[S]) {
-  let slot: Uint = 1;
-  let open = TRUE;
-  while open {
-    show_lines(game, slot_lines(slot));
-    let input = wait_any();
-    let b = bindings(game);
-    match input::digit(input) {
-      Some(d) => { slot = d; }
-      None => {
-        if b.is_advance(input) {
-          open = FALSE;
-        } else {
-          if b.is_menu(input) {
-            open = FALSE;
-          } else {
-            if b.is_back(input) {
-              if slot > 1 { slot = slot - 1; }
-            } else {
-              if b.is_forward(input) {
-                if slot < 9 { slot = slot + 1; }
-              } else {
-                if b.is_quick_save(input) {
-                  match game.journal.snapshot(game.name) {
-                    Some(save) => { write_save(slot_name(slot), save); }
-                    None => {}
-                  }
-                } else {
-                  if b.is_quick_load(input) {
-                    match read_save(slot_name(slot)) {
-                      Some(save) => { throw_load(save); }
-                      None => {}
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-  restore_page(game);
-}
-
-// バックログ。前へ・次へでページを移り、再開のキーでそのページから再開する。進む・メニューで戻る。
+// バックログ。前へ・次へでページを移り、再開のキーでそのページから再開する。進むで戻る。
 fn backlog[S](game: Game[S]) {
   let pages = backlog_pages(game);
   let n = pages.len();
@@ -697,7 +635,7 @@ fn backlog[S](game: Game[S]) {
       show_lines(game, Vec::of("バックログ  ".concat(int_to_string(i + 1)).concat(" / ").concat(int_to_string(n))));
       push_line(game, entry.text);
       game.window.message_area().flush();
-      let input = wait_any();
+      let input = wait_any(game);
       let b = bindings(game);
       if b.is_back(input) {
         if i > 0 { i = i - 1; }
@@ -708,19 +646,15 @@ fn backlog[S](game: Game[S]) {
           if b.is_advance(input) {
             open = FALSE;
           } else {
-            if b.is_menu(input) {
-              open = FALSE;
-            } else {
-              if b.is_resume(input) {
-                match game.journal.snapshot(game.name) {
-                  Some(save) => {
-                    save.record = entry.record;
-                    save.checkpoint = entry.checkpoint;
-                    save.history = Vec::new();
-                    throw_load(save);
-                  }
-                  None => {}
+            if b.is_resume(input) {
+              match game.journal.snapshot(game.name, game.window.session().root()) {
+                Some(save) => {
+                  save.record = entry.record;
+                  save.checkpoint = entry.checkpoint;
+                  save.history = Vec::new();
+                  throw_load(save);
                 }
+                None => {}
               }
             }
           }
@@ -750,7 +684,7 @@ pub(package) fn choose[S](game: Game[S], options: Vec[String]) -> Uint {
           i = i + 1;
         }
         show_lines(game, lines);
-        let input = wait_any();
+        let input = wait_any(game);
         let b = bindings(game);
         match input::digit(input) {
           Some(d) => { if d <= n { chosen = Some(d - 1); } }
@@ -793,7 +727,7 @@ fn push_line[S](game: Game[S], line: String) {
   content::push_instant(game, line.concat("\n"));
 }
 
-// メニューやバックログから戻ったときに、今のページを出し直す。
+// バックログから戻ったときに、今のページを出し直す。
 fn restore_page[S](game: Game[S]) {
   game.window.message_area().clear();
   let page = game.journal.page;

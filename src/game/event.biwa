@@ -15,9 +15,15 @@ pub enum Event {
   KeyUp { key: InputKey },
   // ホイール (ノッチ数。下・右が正)。
   Wheel { dy: Int, dx: Int },
-  // マウスのボタン。`target` は当たったもの (一番手前で一番深い UI Element)、(`x`, `y`) は ScenePage の Canvas の座標。
+  // マウスのボタン。`target` は当たったもの (一番深く、そのうち一番手前の、見えている UI Element)。
+  // (`x`, `y`) はその要素の中の座標 (中央が原点、-50〜50、y は上が正)。Canvas に当たれば Canvas の座標になる。
+  // 離したときの `target` は、押したときに当たったもの (ボタンを押している間はその要素をつかむ)。
   ClickDown { button: MouseButton, target: ClickTarget, x: Cx, y: Cy },
   ClickUp { button: MouseButton, target: ClickTarget, x: Cx, y: Cy },
+  // ボタンを押したままポインタを動かした。`target` は押したときに当たったもの、座標はその要素の中の座標 (外にも出る)。
+  PointerMove { button: MouseButton, target: ClickTarget, x: Cx, y: Cy },
+  // ウィンドウを閉じる要求 (デスクトップ版の ×)。ゲームが閉じると決めて `main` から返ると閉じる。
+  Close,
   // 文字送りが終わった。
   RevealFinished,
   // sync 印の演出 (canvas と音) がすべて終わった。

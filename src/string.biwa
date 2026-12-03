@@ -104,6 +104,25 @@ impl String {
     }
   }
 
+  // ファイル名に使える形にする。`A`〜`Z`・`a`〜`z`・`0`〜`9`・`-`・`.` はそのまま、それ以外のバイトは
+  // `_` と 16 進 2 桁 (小文字) にする (`_` 自身も)。違う文字列は違う名前になる。
+  pub(package) fn to_file_name(self) -> String {
+    let codes: Vec[Int] = Vec::new();
+    let i = 0;
+    while i < self.byte_len {
+      let b = self.byte_at(i);
+      if is_file_name_byte(b) {
+        codes.push(uint_code(b));
+      } else {
+        codes.push(95);
+        codes.push(hex_digit(b / 16));
+        codes.push(hex_digit(b % 16));
+      }
+      i = i + 1;
+    }
+    String::from_ascii(codes)
+  }
+
   // 中身を `dst` の `at` バイト目から書く。
   pub(package) fn write_into(self, dst: Bytes, at: Uint) {
     if self.is_static() {
@@ -125,6 +144,25 @@ impl String {
     String { off = 0, byte_len = len, char_len = len, bytes = bytes }
   }
 }
+
+fn is_file_name_byte(b: Uint) -> Bool {
+  let ok = FALSE;
+  if b >= 48 { if b <= 57 { ok = TRUE; } }
+  if b >= 65 { if b <= 90 { ok = TRUE; } }
+  if b >= 97 { if b <= 122 { ok = TRUE; } }
+  if b == 45 { ok = TRUE; }
+  if b == 46 { ok = TRUE; }
+  ok
+}
+
+fn hex_digit(v: Uint) -> Int {
+  if v < 10 { uint_code(48 + v) } else { uint_code(87 + v) }
+}
+
+[[native(arch="wasm")]]
+fn uint_code(v: Uint) -> Int {{
+  local.get 0
+}}
 
 fn code_at(codes: Vec[Int], i: Uint) -> Int {
   match codes.get(i) {

@@ -1,6 +1,6 @@
 // scene の値・連結 (`-->`)・ドライバ (`docs/scene-chain.md`)。
 //
-// scene を値として使う位置 (`Window::new(scene1, ..)` や `scene1 --> scene2`) は、コンパイラが
+// scene を値として使う位置 (`game.exec(scene1)` や `scene1 --> scene2`) は、コンパイラが
 // `scene_new(id, version, <本体>)` の呼び出しに置き換える。`a --> b` は `scene_chain(a, b)` に、
 // scene の中の `#--> x` は `scene_goto(game, x)` になる。
 //
@@ -15,6 +15,8 @@ import package::option::Option::None;
 import package::collections::Vec;
 import package::time::Duration;
 import package::game::Game;
+import package::game::ui::WindowHandle;
+import package::game::save::SaveData;
 import package::game::sound::BgmState;
 import package::game::runtime;
 import package::game::journal;
@@ -130,12 +132,74 @@ pub(package) struct GameBase[S] {
   states: S,
 }
 
-// scene の実行の入口。Window が、`S` を当てはめたこの関数をハンドラ (`main_scene`) としてランタイムに預け、
-// 根の scene を値として預ける。ランタイムは、SceneStartButton の `on_click(window)` が返した `Game[S]` と
-// 根の scene を渡してこれを呼ぶ。
-//
-// `Game::continue_from` でセーブを渡されていれば、その続きから始める。
-pub(package) fn exec[S: Serialize && Deserialize](game: Game[S], root: Scene[S]) -> Game[S] {
+// `Game::exec` の本体。ゲームをやめる例外 (`quit_game`・閉じる要求) を受け、ゲームの終わりを片付ける。
+pub(package) fn run[S: Serialize && Deserialize](game: Game[S], root: Scene[S]) {
+  let window = game.window;
+  let session = window.session();
+  if session.is_running() {
+    // ゲームの中で別のゲームは始められない。
+    let _never: Uint = package::panic::abort();
+  }
+  // 閉じる要求の後は始めない。
+  if window.nav().is_closing() == FALSE {
+    session.begin(game.name, root_ids(root));
+    let f: fn(Game[S], Scene[S]) -> Game[S] = exec;
+    let outcome = call_exec(f, game, root);
+    session.end();
+    // 重ねていた Page (メニューなど) を隠す。
+    window.nav().hide_pages();
+    if outcome == 1 {
+      clear_window_outputs(window);
+    }
+  }
+}
+
+// `Game::load` の本体。セーブの scene の先頭の名前と状態でゲームを作り、`exec` でその続きから始めるようにする。
+// 状態が読めない (`S` が違う・変わった) なら None。
+pub(package) fn load_game[S: Serialize && Deserialize](window: WindowHandle, save: SaveData) -> Option[Game[S]] {
+  let file = save.file();
+  let r: Result[GameBase[S], DeserializeError] = from_bytes(file.record().base());
+  match r {
+    Ok(b) => {
+      let g = Game::new(window, b.name, b.states);
+      g.journal.set_pending_load(file);
+      Some(g)
+    },
+    Err(e) => {
+      warn("the save data could not be read: ".concat(e.message()));
+      None
+    },
+  }
+}
+
+// 根の scene の葉の id の列。
+fn root_ids[S](root: Scene[S]) -> Vec[String] {
+  let leaves = root.leaves();
+  let out: Vec[String] = Vec::new();
+  let i = 0;
+  while i < leaves.len() {
+    out.push(leaves.get(i).unwrap().id);
+    i = i + 1;
+  }
+  out
+}
+
+fn same_ids(a: Vec[String], b: Vec[String]) -> Bool {
+  if a.len() == b.len() {
+    let same = TRUE;
+    let i = 0;
+    while i < a.len() {
+      if a.get(i).unwrap().eq(b.get(i).unwrap()) == FALSE { same = FALSE; }
+      i = i + 1;
+    }
+    same
+  } else {
+    FALSE
+  }
+}
+
+// scene の実行。`Game::load` でセーブを渡されていれば、その続きから始める。
+fn exec[S: Serialize && Deserialize](game: Game[S], root: Scene[S]) -> Game[S] {
   let stack: Vec[Frame[S]] = Vec::new();
   stack.push(Frame::of(root));
   let g = match game.journal.take_pending_load() {
@@ -179,6 +243,8 @@ fn next_leaf[S](stack: Vec[Frame[S]]) -> Option[SceneLeaf[S]] {
 
 // 葉を 1 つ実行する。`#-->` とロードは例外で戻ってくる。
 fn run_leaf[S: Serialize && Deserialize](stack: Vec[Frame[S]], root: Scene[S], leaf: SceneLeaf[S], game: Game[S]) -> Game[S] {
+  // セーブ (`save_slots().save_on_id`) は、このゲームのジャーナルを使う。
+  game.window.session().attach(game.name, game.journal);
   // 葉の始まり。先頭の `Game[S]` を基点として取っておく。
   game.journal.begin_leaf(leaf.id, leaf.version, base_of(game), positions(stack));
   let outcome = call_leaf(leaf.body, game);
@@ -237,7 +303,21 @@ fn positions[S](stack: Vec[Frame[S]]) -> Vec[Uint] {
 // - 最後に、一番上の段の今の葉 (セーブした scene) を `next` を 1 つ戻しておき、次の `next_leaf` で始まるようにする。
 //   その scene は基点から、セーブしたチェックポイントまで早送りで再実行する。
 // - scene の id か版が違えば、その scene の先頭から普通に始める。読めなければ、今のまま最初から始める。
+// - 根の scene (の葉の id の列) がセーブしたときと違えば、今のまま最初から始める。
 fn restore[S: Serialize && Deserialize](stack: Vec[Frame[S]], root: Scene[S], now: Game[S], save: SaveFile) -> Game[S] {
+  if same_ids(save.root(), root_ids(root)) {
+    restore_stack(stack, root, now, save)
+  } else {
+    warn("the save was made with a different root scene; starting from the beginning");
+    while stack.len() > 0 {
+      stack.pop();
+    }
+    stack.push(Frame::of(root));
+    now
+  }
+}
+
+fn restore_stack[S: Serialize && Deserialize](stack: Vec[Frame[S]], root: Scene[S], now: Game[S], save: SaveFile) -> Game[S] {
   while stack.len() > 0 {
     stack.pop();
   }
@@ -353,15 +433,37 @@ fn warn(message: String) {
 
 // scene の出力 (文章・canvas・音) を消す。BGM も止まる。
 fn clear_scene_outputs[S](game: Game[S]) {
-  game.window.message_area().clear();
-  runtime::canvas::canvas_clear(game.window.canvas().ui_id());
-  let buses = game.window.sound().buses();
+  clear_window_outputs(game.window);
+  game.bgm = BgmState::new();
+}
+
+fn clear_window_outputs(window: WindowHandle) {
+  window.message_area().clear();
+  runtime::canvas::canvas_clear(window.canvas().ui_id());
+  let buses = window.sound().buses();
   buses.bgm().stop_all(Duration::ms(0));
   buses.ambient().stop_all(Duration::ms(0));
   buses.se().stop_all(Duration::ms(0));
   buses.voice().stop_all(Duration::ms(0));
-  game.bgm = BgmState::new();
 }
+
+// ドライバを呼ぶ。0 = 最後まで進んだ、1 = ゲームをやめた (`$biwa.game_exit`)。
+[[native(arch="wasm")]]
+fn call_exec[S](f: fn(Game[S], Scene[S]) -> Game[S], game: Game[S], root: Scene[S]) -> Uint {{
+  block $exit
+    try_table (catch $biwa.game_exit $exit)
+      local.get 1
+      local.get 2
+      local.get 0
+      call_ref %heap:param0%
+      drop
+      i32.const 0
+      return
+    end
+    unreachable
+  end
+  i32.const 1
+}}
 
 // 本体を呼ぶ。0 = 普通の終わり、1 = `#-->`、2 = ロード。
 // `Game[S]` は `caught_a` に、`#-->` の行き先は `caught_b` に置く (enum を native から作れないため)。

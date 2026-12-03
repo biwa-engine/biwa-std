@@ -11,6 +11,7 @@ import package::game::ui::CanvasId;
 import package::game::ui::apply_layout_properties;
 import package::game::ui::apply_id;
 import package::game::ui::UiId;
+import package::game::ui::UiRegistry;
 import package::game::runtime;
 
 // Canvas API の出力先になる Element。子は持てない。
@@ -22,7 +23,7 @@ import package::game::runtime;
 //
 // 他の Element と違い、`Canvas::new()` の時点で UI Element を作る (`ui_id` を持つ)。
 // `canvas_id()` で ScenePage に出力先として渡すためである。property は他と同じく `materialize` で設定する。
-pub struct Canvas[S] {
+pub struct Canvas {
   ui_id: UiId,
   id: Option[String],
   width: Option[UiSize],
@@ -38,7 +39,7 @@ pub struct Canvas[S] {
   background: Option[Background],
 }
 
-impl[S] Canvas[S] {
+impl Canvas {
   // この時点で UI Element を作る (`canvas_id()` のため)。どこにも繋がらず、property もまだ無い。
   pub fn new() -> Self {
     Self {
@@ -133,9 +134,10 @@ impl[S] Canvas[S] {
   // 木を辿って syscall を発行する。子を持てない。
   // UI Element は `new()` で作ってあるので、property を設定するだけである。
   // 同じ値を 2 か所に置くと同じ Element を 2 回積むことになり、エンジンが止める。
-  pub(super) fn materialize(self) -> UiId {
+  pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
     let id = self.ui_id;
     apply_id(id, self.id);
+    reg.add(id, self.id);
     apply_layout_properties(
       id, self.width, self.height,
       self.margin_left, self.margin_right, self.margin_top, self.margin_bottom,
@@ -146,8 +148,8 @@ impl[S] Canvas[S] {
   }
 }
 
-impl[S] Canvas[S]: Into[UiElement[S]] {
-  fn into(self) -> UiElement[S] {
+impl Canvas: Into[UiElement] {
+  fn into(self) -> UiElement {
     UiElement::Canvas(self)
   }
 }

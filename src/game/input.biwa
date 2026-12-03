@@ -95,6 +95,8 @@ impl Trigger {
 }
 
 // 入力と意味の対応。それぞれの意味に、それを起こす入力の列を持つ。
+//
+// セーブ・ロード・メニューは割り当てない。それらはゲームが UI の Page で作る (`WindowHandle::load_page`)。
 pub struct KeyBindings {
   // 進む (文字送りや演出の途中なら、まずそれを畳む)。
   advance: Vec[Trigger],
@@ -102,10 +104,6 @@ pub struct KeyBindings {
   back: Vec[Trigger],
   // 次へ (選択肢・バックログ)。
   forward: Vec[Trigger],
-  // メニュー (セーブ・ロードのスロット) を開く・閉じる。
-  menu: Vec[Trigger],
-  quick_save: Vec[Trigger],
-  quick_load: Vec[Trigger],
   // 既読のページを飛ばす。
   skip_read: Vec[Trigger],
   // オートモードの切り替え。
@@ -127,15 +125,10 @@ impl KeyBindings {
     let forward: Vec[Trigger] = Vec::of(Trigger::WheelDown);
     forward.push(Trigger::Key(InputKey::ArrowDown));
     forward.push(Trigger::Key(InputKey::PageDown));
-    let menu: Vec[Trigger] = Vec::of(Trigger::Click(MouseButton::Right));
-    menu.push(Trigger::Key(InputKey::Escape));
     Self {
       advance = advance,
       back = back,
       forward = forward,
-      menu = menu,
-      quick_save = Vec::of(Trigger::Key(InputKey::S)),
-      quick_load = Vec::of(Trigger::Key(InputKey::L)),
       skip_read = Vec::of(Trigger::Key(InputKey::K)),
       auto = Vec::of(Trigger::Key(InputKey::A)),
       resume = Vec::of(Trigger::Key(InputKey::J)),
@@ -145,9 +138,6 @@ impl KeyBindings {
   pub fn with_advance(self, v: Vec[Trigger]) -> Self { self.advance = v; self }
   pub fn with_back(self, v: Vec[Trigger]) -> Self { self.back = v; self }
   pub fn with_forward(self, v: Vec[Trigger]) -> Self { self.forward = v; self }
-  pub fn with_menu(self, v: Vec[Trigger]) -> Self { self.menu = v; self }
-  pub fn with_quick_save(self, v: Vec[Trigger]) -> Self { self.quick_save = v; self }
-  pub fn with_quick_load(self, v: Vec[Trigger]) -> Self { self.quick_load = v; self }
   pub fn with_skip_read(self, v: Vec[Trigger]) -> Self { self.skip_read = v; self }
   pub fn with_auto(self, v: Vec[Trigger]) -> Self { self.auto = v; self }
   pub fn with_resume(self, v: Vec[Trigger]) -> Self { self.resume = v; self }
@@ -155,9 +145,6 @@ impl KeyBindings {
   pub(package) fn is_advance(self, i: Event) -> Bool { any(self.advance, i) }
   pub(package) fn is_back(self, i: Event) -> Bool { any(self.back, i) }
   pub(package) fn is_forward(self, i: Event) -> Bool { any(self.forward, i) }
-  pub(package) fn is_menu(self, i: Event) -> Bool { any(self.menu, i) }
-  pub(package) fn is_quick_save(self, i: Event) -> Bool { any(self.quick_save, i) }
-  pub(package) fn is_quick_load(self, i: Event) -> Bool { any(self.quick_load, i) }
   pub(package) fn is_skip_read(self, i: Event) -> Bool { any(self.skip_read, i) }
   pub(package) fn is_auto(self, i: Event) -> Bool { any(self.auto, i) }
   pub(package) fn is_resume(self, i: Event) -> Bool { any(self.resume, i) }
@@ -173,7 +160,7 @@ fn any(triggers: Vec[Trigger], input: Event) -> Bool {
   hit
 }
 
-// 数字のキー (1〜9。テンキーも) なら、その数。スロットや選択肢を直接選ぶのに使う。
+// 数字のキー (1〜9。テンキーも) なら、その数。選択肢を直接選ぶのに使う。
 pub(package) fn digit(input: Event) -> Option[Uint] {
   match input {
     Event::KeyDown { key = key, repeat = repeat } => {

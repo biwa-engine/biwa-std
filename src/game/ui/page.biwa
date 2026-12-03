@@ -7,36 +7,42 @@ import package::game::color::Color;
 import package::game::ui::UiElement;
 import package::game::ui::Background;
 import package::game::ui::push_children;
+import package::game::ui::set_visibility;
 import package::game::ui::apply_background;
 import package::game::ui::apply_id;
 import package::game::ui::UiId;
-import package::game::ui::UiProperty;
+import package::game::ui::UiRegistry;
+import package::game::ui::WindowHandle;
 import package::game::runtime;
 
-// ページ。Window の子として、page_id で区別され、Link で遷移できる。
-// `Page` は `UiElement` の variant では
-// ないので (Window の子は Page のみ、という制約を型で表すため)、
-// 木の消費点は `UiElement::materialize` ではなくここの `materialize_into` になる。
-// 呼ばれるのは `Window::show` からだけを想定している。
-
-pub struct Page[S] {
-  page_id: String,
-  children: Vec[UiElement[S]],
+// ページ。Window の子で、名前で区別する。`WindowHandle::load_page(名前)` (や `Link`) で見せる。
+//
+// `Page` は `UiElement` の variant ではない (Window の子は Page のみ、という制約を型で表すため)。
+// 木の消費点は `UiElement::materialize` ではなくここの `materialize` で、呼ぶのは `Window::show` だけである。
+//
+// Page はすべて Window の下に重ねて置かれ、std が見せる・隠す (ランタイムは Page を知らない)。
+// ゲームの実行中に見せた Page は、ゲームの画面 (ScenePage) の手前に重なる。
+pub struct Page {
+  name: String,
+  children: Vec[UiElement],
   background: Option[Background],
   id: Option[String],
+  on_load: Option[fn(WindowHandle)],
 }
 
-impl[S] Page[S] {
-  pub fn new(page_id: String, children: Vec[UiElement[S]]) -> Self {
+impl Page {
+  // `name` は `load_page` で使う名前。同じ Window の中で重ならないこと。
+  pub fn new(name: String, children: Vec[UiElement]) -> Self {
     Self {
-      page_id = page_id,
+      name = name,
       children = children,
       background = None,
       id = None,
+      on_load = None,
     }
   }
 
-  pub fn push(self, child: UiElement[S]) -> Self {
+  pub fn push(self, child: UiElement) -> Self {
     self.children.push(child);
     self
   }
@@ -58,13 +64,28 @@ impl[S] Page[S] {
     self
   }
 
-  // 木を辿って syscall を発行し、`window_id` の子として積む。
-  pub(super) fn materialize_into(self, window_id: UiId) {
+  // この Page を見せたときに呼ぶ関数 (セーブ画面のスロットの見出しを書き直す、など)。
+  pub fn on_load(self, f: fn(WindowHandle)) -> Self {
+    self.on_load = Some(f);
+    self
+  }
+
+  pub(super) fn name(self) -> String {
+    self.name
+  }
+
+  pub(super) fn load_handler(self) -> Option[fn(WindowHandle)] {
+    self.on_load
+  }
+
+  // 木を辿って syscall を発行する。隠した状態で作る (見せるのは std の遷移)。
+  pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
     let id = runtime::ui::ui_create_page();
     apply_id(id, self.id);
-    runtime::ui::ui_set_property(id, UiProperty::PageId(self.page_id));
+    reg.add(id, self.id);
+    set_visibility(id, FALSE);
     apply_background(id, self.background);
-    push_children(id, self.children);
-    runtime::ui::ui_push_child(window_id, id);
+    push_children(id, self.children, reg);
+    id
   }
 }

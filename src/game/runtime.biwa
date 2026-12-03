@@ -70,12 +70,6 @@ pub(package) mod fs;
   (import "biwa:engine" "sys_ui_set_property" (func $sys_ui_set_property (param i32 i32 i32 i32 i32 i32 i32 i32 f32)))
   (import "biwa:engine" "sys_ui_set_property_with_string" (func $sys_ui_set_property_with_string (param i32 i32 i32 i32 f32 i32 i32)))
   (import "biwa:engine" "sys_ui_push_child" (func $sys_ui_push_child (param i32 i32)))
-  ;; 関数の値は funcref で渡す。どの関数型 `(ref null $F)` も funcref の部分型なので、
-  ;; 単相化後の型名をここに書かずに済む (`docs/host-function-values.md`)。
-  (import "biwa:engine" "sys_ui_set_handler" (func $sys_ui_set_handler (param i32 i32 funcref)))
-  ;; 値 (struct) は anyref で渡す。ホストは中身を見ずに預かり、後で host export の引数として返す
-  ;; (`docs/host-function-values.md` の「値を預ける」)。
-  (import "biwa:engine" "sys_ui_set_value" (func $sys_ui_set_value (param i32 i32 anyref)))
 
   ;; Sound SubSystem (docs/sound.md)。id は SoundObject・Bus・Effect の空間ごとにエンジンが 1 から振る。
   ;; 時刻は ms (i32)、音量は dB (f32)。
@@ -109,6 +103,7 @@ pub(package) mod fs;
   ;; ここに置くのは、tag と global は import より後に置く必要があるため。
   (tag $biwa.scene_goto (param anyref anyref))   ;; `#-->`: (Game[S], Scene[S])
   (tag $biwa.scene_load (param anyref))          ;; ロードの要求
+  (tag $biwa.game_exit)                          ;; ゲームをやめる (`quit_game`・閉じる要求)。`Game::exec` が受ける
   (global $biwa.caught_a (mut anyref) (ref.null any))
   (global $biwa.caught_b (mut anyref) (ref.null any))
 

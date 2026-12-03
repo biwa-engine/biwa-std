@@ -12,11 +12,12 @@ import package::game::ui::apply_layout_properties;
 import package::game::ui::apply_id;
 import package::game::ui::push_children;
 import package::game::ui::UiId;
+import package::game::ui::UiRegistry;
 import package::game::runtime;
 
 // 子を垂直に並べる Layout Element。
-pub struct Vertical[S] {
-  children: Vec[UiElement[S]],
+pub struct Vertical {
+  children: Vec[UiElement],
   id: Option[String],
   width: Option[UiSize],
   height: Option[UiSize],
@@ -31,8 +32,8 @@ pub struct Vertical[S] {
   background: Option[Background],
 }
 
-impl[S] Vertical[S] {
-  pub fn new(children: Vec[UiElement[S]]) -> Self {
+impl Vertical {
+  pub fn new(children: Vec[UiElement]) -> Self {
     Self {
       children = children,
       id = None,
@@ -50,7 +51,7 @@ impl[S] Vertical[S] {
     }
   }
 
-  pub fn push(self, child: UiElement[S]) -> Self {
+  pub fn push(self, child: UiElement) -> Self {
     self.children.push(child);
     self
   }
@@ -123,22 +124,23 @@ impl[S] Vertical[S] {
   }
 
   // 木を辿って syscall を発行する。
-  pub(super) fn materialize(self) -> UiId {
+  pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
     let id = runtime::ui::ui_create(self.into());
     apply_id(id, self.id);
+    reg.add(id, self.id);
     apply_layout_properties(
       id, self.width, self.height,
       self.margin_left, self.margin_right, self.margin_top, self.margin_bottom,
       self.padding_left, self.padding_right, self.padding_top, self.padding_bottom,
       self.background,
     );
-    push_children(id, self.children);
+    push_children(id, self.children, reg);
     id
   }
 }
 
-impl[S] Vertical[S]: Into[UiElement[S]] {
-  fn into(self) -> UiElement[S] {
+impl Vertical: Into[UiElement] {
+  fn into(self) -> UiElement {
     UiElement::Vertical(self)
   }
 }

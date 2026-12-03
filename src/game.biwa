@@ -12,6 +12,7 @@ pub mod ui;
 pub mod driver;
 pub mod event;
 pub mod input;
+pub mod save;
 pub(package) mod journal;
 
 import package::string::String;
@@ -27,6 +28,9 @@ import sound::BgmState;
 import sound::Bus;
 import sound::Volume;
 import journal::Journal;
+import save::SaveData;
+import package::serialize::Serialize;
+import package::serialize::Deserialize;
 import package::collections::Vec;
 
 // 進行中のノベルゲームを表す構造体
@@ -53,12 +57,13 @@ pub struct Game[S] {
 }
 
 // scene の値。`scene foo(g: MyGame) -> MyGame {{ .. }}` の名前を値として使うと `Scene[MyGameState]` になる。
-// `a --> b` で連結できる。実行するのは Window (`main_scene`) だけである (`docs/scene-chain.md`)。
+// `a --> b` で連結できる。実行するのは `Game::exec` だけである (`docs/scene-chain.md`)。
 pub import driver::Scene;
 
 impl[S] Game[S] {
-  // `window` は `Window::show()` が作ってランタイムに預け、ランタイムが `SceneStartButton` の
-  // `on_click(window)` にそのまま渡したもの。ゲーム側はそれをそのままここに渡す
+  // 新しいゲームを作る。始めるのは `exec`。
+  //
+  // `window` は ScenePage の `on_load` が受け取ったもの。そのままここに渡す
   // (作り直さないこと。共有が切れる。`WindowHandle` のコメント参照)。
   //
   // 設定 (`Config`) は `Window::config` で与える (プレイをまたいで続くので Window の側に置く)。
@@ -70,16 +75,6 @@ impl[S] Game[S] {
       bgm = BgmState::new(),
       journal = Journal::new(),
     }
-  }
-
-  // セーブのスロット `slot` (`"quick"`、`"slot1"`〜`"slot9"`) から続ける。scene を始めるとそのセーブの続きになる。
-  // セーブが無い・読めないときは、そのまま最初から始まる。`SceneStartButton` の `on_click` で使う。
-  pub fn continue_from(self, slot: String) -> Self {
-    match journal::read_save(slot) {
-      Some(save) => { self.journal.set_pending_load(save); },
-      None => {},
-    }
-    self
   }
 
   // 入力と意味の対応 (プレイヤーの設定)。変えるとプレイをまたいで (Window の寿命で) 続く。
@@ -110,6 +105,22 @@ impl[S] Game[S] {
   // Canvas API の出力先。
   pub fn canvas(self) -> CanvasHandle {
     self.window.canvas()
+  }
+}
+
+// 状態 `S` はセーブするので、直列化できなければならない (`[[serialize]]` を付ける。`docs/serialize.md`)。
+impl[S: Serialize && Deserialize] Game[S] {
+  // セーブからゲームを作る。`exec` で、そのセーブの続きから始まる。
+  // セーブの状態が読めない (`S` が違う・変わった) なら None。
+  pub fn load(window: WindowHandle, save: SaveData) -> Option[Self] {
+    driver::load_game(window, save)
+  }
+
+  // `root` の scene を実行する。最後まで進むか、ゲームをやめる (`window.quit_game()`・ウィンドウを閉じる) と返る。
+  //
+  // `Game::load` で作ったゲームなら、セーブの続きから始める。セーブしたときと `root` が違えば、先頭から始める。
+  pub fn exec(self, root: Scene[S]) {
+    driver::run(self, root);
   }
 }
 

@@ -11,14 +11,16 @@ import package::game::ui::apply_layout_properties;
 import package::game::ui::apply_id;
 import package::game::ui::apply_text_properties;
 import package::game::ui::UiId;
-import package::game::ui::UiProperty;
+import package::game::ui::UiRegistry;
+import package::game::ui::Behavior;
 import package::game::runtime;
 
-// リンク。クリックすると同じ Window 内の、指定した page_id を持つ Page に遷移する。
-// 子は持てない。テキストを持てる。
+// リンク。押すと同じ Window の、その名前の Page を見せる (`WindowHandle::load_page`)。
+// std だけの部品で、ランタイムから見れば Box である。子は持てない。テキストを持てる。
 
-pub struct Link[S] {
-  on_click_link: String,
+pub struct Link {
+  // 押したときに見せる Page の名前。
+  page: String,
   id: Option[String],
   width: Option[UiSize],
   height: Option[UiSize],
@@ -38,11 +40,11 @@ pub struct Link[S] {
   text_color: Option[Color],
 }
 
-impl[S] Link[S] {
-  // `on_click_link` は同じ Window 内の遷移先 page_id。
-  pub fn new(on_click_link: String) -> Self {
+impl Link {
+  // `page` は押したときに見せる Page の名前 (`Page::new` の名前)。
+  pub fn new(page: String) -> Self {
     Self {
-      on_click_link = on_click_link,
+      page = page,
       id = None,
       width = None,
       height = None,
@@ -159,9 +161,11 @@ impl[S] Link[S] {
   }
 
   // 木を辿って syscall を発行する。子を持てないため push_child は発行しない。
-  pub(super) fn materialize(self) -> UiId {
+  pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
     let id = runtime::ui::ui_create(self.into());
     apply_id(id, self.id);
+    reg.add(id, self.id);
+    reg.set_behavior(id, Behavior::Link(self.page));
     apply_layout_properties(
       id, self.width, self.height,
       self.margin_left, self.margin_right, self.margin_top, self.margin_bottom,
@@ -169,13 +173,12 @@ impl[S] Link[S] {
       self.background,
     );
     apply_text_properties(id, self.text, self.text_font, self.text_size, self.text_weight, self.text_color);
-    runtime::ui::ui_set_property(id, UiProperty::OnClickLink(self.on_click_link));
     id
   }
 }
 
-impl[S] Link[S]: Into[UiElement[S]] {
-  fn into(self) -> UiElement[S] {
+impl Link: Into[UiElement] {
+  fn into(self) -> UiElement {
     UiElement::Link(self)
   }
 }

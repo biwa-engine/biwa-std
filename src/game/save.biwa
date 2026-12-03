@@ -1,0 +1,125 @@
+// セーブデータとセーブのスロット (`docs/save-data.md`)。
+//
+// セーブ・ロードの画面はゲームが UI の Page で作り、そのハンドラからここを使う。
+//
+// ```biwa
+// fn on_slot_click(window: WindowHandle, ev: UiEvent[NoValue]) {
+//   let id = ev.element().id().unwrap();
+//   window.save_slots().save_on_id(id);
+// }
+// ```
+
+import package::string::String;
+import package::option::Option;
+import package::option::Option::Some;
+import package::option::Option::None;
+import package::collections::Vec;
+import package::game::ui::WindowHandle;
+import package::game::journal;
+import package::game::journal::Journal;
+import package::game::journal::SaveFile;
+
+// 1 つのセーブ。`WindowHandle::load_scene_page(Some(save))` でロードし、`Game::load` でゲームを作る。
+pub struct SaveData {
+  file: SaveFile,
+}
+
+impl SaveData {
+  pub(package) fn new(file: SaveFile) -> Self {
+    Self { file = file }
+  }
+
+  pub(package) fn file(self) -> SaveFile {
+    self.file
+  }
+
+  // セーブしたページの本文 (スロットの見出しに使う)。
+  pub fn headline(self) -> String {
+    self.file.headline()
+  }
+}
+
+// セーブのスロット。スロットは id (任意の文字列) で区別し、それぞれファイル 1 つになる。
+pub struct SaveSlots {
+  window: WindowHandle,
+}
+
+impl SaveSlots {
+  pub(package) fn new(window: WindowHandle) -> Self {
+    Self { window = window }
+  }
+
+  // 実行中のゲームの、今待っているページを `id` のスロットにセーブする (上書きする)。
+  // ゲームの外では何もしない。
+  pub fn save_on_id(self, id: String) {
+    match self.window.session().snapshot() {
+      Some(file) => { journal::write_save(id, file); },
+      None => {},
+    }
+  }
+
+  // `id` のスロットのセーブ。無い・読めないなら None。
+  pub fn get_by_id(self, id: String) -> Option[SaveData] {
+    match journal::read_save(id) {
+      Some(file) => Some(SaveData::new(file)),
+      None => None,
+    }
+  }
+}
+
+// 実行中のゲーム (`Game::exec` の間)。セーブはここから今のジャーナルを引く。`S` に依らない。
+pub(package) struct Session {
+  running: Bool,
+  name: String,
+  // 今の葉の scene を実行しているゲームのジャーナル (ドライバが葉を始めるたびに付け替える)。
+  journal: Option[Journal],
+  // 根の scene の葉の id の列 (セーブに書き、ロードで確かめる)。
+  root: Vec[String],
+}
+
+impl Session {
+  pub(package) fn new() -> Self {
+    Self { running = FALSE, name = "", journal = None, root = Vec::new() }
+  }
+
+  pub(package) fn is_running(self) -> Bool {
+    self.running
+  }
+
+  pub(package) fn begin(self, name: String, root: Vec[String]) {
+    self.running = TRUE;
+    self.name = name;
+    self.journal = None;
+    self.root = root;
+  }
+
+  pub(package) fn attach(self, name: String, journal: Journal) {
+    self.name = name;
+    self.journal = Some(journal);
+  }
+
+  // ゲームが終わった。早送りの途中なら止める。
+  pub(package) fn end(self) {
+    match self.journal {
+      Some(j) => { j.finish_replay(); },
+      None => {},
+    }
+    self.running = FALSE;
+    self.journal = None;
+  }
+
+  pub(package) fn root(self) -> Vec[String] {
+    self.root
+  }
+
+  pub(package) fn snapshot(self) -> Option[SaveFile] {
+    if self.running {
+      match self.journal {
+        Some(j) => j.snapshot(self.name, self.root),
+        None => None,
+      }
+    } else {
+      None
+    }
+  }
+}
