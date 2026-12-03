@@ -100,3 +100,25 @@ pub(package) fn content_flush(message_area: UiId) {
 pub(package) fn content_clear(message_area: UiId) {
   sys_content_clear(message_area.as_raw());
 }
+
+// 文字送りを完了させる。途中だったら TRUE。
+[[native(arch="wasm")]]
+fn sys_content_reveal_all(ui_id: Uint) -> Uint {{
+  local.get 0
+  call $sys_content_reveal_all
+}}
+
+// 文字送りの途中なら 1。
+[[native(arch="wasm")]]
+fn sys_content_is_revealing(ui_id: Uint) -> Uint {{
+  local.get 0
+  call $sys_content_is_revealing
+}}
+
+pub(package) fn content_reveal_all(message_area: UiId) -> Bool {
+  sys_content_reveal_all(message_area.as_raw()) == 1
+}
+
+pub(package) fn content_is_revealing(message_area: UiId) -> Bool {
+  sys_content_is_revealing(message_area.as_raw()) == 1
+}

@@ -12,6 +12,8 @@ import package::option::Option;
 import package::option::Option::Some;
 import package::game::sound::VolumeConfig;
 import package::game::sound::BgmDucking;
+import package::game::input::KeyBindings;
+import package::time::Duration;
 
 pub struct Config {
   // 開発者によって設定されるconfig
@@ -43,6 +45,12 @@ pub struct DeveloperConfig {
 
   // ボイスや SE が鳴る間 BGM を下げるか (None なら下げない)。
   bgm_ducking: Option[BgmDucking],
+
+  // 入力と意味の対応の既定 (`KeyBindings::standard()` を上書きしたもの)。プレイヤーの設定の初期値になる。
+  key_bindings: KeyBindings,
+
+  // オートモードで、文字送りが終わってから次へ進むまでの時間。プレイヤーの設定の初期値になる。
+  default_auto_wait: Duration,
 }
 
 pub(super) struct UserConfig {
@@ -59,6 +67,12 @@ pub(super) struct UserConfig {
 
   // `>>` でボイスを止めずに続けるか。
   voice_continues: Bool,
+
+  // 入力と意味の対応。初期値は DeveloperConfig.key_bindings。
+  key_bindings: KeyBindings,
+
+  // オートモードの待ち時間。初期値は DeveloperConfig.default_auto_wait。
+  auto_wait: Duration,
 }
 
 pub enum WindowMode {
@@ -89,6 +103,8 @@ impl Config {
         content_size = dev.default_content_size,
         volumes = dev.default_volumes,
         voice_continues = FALSE,
+        key_bindings = dev.key_bindings,
+        auto_wait = dev.default_auto_wait,
       },
     }
   }
@@ -107,6 +123,8 @@ impl DeveloperConfig {
       default_text_color = Color::white(),
       default_volumes = VolumeConfig::default(),
       bgm_ducking = Some(BgmDucking::default()),
+      key_bindings = KeyBindings::standard(),
+      default_auto_wait = Duration::ms(1500),
     }
   }
 
@@ -123,7 +141,21 @@ impl DeveloperConfig {
       default_text_color = default_text_color,
       default_volumes = VolumeConfig::default(),
       bgm_ducking = Some(BgmDucking::default()),
+      key_bindings = KeyBindings::standard(),
+      default_auto_wait = Duration::ms(1500),
     }
+  }
+
+  // 入力と意味の対応の既定を変える (`KeyBindings::standard()` から `with_*` で変えたものを渡す)。
+  pub fn with_key_bindings(self, b: KeyBindings) -> Self {
+    self.key_bindings = b;
+    self
+  }
+
+  // オートモードの待ち時間の既定を変える。
+  pub fn with_auto_wait(self, d: Duration) -> Self {
+    self.default_auto_wait = d;
+    self
   }
 
   pub(package) fn bgm_ducking(self) -> Option[BgmDucking] {
@@ -166,5 +198,21 @@ impl UserConfig {
 
   pub(package) fn set_voice_continues(self, value: Bool) {
     self.voice_continues = value;
+  }
+
+  pub(package) fn key_bindings(self) -> KeyBindings {
+    self.key_bindings
+  }
+
+  pub(package) fn set_key_bindings(self, b: KeyBindings) {
+    self.key_bindings = b;
+  }
+
+  pub(package) fn auto_wait(self) -> Duration {
+    self.auto_wait
+  }
+
+  pub(package) fn set_auto_wait(self, d: Duration) {
+    self.auto_wait = d;
   }
 }

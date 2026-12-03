@@ -14,6 +14,7 @@ import package::game::ui::Size;
 import package::game::ui::MessageAreaHandle;
 import package::game::runtime;
 import package::game::Game;
+import package::game::journal;
 import package::time::Duration;
 
 pub enum Content {
@@ -31,6 +32,8 @@ pub struct TextContent {
 }
 
 impl TextContent {
+  pub(package) fn text(self) -> String { self.text }
+
   // 装飾をいっさい付けないテキスト。すべて設定どおりに出る。
   pub fn plain(text: String) -> Self {
     Self {
@@ -133,6 +136,8 @@ fn content_push[C: Into[Content], S](game: Game[S], content: C) {
   let c: Content = content.into();
   match c {
     Content::Text(text) => {
+      // バックログとメニューから戻ったときのために、ページの内容を覚えておく。
+      game.journal.push_page(text);
       game.window.message_area().push_text(
         text.text,
         resolved_speed(game.window.config(), text.speed),
@@ -146,11 +151,27 @@ fn content_push[C: Into[Content], S](game: Game[S], content: C) {
 
 [[lang="content_flush_and_wait"]]
 fn content_flush_and_wait[S](game: Game[S]) {
+  // チェックポイント。ロードの再実行で目的のチェックポイントより前なら、待たずに進む (早送り)。
+  // 目的のチェックポイントに着いたら早送りをやめるので、このページは普通に出る。
+  let skipping = game.journal.checkpoint();
+  // 既読のページを飛ばすモード: 既読なら待たない。未読のページに着いたらモードを切る。
+  let read = game.journal.mark_read();
+  if skipping {
+  } else {
+    if game.journal.is_skipping_read() {
+      if read {
+        skipping = TRUE;
+      } else {
+        game.journal.set_skip_read(FALSE);
+      }
+    }
+  }
   game.window.message_area().flush();
-  // 将来的に各種イベントを受け取る機構が検討されている。
-  // 共通のイベントハンドラをエンジン側が呼び、種類ごとに振り分ける形などが考えられる。
-  // game.window.wait_event(Event::MouseClickLeft);
-  game.window.wait();
+  if skipping {
+  } else {
+    // 進む入力まで待つ。待っている間のセーブ・ロード・バックログ・メニューは journal が扱う。
+    journal::wait_at_checkpoint(game);
+  }
   // ボイスは `>>` で止める (止めるのは std。エンジンはクリックで音を止めない)。
   // プレイヤーが「ボイスを続ける」にしていれば止めない。
   if game.window.config().user().voice_continues() {
@@ -161,6 +182,22 @@ fn content_flush_and_wait[S](game: Game[S]) {
   // 「待つが消さない」API を将来足すときに、
   // 変更がコンパイラと std に閉じるようにするための切り分けである。
   game.window.message_area().clear();
+  game.journal.clear_page();
+}
+
+// 文字送りをせずに出す (メニュー・バックログ・選択肢)。
+pub(package) fn push_instant[S](game: Game[S], text: String) {
+  push_instant_content(game, TextContent::plain(text));
+}
+
+pub(package) fn push_instant_content[S](game: Game[S], c: TextContent) {
+  game.window.message_area().push_text(
+    c.text,
+    100000.0,
+    resolved_size(game.window.config(), c.size),
+    c.weight,
+    resolved_color(game.window.config(), c.color),
+  );
 }
 
 // ---- 設定の解決 ----

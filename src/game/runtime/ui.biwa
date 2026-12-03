@@ -10,6 +10,7 @@
 import package::string::String;
 import package::game::color::Color;
 import package::game::ui::UiId;
+import package::game::Scene;
 import package::game::ui::UiSize;
 import package::game::ui::UiElement;
 import package::game::ui::UiProperty;
@@ -146,6 +147,15 @@ fn sys_ui_set_handler[A, R](ui_id: Uint, kind: Uint, f: fn(A) -> R) {{
   call $sys_ui_set_handler
 }}
 
+// 引数が 2 つの関数のハンドラ。
+[[native(arch="wasm")]]
+fn sys_ui_set_handler2[A, B, R](ui_id: Uint, kind: Uint, f: fn(A, B) -> R) {{
+  local.get 0
+  local.get 1
+  local.get 2
+  call $sys_ui_set_handler
+}}
+
 // `v` は struct (WasmGC の参照型) に限る。どの struct の参照も anyref の部分型なので、
 // 型名をここに書かずに済む (関数の funcref と同じ)。
 [[native(arch="wasm")]]
@@ -215,7 +225,7 @@ pub(package) fn ui_set_property(ui: UiId, prop: UiProperty) {
 // ハンドラ (ホストが後で呼ぶ関数) を設定する。番号 (`HandlerKind`) はここにしか書かない。
 pub(package) fn ui_set_handler[S](ui: UiId, handler: UiEventHandler[S]) {
   match handler {
-    UiEventHandler::WindowMainScene(h) => sys_ui_set_handler(ui.as_raw(), 0, h),
+    UiEventHandler::WindowMainScene(h) => sys_ui_set_handler2(ui.as_raw(), 0, h),
     UiEventHandler::SceneStartButtonOnClick(h) => sys_ui_set_handler(ui.as_raw(), 1, h),
   }
 }
@@ -224,4 +234,9 @@ pub(package) fn ui_set_handler[S](ui: UiId, handler: UiEventHandler[S]) {
 // ホストは scene を始めるときに、これをそのまま `SceneStartButton` の `on_click` に渡す。
 pub(package) fn ui_set_window_handle(ui: UiId, handle: WindowHandle) {
   sys_ui_set_value(ui.as_raw(), 0, handle);
+}
+
+// Window に根の scene を預ける。ホストは scene を始めるときに、これを `main_scene` に渡す。
+pub(package) fn ui_set_root_scene[S](ui: UiId, root: Scene[S]) {
+  sys_ui_set_value(ui.as_raw(), 1, root);
 }

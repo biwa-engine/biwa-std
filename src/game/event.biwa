@@ -1,0 +1,28 @@
+// イベント (`docs/events.md`)。
+//
+// std は `game::runtime::timeline` の `timeline_wait_event` でこれを受け取り、意味 (`game::input::KeyBindings`) と突き合わせる。
+
+import package::game::canvas::Cx;
+import package::game::canvas::Cy;
+import package::game::input::InputKey;
+import package::game::input::MouseButton;
+import package::game::input::ClickTarget;
+
+// 1 つのイベント。プレイヤーの入力 (キー・ホイール・クリック) と、エンジンの知らせ (文字送り・演出の終わり)、時間切れ。
+pub enum Event {
+  // キーが押された。`repeat` は押し続けたことによる繰り返し。
+  KeyDown { key: InputKey, repeat: Bool },
+  KeyUp { key: InputKey },
+  // ホイール (ノッチ数。下・右が正)。
+  Wheel { dy: Int, dx: Int },
+  // マウスのボタン。`target` は当たったもの (一番手前で一番深い UI Element)、(`x`, `y`) は ScenePage の Canvas の座標。
+  ClickDown { button: MouseButton, target: ClickTarget, x: Cx, y: Cy },
+  ClickUp { button: MouseButton, target: ClickTarget, x: Cx, y: Cy },
+  // 文字送りが終わった。
+  RevealFinished,
+  // sync 印の演出 (canvas と音) がすべて終わった。
+  SyncFinished,
+  // 待つ時間が過ぎた。
+  Timeout,
+}
+

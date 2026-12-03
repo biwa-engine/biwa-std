@@ -14,6 +14,13 @@ import package::time::Duration;
 import package::game::timeline::TimelineSync;
 import package::game::timeline::Transition;
 import package::game::timeline::TransitionContinuity;
+import package::game::event::Event;
+import package::game::input::InputKey;
+import package::game::input::MouseButton;
+import package::game::input::ClickTarget;
+import package::game::canvas::Cx;
+import package::game::canvas::Cy;
+import package::game::ui::UiId;
 
 // --- syscall thin shim ---
 
@@ -23,33 +30,143 @@ import package::game::timeline::TransitionContinuity;
 // 別のオブジェクトや別のパラメータで走っているアニメーションは壊れない。
 //
 // `sync` が 0 でなければ、この演出はテキストの進行と結びつく。
-// クリックはまずこれを完了させ、`sys_timeline_await_synced` が待つ対象にもなる。
+// std は、プレイヤーの「進む」でまずこれを畳み (`sys_timeline_complete_synced`)、`await_synced` で終わりを待つ。
 [[native(arch="wasm")]]
 fn sys_timeline_fire(sync: Uint) {{
   local.get 0
   call $sys_timeline_fire
 }}
 
-// sync で発火した演出 (有限の遷移・有限の音) がすべて終わるまでシーンを止める。
+// イベントが来るまで待ち、その種類 (kind) を返す。残りの値は global に置く (`event_a` など)。
+// `mask` (`1 << kind` の和) に入るものだけを返し、入らないものはランタイムが溜めたままにする。
+// `timeout` [ms] が過ぎたら Timeout。負なら時間切れ無し、0 ならすぐ返る。
 [[native(arch="wasm")]]
-fn sys_timeline_await_synced() {{
-  call $sys_timeline_await_synced
-}}
-
-// エンジン時計の上で `ms` ミリ秒シーンを止める (ポーズ中は進まない)。
-[[native(arch="wasm")]]
-fn sys_timeline_sleep(ms: Uint) {{
+fn sys_timeline_wait_event(timeout: Int, mask: Uint) -> Uint {{
   local.get 0
-  call $sys_timeline_sleep
+  local.get 1
+  call $sys_timeline_wait_event
+  global.set $biwa.event_y
+  global.set $biwa.event_x
+  global.set $biwa.event_b
+  global.set $biwa.event_a
 }}
 
-// クリックが来るまで待つ。エンジンはクリックが来るまで scene を再開しない。
 [[native(arch="wasm")]]
-fn sys_timeline_wait_click() {{
-  call $sys_timeline_wait_click
+fn event_a() -> Int {{
+  global.get $biwa.event_a
+}}
+
+[[native(arch="wasm")]]
+fn event_b() -> Int {{
+  global.get $biwa.event_b
+}}
+
+[[native(arch="wasm")]]
+fn event_x() -> Float {{
+  global.get $biwa.event_x
+}}
+
+[[native(arch="wasm")]]
+fn event_y() -> Float {{
+  global.get $biwa.event_y
+}}
+
+// sync 印の演出 (canvas と音) を終端にする。進行中だったら 1。
+[[native(arch="wasm")]]
+fn sys_timeline_complete_synced() -> Uint {{
+  call $sys_timeline_complete_synced
+}}
+
+// sync 印の演出が進行中なら 1。
+[[native(arch="wasm")]]
+fn sys_timeline_has_synced() -> Uint {{
+  call $sys_timeline_has_synced
+}}
+
+// 早送りモードを切り替える。早送りの間、エンジンは待たず、時間で動くものを終端まで進め、音を鳴らさない。
+[[native(arch="wasm")]]
+fn sys_timeline_set_skip(on: Uint) {{
+  local.get 0
+  call $sys_timeline_set_skip
 }}
 
 // --- wrapper with std types and its abstraction ---
+
+// イベントの種類 (`1 << kind` の和で mask を作る)。番号はエンジンとの取り決めで、ここにしか書かない。
+pub(package) fn mask_timeout() -> Uint { 1 }
+// プレイヤーの操作 (キー・ホイール・クリック)。
+pub(package) fn mask_user() -> Uint { 62 }
+pub(package) fn mask_notify() -> Uint { 64 }
+pub(package) fn mask_all() -> Uint { 127 }
+
+// イベントを待つ。`timeout` が None なら時間切れ無し。
+pub(package) fn timeline_wait_event(timeout: Option[Duration], mask: Uint) -> Event {
+  let ms: Int = -1;
+  match timeout {
+    Some(d) => { ms = uint_as_int(d.as_ms()); }
+    None => {}
+  }
+  let kind = sys_timeline_wait_event(ms, mask);
+  let a = event_a();
+  let b = event_b();
+  if kind == 1 {
+    Event::KeyDown { key = InputKey::from_hid(int_as_uint(a)), repeat = b == 1 }
+  } else { if kind == 2 {
+    Event::KeyUp { key = InputKey::from_hid(int_as_uint(a)) }
+  } else { if kind == 3 {
+    Event::Wheel { dy = a, dx = b }
+  } else { if kind == 4 {
+    Event::ClickDown { button = MouseButton::from_raw(int_as_uint(a) % 256), target = click_target(a, b), x = Cx::cx(event_x()), y = Cy::cy(event_y()) }
+  } else { if kind == 5 {
+    Event::ClickUp { button = MouseButton::from_raw(int_as_uint(a) % 256), target = click_target(a, b), x = Cx::cx(event_x()), y = Cy::cy(event_y()) }
+  } else { if kind == 6 {
+    if a == 2 { Event::SyncFinished } else { Event::RevealFinished }
+  } else {
+    Event::Timeout
+  } } } } } }
+}
+
+fn click_target(a: Int, b: Int) -> ClickTarget {
+  let kind = int_as_uint(a) / 256;
+  if kind == 1 {
+    ClickTarget::Ui(UiId::new(int_as_uint(b)))
+  } else {
+    if kind == 2 { ClickTarget::CanvasObject(int_as_uint(b)) } else { ClickTarget::Nothing }
+  }
+}
+
+// 溜まっているプレイヤーの操作を捨てる (ロードの早送りの間に押されたものなど)。
+pub(package) fn timeline_drain_inputs() {
+  let draining = TRUE;
+  while draining {
+    match timeline_wait_event(Some(Duration::ms(0)), mask_user()) {
+      Event::Timeout => { draining = FALSE; }
+      _ => {}
+    }
+  }
+}
+
+pub(package) fn timeline_complete_synced() -> Bool {
+  sys_timeline_complete_synced() == 1
+}
+
+pub(package) fn timeline_has_synced() -> Bool {
+  sys_timeline_has_synced() == 1
+}
+
+[[native(arch="wasm")]]
+fn uint_as_int(v: Uint) -> Int {{
+  local.get 0
+}}
+
+[[native(arch="wasm")]]
+fn int_as_uint(v: Int) -> Uint {{
+  local.get 0
+}}
+
+pub(package) fn timeline_set_skip(on: Bool) {
+  if on { sys_timeline_set_skip(1); } else { sys_timeline_set_skip(0); }
+}
 
 impl TimelineSync {
   fn as_raw(self) -> Uint {
@@ -64,16 +181,9 @@ pub(package) fn timeline_fire(sync: TimelineSync) {
   sys_timeline_fire(sync.as_raw());
 }
 
-pub(package) fn timeline_await_synced() {
-  sys_timeline_await_synced();
-}
-
+// `duration` の間止まる (エンジン時計の上で。プレイヤーの操作では終わらない)。
 pub(package) fn timeline_sleep(duration: Duration) {
-  sys_timeline_sleep(duration.as_ms());
-}
-
-pub(package) fn timeline_wait_click() {
-  sys_timeline_wait_click();
+  timeline_wait_event(Some(duration), mask_timeout());
 }
 
 // 遷移を syscall の引数 (kind・値・時間) に割るための補助。各 subsystem の runtime が使う。

@@ -49,14 +49,19 @@ pub(package) mod fs;
   
   ;; Timeline。演出 (canvas と音) の発火と待ち、エンジン時計の上の sleep、クリック待ち。
   (import "biwa:engine" "sys_timeline_fire" (func $sys_timeline_fire (param i32)))
-  (import "biwa:engine" "sys_timeline_await_synced" (func $sys_timeline_await_synced))
-  (import "biwa:engine" "sys_timeline_sleep" (func $sys_timeline_sleep (param i32)))
-  (import "biwa:engine" "sys_timeline_wait_click" (func $sys_timeline_wait_click))
+  ;; イベントを (kind, a, b, x, y) で返す (`docs/events.md`)。
+  (import "biwa:engine" "sys_timeline_wait_event" (func $sys_timeline_wait_event (param i32 i32) (result i32 i32 i32 f32 f32)))
+  (import "biwa:engine" "sys_timeline_complete_synced" (func $sys_timeline_complete_synced (result i32)))
+  (import "biwa:engine" "sys_timeline_has_synced" (func $sys_timeline_has_synced (result i32)))
+  (import "biwa:engine" "sys_content_reveal_all" (func $sys_content_reveal_all (param i32) (result i32)))
+  (import "biwa:engine" "sys_content_is_revealing" (func $sys_content_is_revealing (param i32) (result i32)))
+  (import "biwa:engine" "sys_timeline_set_skip" (func $sys_timeline_set_skip (param i32)))
 
   ;; Canvas API。第一引数は出力先の Canvas の ui_id。
   ;; 座標・大きさ・theta は f32 (座標と大きさは canvas の範囲が -50.0..50.0 の単位)、alpha は i32。
   (import "biwa:engine" "sys_canvas_object_create" (func $sys_canvas_object_create (param i32 i32 i32 i32 f32 f32 f32 f32 i32 f32) (result i32)))
   (import "biwa:engine" "sys_canvas_object_delete" (func $sys_canvas_object_delete (param i32 i32)))
+  (import "biwa:engine" "sys_canvas_clear" (func $sys_canvas_clear (param i32)))
   ;; 値は val_i (i32) と val_f (f32) の 2 枠。パラメータごとに使う方が決まっていて、使わない方は 0。
   (import "biwa:engine" "sys_canvas_object_add_transition" (func $sys_canvas_object_add_transition (param i32 i32 i32 i32 f32 i32 i32)))
 
@@ -98,6 +103,20 @@ pub(package) mod fs;
   (import "biwa:engine" "sys_fs_remove" (func $sys_fs_remove (param i32 i32) (result i32)))
   (import "biwa:engine" "sys_fs_list" (func $sys_fs_list (param i32 i32 i32 i32) (result i32)))
   
+
+  ;; scene のドライバ (`game::driver`) の例外。値は型引数 S によらない形 (anyref) で運び、
+  ;; 受けた側で ref.cast する (tag の引数の型は単相化ごとに変えられないため)。
+  ;; ここに置くのは、tag と global は import より後に置く必要があるため。
+  (tag $biwa.scene_goto (param anyref anyref))   ;; `#-->`: (Game[S], Scene[S])
+  (tag $biwa.scene_load (param anyref))          ;; ロードの要求
+  (global $biwa.caught_a (mut anyref) (ref.null any))
+  (global $biwa.caught_b (mut anyref) (ref.null any))
+
+  ;; `sys_timeline_wait_event` が返した値のうち、kind 以外 (`game::runtime::timeline` が読む)。
+  (global $biwa.event_a (mut i32) (i32.const 0))
+  (global $biwa.event_b (mut i32) (i32.const 0))
+  (global $biwa.event_x (mut f32) (f32.const 0))
+  (global $biwa.event_y (mut f32) (f32.const 0))
 }}
 
 

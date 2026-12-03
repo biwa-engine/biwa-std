@@ -25,6 +25,7 @@ import package::game::config::Config;
 import package::game::timeline::TimelineSync;
 import package::game::timeline::Transition;
 import package::game::runtime;
+import package::game::journal;
 
 // --- 量 -----------------------------------------------------------------------
 
@@ -756,7 +757,7 @@ impl[S] Game[S] {
   pub fn se_play_and_wait(self, s: Sound) -> SoundObject {
     let object = self.window.sound().buses().se().queue_play(s, SoundPlayback::once());
     runtime::timeline::timeline_fire(TimelineSync::Sync);
-    runtime::timeline::timeline_await_synced();
+    journal::await_synced(self);
     object
   }
 

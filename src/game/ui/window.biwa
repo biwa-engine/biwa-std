@@ -4,6 +4,10 @@ import package::option::Option::Some;
 import package::option::Option::None;
 import package::collections::Vec;
 import package::game::Scene;
+import package::game::Game;
+import package::game::driver;
+import package::serialize::Serialize;
+import package::serialize::Deserialize;
 import package::game::ui::Page;
 import package::game::ui::ScenePage;
 import package::game::ui::apply_id;
@@ -38,7 +42,8 @@ pub struct Window[S] {
   sound: Option[SoundBuses],
 }
 
-impl[S] Window[S] {
+// `S` (ゲームの状態) はセーブするので、直列化できなければならない (`[[serialize]]` を付ける。`docs/serialize.md`)。
+impl[S: Serialize && Deserialize] Window[S] {
   // Window を組み立てる。まだ syscall は発行しない。
   //
   // - `main_scene`: scene 本体。`SceneStartButton` が押されると始まる。
@@ -96,8 +101,11 @@ impl[S] Window[S] {
     // Page を積む前に設定する。エンジンは、これらが無いまま Page を積まれたら止める。
     // ScenePage は ID を Window に設定すると Window に結びつく (push_child はしない。Link では遷移できない)。
     runtime::ui::ui_set_property(id, UiProperty::WindowScenePage(self.scene_page.materialize()));
-    // scene 本体はホストに預ける (`docs/host-function-values.md`)。
-    runtime::ui::ui_set_handler(id, UiEventHandler::WindowMainScene(self.main_scene));
+    // scene のドライバと根の scene をホストに預ける (`docs/host-function-values.md`)。
+    // ホストは `on_click` が作った `Game[S]` と根の scene で、ドライバを呼ぶ。
+    let driver: fn(Game[S], Scene[S]) -> Game[S] = driver::exec;
+    runtime::ui::ui_set_handler(id, UiEventHandler::WindowMainScene(driver));
+    runtime::ui::ui_set_root_scene(id, self.main_scene);
     // `WindowHandle` も預ける。scene を始めるときに、ホストがそのまま `SceneStartButton` の `on_click` に渡す。
     runtime::ui::ui_set_window_handle(id, handle);
     let i = 0;

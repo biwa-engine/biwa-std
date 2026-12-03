@@ -36,6 +36,17 @@ impl ByteBuf {
     self.len
   }
 
+  // `[start, start + len)` を写した新しい ByteBuf。範囲外なら None。
+  pub(package) fn slice(self, start: Uint, len: Uint) -> Option[ByteBuf] {
+    if start + len <= self.len {
+      let bytes = bytes_new(len);
+      bytes_copy(bytes, 0, self.bytes, start, len);
+      Some(Self { bytes = bytes, len = len })
+    } else {
+      None
+    }
+  }
+
   // 末尾に `extra` バイト書ける場所を用意する (倍々で伸ばす)。
   fn reserve(self, extra: Uint) {
     let need = self.len + extra;
