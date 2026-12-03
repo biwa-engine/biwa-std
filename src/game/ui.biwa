@@ -916,7 +916,8 @@ impl Navigator {
 
 // `Window::show()` のイベントループ。閉じる要求が来たら返る (`main` が返ると閉じる)。
 //
-// Page を 1 つも渡していなければ、ScenePage を `None` で見せる (ヘッドレスなど、タイトル画面の無い使い方)。
+// Page を 1 つも渡していなければ、ScenePage を `None` で見せ、その `on_load` が返ったら返る
+// (ヘッドレスなど、タイトル画面の無い使い方)。
 pub(package) fn run_window(window: WindowHandle) {
   let nav = window.nav;
   match nav.pages.get(0) {
@@ -924,6 +925,8 @@ pub(package) fn run_window(window: WindowHandle) {
     None => { nav.pending = Some(Navigation::Scene(None)); },
   }
   settle(window);
+  // Page が無ければ、ScenePage の `on_load` (ゲーム) が返った後に行けるところは無い。そのまま返る (ウィンドウを閉じる)。
+  if nav.pages.len() == 0 { nav.closing = TRUE; }
   while nav.closing == FALSE {
     let ev = runtime::timeline::timeline_wait_event(None, runtime::timeline::mask_user());
     match ev {

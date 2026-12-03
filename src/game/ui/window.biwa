@@ -20,7 +20,7 @@ import package::game::runtime;
 // ウィンドウを閉じる要求が来たら返る (`main` が返るとゲームが終わる)。
 //
 // 最初は `pages` の先頭の Page を見せる (タイトル画面など)。Page を 1 つも渡さなければ、ScenePage を見せて
-// その `on_load` を `None` で呼ぶ (すぐにゲームを始める)。
+// その `on_load` を `None` で呼ぶ (すぐにゲームを始める)。`on_load` が返ると `show()` も返る。
 [[lang="ui_window"]]
 pub struct Window {
   pages: Vec[Page],
