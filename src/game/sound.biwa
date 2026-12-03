@@ -563,6 +563,19 @@ pub struct VolumeConfig {
 }
 
 impl VolumeConfig {
+  pub fn master(self) -> Volume { self.master }
+  pub fn bgm(self) -> Volume { self.bgm }
+
+  // master の音量を変えたもの (設定画面から `GameSound::set_volumes` に渡す)。
+  pub fn with_master(self, v: Volume) -> Self {
+    VolumeConfig { master = v, bgm = self.bgm, ambient = self.ambient, se = self.se, voice = self.voice, system = self.system }
+  }
+
+  // BGM の音量を変えたもの。
+  pub fn with_bgm(self, v: Volume) -> Self {
+    VolumeConfig { master = self.master, bgm = v, ambient = self.ambient, se = self.se, voice = self.voice, system = self.system }
+  }
+
   // master を -3 dB にして、音が重なったときの余裕を残す。他は 0 dB。
   pub fn default() -> Self {
     VolumeConfig::new(

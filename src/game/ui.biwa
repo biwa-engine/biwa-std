@@ -9,6 +9,7 @@ mod message_area;
 mod page;
 mod scene_page;
 mod vertical;
+pub(package) mod widgets;
 mod window;
 
 import package::string::String;
@@ -51,6 +52,14 @@ pub import image::UiImage;
 pub import canvas::Canvas;
 pub import message_area::MessageArea;
 pub import layers::Layers;
+pub import widgets::Checkbox;
+pub import widgets::RadioGroup;
+pub import widgets::Slider;
+pub import widgets::NumberInput;
+import widgets::CheckboxState;
+import widgets::RadioState;
+import widgets::SliderState;
+import widgets::NumberState;
 
 // --- Window の寿命のものの束 (`WindowHandle`) ----------------------------------
 //
@@ -179,8 +188,8 @@ impl WindowHandle {
     self.config
   }
 
-  // 音のバスの木。返るのは Window が持つものそのもの。
-  pub(super) fn sound(self) -> GameSound {
+  // 音のバスの木と音量の設定。返るのは Window が持つものそのもの (設定画面のハンドラから音量を変えられる)。
+  pub fn sound(self) -> GameSound {
     GameSound::new(self.sound, self.config)
   }
 
@@ -461,6 +470,10 @@ pub enum UiElement {
   Canvas(Canvas),
   MessageArea(MessageArea),
   Layers(Layers),
+  Checkbox(Checkbox),
+  RadioGroup(RadioGroup),
+  Slider(Slider),
+  NumberInput(NumberInput),
 }
 
 impl UiElement {
@@ -477,6 +490,10 @@ impl UiElement {
       UiElement::Canvas(el) => el.materialize(reg),
       UiElement::MessageArea(el) => el.materialize(reg),
       UiElement::Layers(el) => el.materialize(reg),
+      UiElement::Checkbox(el) => el.materialize(reg),
+      UiElement::RadioGroup(el) => el.materialize(reg),
+      UiElement::Slider(el) => el.materialize(reg),
+      UiElement::NumberInput(el) => el.materialize(reg),
     }
   }
 }
@@ -594,6 +611,11 @@ pub(package) enum Behavior {
   Click(fn(WindowHandle, UiEvent[NoValue])),
   // `Link`: その名前の Page を見せる。
   Link(String),
+  // 入力 UI (`widgets`)。部品の状態と、押されたのがその何番目の要素か。
+  Checkbox(CheckboxState),
+  Radio(RadioState, Uint),
+  Slider(SliderState, Uint),
+  Number(NumberState, Int),
 }
 
 // UI の要素の表。ui_id ごとに、親・押したときの動き・id を持つ。`Window::show()` が木を materialize しながら作る。
@@ -700,23 +722,69 @@ fn inside(x: Cx, y: Cy) -> Bool {
 // プレイヤーの操作を UI に配る。UI の要素が受け取ったら TRUE (ゲームの「進む」などには使わない)。
 //
 // 押したときの動きは、左ボタンを要素の上で押して、同じ要素の上で離したときに起こる。
+// スライダーだけは、押したとき・押したまま動かしたとき・離したときに値が変わる。
 pub(package) fn dispatch(window: WindowHandle, ev: Event) -> Bool {
   let reg = window.registry;
   match ev {
-    Event::ClickDown { button = _b, target = target, x = _x, y = _y } => reg.handler_of(target).is_some(),
+    Event::ClickDown { button = button, target = target, x = x, y = _y } => {
+      match reg.handler_of(target) {
+        Some(raw) => {
+          if button.raw() == MouseButton::Left.raw() { drag(window, raw, x); }
+          TRUE
+        },
+        None => FALSE,
+      }
+    },
     Event::ClickUp { button = button, target = target, x = x, y = y } => {
       match reg.handler_of(target) {
         Some(raw) => {
           if button.raw() == MouseButton::Left.raw() {
-            if inside(x, y) { activate(window, raw); }
+            if is_slider(reg, raw) {
+              drag(window, raw, x);
+            } else {
+              if inside(x, y) { activate(window, raw); }
+            }
           }
           TRUE
         },
         None => FALSE,
       }
     },
-    Event::PointerMove { button = _b, target = target, x = _x, y = _y } => reg.handler_of(target).is_some(),
+    Event::PointerMove { button = button, target = target, x = x, y = _y } => {
+      match reg.handler_of(target) {
+        Some(raw) => {
+          if button.raw() == MouseButton::Left.raw() { drag(window, raw, x); }
+          TRUE
+        },
+        None => FALSE,
+      }
+    },
     _ => FALSE,
+  }
+}
+
+fn is_slider(reg: UiRegistry, raw: Uint) -> Bool {
+  match reg.behavior(raw) {
+    Some(behavior) => {
+      match behavior {
+        Behavior::Slider(_s, _i) => TRUE,
+        _ => FALSE,
+      }
+    },
+    None => FALSE,
+  }
+}
+
+// スライダーをつかんでいる (押した・動かした)。スライダー以外では何もしない。
+fn drag(window: WindowHandle, raw: Uint, x: Cx) {
+  match window.registry.behavior(raw) {
+    Some(behavior) => {
+      match behavior {
+        Behavior::Slider(state, index) => { widgets::slide(window, state, index, x); },
+        _ => {},
+      }
+    },
+    None => {},
   }
 }
 
@@ -728,6 +796,10 @@ fn activate(window: WindowHandle, raw: Uint) {
       match behavior {
         Behavior::Click(f) => { f(window, ui_event(reg.name(raw), NoValue {})); },
         Behavior::Link(page) => { window.load_page(page); },
+        Behavior::Checkbox(state) => { widgets::toggle(window, state); },
+        Behavior::Radio(state, index) => { widgets::select(window, state, index); },
+        Behavior::Slider(_s, _i) => {},
+        Behavior::Number(state, delta) => { widgets::step(window, state, delta); },
       }
     },
     None => {},

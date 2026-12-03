@@ -34,6 +34,19 @@ pub(package) fn ui_create_page() -> UiId {
   UiId::new(sys_ui_create(1))
 }
 
+// 入力 UI (`game::ui::widgets`) が組み立てに使う。
+pub(package) fn ui_create_box() -> UiId {
+  UiId::new(sys_ui_create(2))
+}
+
+pub(package) fn ui_create_horizontal() -> UiId {
+  UiId::new(sys_ui_create(4))
+}
+
+pub(package) fn ui_create_vertical() -> UiId {
+  UiId::new(sys_ui_create(5))
+}
+
 // Page の重なり (`Window::show`)。
 pub(package) fn ui_create_layers() -> UiId {
   UiId::new(sys_ui_create(10))
@@ -66,6 +79,11 @@ pub(package) fn ui_create(ui: UiElement) -> UiId {
     UiElement::Canvas(_) => ui_create_canvas(),
     UiElement::MessageArea(_) => ui_create_message_area(),
     UiElement::Layers(_) => ui_create_layers(),
+    // 入力 UI は自分で組み立てる (`materialize` はこれを呼ばない)。
+    UiElement::Checkbox(_) => ui_create_box(),
+    UiElement::RadioGroup(_) => ui_create_vertical(),
+    UiElement::Slider(_) => ui_create_horizontal(),
+    UiElement::NumberInput(_) => ui_create_horizontal(),
   }
 }
 
