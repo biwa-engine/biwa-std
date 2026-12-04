@@ -94,10 +94,12 @@ fn sys_timeline_set_skip(on: Uint) {{
 
 // イベントの種類 (`1 << kind` の和で mask を作る)。番号はエンジンとの取り決めで、ここにしか書かない。
 pub(package) fn mask_timeout() -> Uint { 1 }
-// プレイヤーの操作 (キー・ホイール・クリック)。
-pub(package) fn mask_user() -> Uint { 62 }
+// プレイヤーの操作 (キー・ホイール・クリック・ポインタの移動・閉じる要求)。
+pub(package) fn mask_user() -> Uint { 446 }
 pub(package) fn mask_notify() -> Uint { 64 }
-pub(package) fn mask_all() -> Uint { 127 }
+// プレイヤーの操作のうち、閉じる要求 (Close) を除いたもの。
+pub(package) fn mask_input() -> Uint { 318 }
+pub(package) fn mask_all() -> Uint { 511 }
 
 // イベントを待つ。`timeout` が None なら時間切れ無し。
 pub(package) fn timeline_wait_event(timeout: Option[Duration], mask: Uint) -> Event {
@@ -121,9 +123,13 @@ pub(package) fn timeline_wait_event(timeout: Option[Duration], mask: Uint) -> Ev
     Event::ClickUp { button = MouseButton::from_raw(int_as_uint(a) % 256), target = click_target(a, b), x = Cx::cx(event_x()), y = Cy::cy(event_y()) }
   } else { if kind == 6 {
     if a == 2 { Event::SyncFinished } else { Event::RevealFinished }
+  } else { if kind == 7 {
+    Event::Close
+  } else { if kind == 8 {
+    Event::PointerMove { button = MouseButton::from_raw(int_as_uint(a) % 256), target = click_target(a, b), x = Cx::cx(event_x()), y = Cy::cy(event_y()) }
   } else {
     Event::Timeout
-  } } } } } }
+  } } } } } } } }
 }
 
 fn click_target(a: Int, b: Int) -> ClickTarget {
@@ -139,7 +145,8 @@ fn click_target(a: Int, b: Int) -> ClickTarget {
 pub(package) fn timeline_drain_inputs() {
   let draining = TRUE;
   while draining {
-    match timeline_wait_event(Some(Duration::ms(0)), mask_user()) {
+    // 閉じる要求 (Close) は捨てない。
+    match timeline_wait_event(Some(Duration::ms(0)), mask_input()) {
       Event::Timeout => { draining = FALSE; }
       _ => {}
     }

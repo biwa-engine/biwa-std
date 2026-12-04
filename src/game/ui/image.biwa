@@ -8,6 +8,7 @@ import package::game::ui::UiSize;
 import package::game::ui::apply_layout_properties;
 import package::game::ui::apply_id;
 import package::game::ui::UiId;
+import package::game::ui::UiRegistry;
 import package::game::ui::UiProperty;
 import package::game::runtime;
 
@@ -18,7 +19,7 @@ import package::game::runtime;
 // 同じファイルは元より、同じスコープに両方 import すると名前が衝突する
 // (Biwa には import のエイリアスが無い)。エンジン側の kind 番号には
 // 影響しない、std 側だけの命名判断である。
-pub struct UiImage[S] {
+pub struct UiImage {
   path: String,
   id: Option[String],
   width: Option[UiSize],
@@ -33,7 +34,7 @@ pub struct UiImage[S] {
   padding_bottom: Option[UiSize],
 }
 
-impl[S] UiImage[S] {
+impl UiImage {
   // `path` はパッケージの `assets/` を基準とした相対パス。
   pub fn new(path: String) -> Self {
     Self {
@@ -109,9 +110,10 @@ impl[S] UiImage[S] {
   }
 
   // 木を辿って syscall を発行する。子を持てない。
-  pub(super) fn materialize(self) -> UiId {
+  pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
     let id = runtime::ui::ui_create(self.into());
     apply_id(id, self.id);
+    reg.add(id, self.id);
     apply_layout_properties(
       id, self.width, self.height,
       self.margin_left, self.margin_right, self.margin_top, self.margin_bottom,
@@ -123,8 +125,8 @@ impl[S] UiImage[S] {
   }
 }
 
-impl[S] UiImage[S]: Into[UiElement[S]] {
-  fn into(self) -> UiElement[S] {
+impl UiImage: Into[UiElement] {
+  fn into(self) -> UiElement {
     UiElement::Image(self)
   }
 }

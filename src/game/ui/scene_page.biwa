@@ -8,45 +8,59 @@ import package::game::ui::Background;
 import package::game::ui::CanvasId;
 import package::game::ui::MessageAreaId;
 import package::game::ui::UiElement;
+import package::game::ui::UiId;
+import package::game::ui::UiRegistry;
+import package::game::ui::WindowHandle;
 import package::game::ui::apply_background;
 import package::game::ui::apply_id;
 import package::game::ui::push_children;
-import package::game::ui::UiProperty;
-import package::game::ui::ScenePageId;
+import package::game::ui::set_visibility;
+import package::game::save::SaveData;
 import package::game::runtime;
 
-// scene を映すページ (`docs/ui-api.md` の改訂版)。Window が 1 つだけ持つ。
+// ゲームの画面 (scene を映すページ)。Window が 1 つだけ持つ。`WindowHandle::load_scene_page` で見せる。
 //
-// Link では遷移できず、`SceneStartButton` が押されて scene が始まるときに表示される。
 // レイアウトは Page と同じく子 Element で自由に決める。
-//
 // scene の出力先 (`canvas` の Canvas API と `message_area` の Content API) は必ず受け取る。
-// 受け取るのは配置ではなく ID で、実体 (`Canvas` / `MessageArea`) は子孫として自分で配置する。
-// 配置し忘れ・ScenePage の外への配置はエンジンが止める (型では担保できないため)。
-
-pub struct ScenePage[S] {
+// 受け取るのは配置ではなく ID で、実体 (`Canvas` / `MessageArea`) は子孫として自分で配置する
+// (型では担保できない。置かなければ scene の出力が見えない)。
+//
+// ゲームを始めるのは `on_load` である。見せたときに、`load_scene_page` に渡したセーブと一緒に呼ばれる。
+//
+// ```biwa
+// fn start(window: WindowHandle, save: Option[SaveData]) {
+//   match save {
+//     Some(s) => { Game::load(window, s).unwrap().exec(main); },
+//     None => { Game::new(window, "example", MyStates::new()).exec(main); },
+//   }
+//   window.load_page("title");
+// }
+// ```
+pub struct ScenePage {
   canvas: CanvasId,
   message_area: MessageAreaId,
-  children: Vec[UiElement[S]],
+  children: Vec[UiElement],
   background: Option[Background],
   id: Option[String],
+  on_load: Option[fn(WindowHandle, Option[SaveData])],
 }
 
-impl[S] ScenePage[S] {
+impl ScenePage {
   // - `canvas` / `message_area`: scene の出力先 (`Canvas::canvas_id()` / `MessageArea::message_area_id()`)。
   //   実体はこの ScenePage の子孫として `children` (か `push`) で配置すること。
   // - `children`: Page と同じく、このページに置く Element の列。
-  pub fn new(canvas: CanvasId, message_area: MessageAreaId, children: Vec[UiElement[S]]) -> Self {
+  pub fn new(canvas: CanvasId, message_area: MessageAreaId, children: Vec[UiElement]) -> Self {
     Self {
       canvas = canvas,
       message_area = message_area,
       children = children,
       background = None,
       id = None,
+      on_load = None,
     }
   }
 
-  pub fn push(self, child: UiElement[S]) -> Self {
+  pub fn push(self, child: UiElement) -> Self {
     self.children.push(child);
     self
   }
@@ -68,6 +82,12 @@ impl[S] ScenePage[S] {
     self
   }
 
+  // このページを見せたときに呼ぶ関数。ここでゲームを始める (`Game::new(..).exec(scene)`)。
+  pub fn on_load(self, f: fn(WindowHandle, Option[SaveData])) -> Self {
+    self.on_load = Some(f);
+    self
+  }
+
   // scene の出力先。`Window::show()` が `WindowHandle` を組み立てるのに使う。
   pub(super) fn canvas_id(self) -> CanvasId {
     self.canvas
@@ -77,15 +97,18 @@ impl[S] ScenePage[S] {
     self.message_area
   }
 
-  // 木を辿って syscall を発行し、その ID を返す。Window に結びつけるのは `Window::show`。
-  // 出力先が子孫に置かれているかは、Window に結びつけた時点でエンジンが確かめる。
-  pub(super) fn materialize(self) -> ScenePageId {
-    let id = runtime::ui::ui_create_scene_page();
+  pub(super) fn load_handler(self) -> Option[fn(WindowHandle, Option[SaveData])] {
+    self.on_load
+  }
+
+  // 木を辿って syscall を発行する。ランタイムから見れば Page である。隠した状態で作る。
+  pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
+    let id = runtime::ui::ui_create_page();
     apply_id(id, self.id);
+    reg.add(id, self.id);
+    set_visibility(id, FALSE);
     apply_background(id, self.background);
-    runtime::ui::ui_set_property(id, UiProperty::ScenePageCanvas(self.canvas));
-    runtime::ui::ui_set_property(id, UiProperty::ScenePageMessageArea(self.message_area));
-    push_children(id, self.children);
-    ScenePageId::new(id)
+    push_children(id, self.children, reg);
+    id
   }
 }

@@ -12,12 +12,13 @@ import package::game::ui::apply_layout_properties;
 import package::game::ui::apply_id;
 import package::game::ui::push_children;
 import package::game::ui::UiId;
+import package::game::ui::UiRegistry;
 import package::game::ui::UiProperty;
 import package::game::runtime;
 
 // `column` 本の列に並べ、折り返す Layout Element。
-pub struct HorizontalGrid[S] {
-  children: Vec[UiElement[S]],
+pub struct HorizontalGrid {
+  children: Vec[UiElement],
   id: Option[String],
   column: Uint,
   width: Option[UiSize],
@@ -33,8 +34,8 @@ pub struct HorizontalGrid[S] {
   background: Option[Background],
 }
 
-impl[S] HorizontalGrid[S] {
-  pub fn new(children: Vec[UiElement[S]], column: Uint) -> Self {
+impl HorizontalGrid {
+  pub fn new(children: Vec[UiElement], column: Uint) -> Self {
     Self {
       children = children,
       column = column,
@@ -53,7 +54,7 @@ impl[S] HorizontalGrid[S] {
     }
   }
 
-  pub fn push(self, child: UiElement[S]) -> Self {
+  pub fn push(self, child: UiElement) -> Self {
     self.children.push(child);
     self
   }
@@ -131,9 +132,10 @@ impl[S] HorizontalGrid[S] {
   }
 
   // 木を辿って syscall を発行する。
-  pub(super) fn materialize(self) -> UiId {
+  pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
     let id = runtime::ui::ui_create(self.into());
     apply_id(id, self.id);
+    reg.add(id, self.id);
     apply_layout_properties(
       id, self.width, self.height,
       self.margin_left, self.margin_right, self.margin_top, self.margin_bottom,
@@ -141,13 +143,13 @@ impl[S] HorizontalGrid[S] {
       self.background,
     );
     runtime::ui::ui_set_property(id, UiProperty::Column(self.column));
-    push_children(id, self.children);
+    push_children(id, self.children, reg);
     id
   }
 }
 
-impl[S] HorizontalGrid[S]: Into[UiElement[S]] {
-  fn into(self) -> UiElement[S] {
+impl HorizontalGrid: Into[UiElement] {
+  fn into(self) -> UiElement {
     UiElement::HorizontalGrid(self)
   }
 }

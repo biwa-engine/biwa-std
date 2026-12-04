@@ -3,61 +3,47 @@ import package::option::Option;
 import package::option::Option::Some;
 import package::option::Option::None;
 import package::collections::Vec;
-import package::game::Scene;
-import package::game::Game;
-import package::game::driver;
-import package::serialize::Serialize;
-import package::serialize::Deserialize;
 import package::game::ui::Page;
 import package::game::ui::ScenePage;
 import package::game::ui::apply_id;
 import package::game::ui::UiProperty;
-import package::game::ui::UiEventHandler;
+import package::game::ui::UiSize;
 import package::game::ui::WindowHandle;
+import package::game::ui::run_window;
 import package::game::config::Config;
 import package::game::sound::SoundBuses;
 import package::game::runtime;
 
-// ウィンドウ。UI の root となる Element。子は Page のみ持てる。
+// ウィンドウ。UI の root となる Element。子は Page と、ゲームの画面 (ScenePage) 1 つ。
 //
-// 型引数 `S` はゲームの状態の型 (`Game[S]` の `S`)。UI の木全体で共有し、
-// `main_scene` と `SceneStartButton` の `on_click` の `Game[S]` を揃える。
+// ゲーム側の `fn main()` (エントリポイント) がこれを組み立てて `show()` する。`show()` はイベントを待ち続け、
+// ウィンドウを閉じる要求が来たら返る (`main` が返るとゲームが終わる)。
 //
-// ノベルゲームとして scene を始められることを保証するもの (`main_scene` / `scene_page`) は
-// `Option` にせず、`Window::new` の引数で必ず受け取る。エンジンも、これらが設定されないまま
-// Page を積まれたら止める。
-//
-// ゲーム側の `fn main()` (エントリポイント) がこれを組み立てて `show()` する。
+// 最初は `pages` の先頭の Page を見せる (タイトル画面など)。Page を 1 つも渡さなければ、ScenePage を見せて
+// その `on_load` を `None` で呼ぶ (すぐにゲームを始める)。`on_load` が返ると `show()` も返る。
 [[lang="ui_window"]]
-pub struct Window[S] {
-  pages: Vec[Page[S]],
+pub struct Window {
+  pages: Vec[Page],
   id: Option[String],
-  // scene 本体。`SceneStartButton` が押されると、その `on_click` が作った `Game[S]` でこれが始まる。
-  main_scene: Scene[S],
-  // scene を映すページ。scene が始まるときに表示され、その Canvas / MessageArea が scene の出力先になる。
-  scene_page: ScenePage[S],
+  // ゲームの画面。その Canvas / MessageArea が scene の出力先になる。
+  scene_page: ScenePage,
   // ゲームの設定。`WindowHandle` に入れて `Game` と共有する。既定は `Config::default()`。
   config: Config,
   // 音のバスの木。None なら `show()` が `SoundBuses::standard()` を作る。
   sound: Option[SoundBuses],
 }
 
-// `S` (ゲームの状態) はセーブするので、直列化できなければならない (`[[serialize]]` を付ける。`docs/serialize.md`)。
-impl[S: Serialize && Deserialize] Window[S] {
+impl Window {
   // Window を組み立てる。まだ syscall は発行しない。
   //
-  // - `main_scene`: scene 本体。`SceneStartButton` が押されると始まる。
-  // - `scene_page`: scene を映すページ。その Canvas / MessageArea が scene の出力先になる。
-  // - `pages`: 子となる Page の列。
-  //
-  // `main_scene` と `scene_page` はノベルゲームとして scene を始めるのに欠かせないので、
-  // ビルダーではなくここで必ず受け取る。
-  pub fn new(main_scene: Scene[S], scene_page: ScenePage[S], pages: Vec[Page[S]]) -> Self {
-    Self { pages = pages, id = None, main_scene = main_scene, scene_page = scene_page, config = Config::default(), sound = None }
+  // - `scene_page`: ゲームの画面。その Canvas / MessageArea が scene の出力先になる。
+  // - `pages`: Page の列。先頭が最初に見える。
+  pub fn new(scene_page: ScenePage, pages: Vec[Page]) -> Self {
+    Self { pages = pages, id = None, scene_page = scene_page, config = Config::default(), sound = None }
   }
 
   // Page を追加する。
-  pub fn push(self, page: Page[S]) -> Self {
+  pub fn push(self, page: Page) -> Self {
     self.pages.push(page);
     self
   }
@@ -81,11 +67,11 @@ impl[S: Serialize && Deserialize] Window[S] {
     self
   }
 
-  // 木を辿って syscall を発行し、実際に画面へ出現させる。ゲーム側の `fn main()` から呼ぶ。
-  // 最初に積まれた Page が既定で表示される (エンジン側の規則)。
-  // Window は UiElement ではないため、この関数が Page 側の消費点でもある。
+  // 木を辿って syscall を発行して画面に出し、イベントを待ち続ける。閉じる要求が来たら返る。
+  //
+  // ランタイムから見た木は Window → Layers → [ScenePage, Page...] で、ScenePage がいちばん奥にある。
+  // どれも隠した状態で作り、見せるのは std の遷移である。
   pub fn show(self) {
-    // Window の寿命のものの束。出力先は ScenePage を materialize する前に取り出しておく。
     // 音の木は Window の寿命のもので、出力にはここで (省かれていれば作って) 繋がっている。
     // プレイヤーの音量の設定とダッキングの設定を反映する。
     let sound = match self.sound {
@@ -96,22 +82,36 @@ impl[S: Serialize && Deserialize] Window[S] {
     sound.apply_ducking(self.config.dev().bgm_ducking());
     let handle = WindowHandle::new(
       self.scene_page.canvas_id(), self.scene_page.message_area_id(), self.config, sound);
+    let reg = handle.registry();
+    let nav = handle.nav();
+
     let id = runtime::ui::ui_create_window();
     apply_id(id, self.id);
-    // Page を積む前に設定する。エンジンは、これらが無いまま Page を積まれたら止める。
-    // ScenePage は ID を Window に設定すると Window に結びつく (push_child はしない。Link では遷移できない)。
-    runtime::ui::ui_set_property(id, UiProperty::WindowScenePage(self.scene_page.materialize()));
-    // scene のドライバと根の scene をホストに預ける (`docs/host-function-values.md`)。
-    // ホストは `on_click` が作った `Game[S]` と根の scene で、ドライバを呼ぶ。
-    let driver: fn(Game[S], Scene[S]) -> Game[S] = driver::exec;
-    runtime::ui::ui_set_handler(id, UiEventHandler::WindowMainScene(driver));
-    runtime::ui::ui_set_root_scene(id, self.main_scene);
-    // `WindowHandle` も預ける。scene を始めるときに、ホストがそのまま `SceneStartButton` の `on_click` に渡す。
-    runtime::ui::ui_set_window_handle(id, handle);
+    reg.add(id, self.id);
+    let layers = runtime::ui::ui_create_layers();
+    runtime::ui::ui_set_property(layers, UiProperty::Width(UiSize::Percent(100.0)));
+    runtime::ui::ui_set_property(layers, UiProperty::Height(UiSize::Percent(100.0)));
+    reg.set_parent(layers, id);
+
+    let scene_on_load = self.scene_page.load_handler();
+    let scene_id = self.scene_page.materialize(reg);
+    reg.set_parent(scene_id, layers);
+    runtime::ui::ui_push_child(layers, scene_id);
+    nav.set_scene_page(scene_id, scene_on_load);
+
     let i = 0;
     while i < self.pages.len() {
-      self.pages.get(i).unwrap().materialize_into(id);
+      let page = self.pages.get(i).unwrap();
+      let name = page.name();
+      let on_load = page.load_handler();
+      let page_id = page.materialize(reg);
+      reg.set_parent(page_id, layers);
+      runtime::ui::ui_push_child(layers, page_id);
+      nav.add_page(name, page_id, on_load);
       i = i + 1;
     }
+    runtime::ui::ui_push_child(id, layers);
+
+    run_window(handle);
   }
 }

@@ -11,13 +11,19 @@ import package::game::ui::apply_layout_properties;
 import package::game::ui::apply_text_properties;
 import package::game::ui::apply_id;
 import package::game::ui::UiId;
+import package::game::ui::UiRegistry;
+import package::game::ui::Behavior;
+import package::game::ui::WindowHandle;
+import package::game::ui::UiEvent;
+import package::game::ui::NoValue;
+import package::game::ui::place;
 import package::game::runtime;
 
 // 領域を区切る最も基本的な Element。子を 1 つまで持てる (無くてもよい)。
 // テキストも持てる (子と両方持つときはテキストが先に並ぶ)。
 
-pub struct Box[S] {
-  child: Option[UiElement[S]],
+pub struct Box {
+  child: Option[UiElement],
   id: Option[String],
   width: Option[UiSize],
   height: Option[UiSize],
@@ -35,9 +41,11 @@ pub struct Box[S] {
   text_size: Option[UiSize],
   text_weight: Option[Uint],
   text_color: Option[Color],
+  // 押したときに呼ぶ関数 (`Window::show()` のイベントループやゲームの中の待ちが呼ぶ)。
+  on_click: Option[fn(WindowHandle, UiEvent[NoValue])],
 }
 
-impl[S] Box[S] {
+impl Box {
   // 子もテキストも持たない Box。`child` / `text` で後から足す。
   pub fn new() -> Self {
     Self {
@@ -59,11 +67,12 @@ impl[S] Box[S] {
       text_size = None,
       text_weight = None,
       text_color = None,
+      on_click = None,
     }
   }
 
   // 子を設定する。Box が持てる子は 1 つまでなので、呼び直すと置き換わる。
-  pub fn child(self, value: UiElement[S]) -> Self {
+  pub fn child(self, value: UiElement) -> Self {
     self.child = Some(value);
     self
   }
@@ -163,11 +172,19 @@ impl[S] Box[S] {
     self
   }
 
+  // 押したときに呼ぶ関数。押した要素 (`ev.element()`) はこの Box で、`id()` でこの Box の id を引ける。
+  // 中の要素を押しても呼ばれる (押されたものから親へ辿り、いちばん近い、押したときの動きを持つ要素が受け取る)。
+  pub fn on_click(self, f: fn(WindowHandle, UiEvent[NoValue])) -> Self {
+    self.on_click = Some(f);
+    self
+  }
+
   // 木を辿って syscall を発行する。enum の `UiElement::materialize` から
   // 分岐した先である。
-  pub(super) fn materialize(self) -> UiId {
+  pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
     let id = runtime::ui::ui_create(self.into());
     apply_id(id, self.id);
+    reg.add(id, self.id);
     
     apply_layout_properties(
       id, self.width, self.height,
@@ -176,10 +193,13 @@ impl[S] Box[S] {
       self.background,
     );
     apply_text_properties(id, self.text, self.text_font, self.text_size, self.text_weight, self.text_color);
+    match self.on_click {
+      Some(f) => { reg.set_behavior(id, Behavior::Click(f)); },
+      None => {},
+    }
     match self.child {
       Some(child) => {
-        let child_id = child.materialize();
-        runtime::ui::ui_push_child(id, child_id);
+        place(reg, id, child);
       },
       None => {},
     }
@@ -188,8 +208,8 @@ impl[S] Box[S] {
   }
 }
 
-impl[S] Box[S]: Into[UiElement[S]] {
-  fn into(self) -> UiElement[S] {
+impl Box: Into[UiElement] {
+  fn into(self) -> UiElement {
     UiElement::Box(self)
   }
 }
