@@ -147,19 +147,15 @@ impl WindowHandle {
     SaveSlots::new(self)
   }
 
-  // `id` の要素 (Box か Link) の文字を変える。その id の要素が無ければ何もしない。
-  pub fn set_text(self, id: String, text: String) {
+  // `id` (`.id(..)` で付けたもの) の要素。無ければ None。同じ id が 2 つあれば、後から作った方。
+  //
+  // ```biwa
+  // window.get_element_by_id("score").inspect(fn(e: UiHandle) { e.set_text("100"); });
+  // ```
+  pub fn get_element_by_id(self, id: String) -> Option[UiHandle] {
     match self.registry.find(id) {
-      Some(ui) => { runtime::ui::ui_set_property(ui, UiProperty::Text(text)); },
-      None => {},
-    }
-  }
-
-  // `id` の要素を見せる・隠す。隠した要素は描かれず、押せない (場所は占める)。その id の要素が無ければ何もしない。
-  pub fn set_visible(self, id: String, visible: Bool) {
-    match self.registry.find(id) {
-      Some(ui) => { set_visibility(ui, visible); },
-      None => {},
+      Some(ui) => Some(UiHandle { ui = ui, has_text = self.registry.has_text(ui) }),
+      None => None,
     }
   }
 
@@ -320,13 +316,90 @@ pub(super) enum UiProperty {
   TextSize(UiSize),
   TextWeight(Uint),
   TextColor(Color),
-  // 見えるか (`visibility`)。隠した要素は描かれず、押せない (場所は占める)。子も隠れる。
-  Visibility(Bool),
+  // 見えるか (`visibility`)。子も隠れる。
+  Visibility(Visibility),
+  // Box の並べる向き。TRUE なら横 (row)、FALSE なら縦 (column)。
+  Direction(Bool),
+  TextAlign(TextAlign),
+  Align(Align),
+  Justify(Justify),
+  BorderWidth(UiSize),
+  BorderColor(Color),
+  CornerRadius(UiSize),
+  LineHeight(Float),
   Text(String),
   TextFont(String),
   BackgroundImage(String),
   Image(String),
   Id(String),
+}
+
+// 見えるか (`visibility`)。子に受け継ぐ。
+pub enum Visibility {
+  Visible,
+  // 描かず、押せない。場所は占める。
+  Hidden,
+  // 描かず、押せず、場所も取らない (CSS の `display: none`)。
+  Collapsed,
+}
+
+// 文字の揃え (CSS の `text-align`)。子に受け継ぐ。
+pub enum TextAlign {
+  Left,
+  Center,
+  Right,
+}
+
+// 子の交差軸の揃え (CSS の `align-items`)。Horizontal なら縦、Vertical なら横の揃え。既定は `Stretch`。
+pub enum Align {
+  Start,
+  Center,
+  End,
+  Stretch,
+}
+
+// 子の主軸の並べ方 (CSS の `justify-content`)。Horizontal なら横、Vertical なら縦の並べ方。既定は `Start`。
+pub enum Justify {
+  Start,
+  Center,
+  End,
+  // 両端に寄せ、間を等しく空ける。
+  SpaceBetween,
+  // 子の両側に等しく空ける (端は間の半分)。
+  SpaceAround,
+  // 端も間も等しく空ける。
+  SpaceEvenly,
+}
+
+// 要素ごとに付けられるものが違う、見た目の property の束 (`.text_align(..)` などのビルダーが設定する)。
+// 設定していないもの (None) は発行しない。
+struct UiExtra {
+  text_align: Option[TextAlign],
+  line_height: Option[Float],
+  align: Option[Align],
+  justify: Option[Justify],
+  border_width: Option[UiSize],
+  border_color: Option[Color],
+  corner_radius: Option[UiSize],
+}
+
+impl UiExtra {
+  fn new() -> Self {
+    Self {
+      text_align = None, line_height = None, align = None, justify = None,
+      border_width = None, border_color = None, corner_radius = None,
+    }
+  }
+}
+
+fn apply_extra(id: UiId, e: UiExtra) {
+  match e.text_align { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::TextAlign(v)); }, None => {}, }
+  match e.line_height { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::LineHeight(v)); }, None => {}, }
+  match e.align { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::Align(v)); }, None => {}, }
+  match e.justify { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::Justify(v)); }, None => {}, }
+  match e.border_width { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::BorderWidth(v)); }, None => {}, }
+  match e.border_color { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::BorderColor(v)); }, None => {}, }
+  match e.corner_radius { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::CornerRadius(v)); }, None => {}, }
 }
 
 // UI のレイアウトで使う大きさ。Message Window の `Size` (vw/vh のみ) と違い、
@@ -460,9 +533,22 @@ fn place(reg: UiRegistry, parent_id: UiId, child: UiElement) {
   runtime::ui::ui_push_child(parent_id, child_id);
 }
 
-// 見せる・隠す。
+// 見せる・隠す (隠しても場所は占める)。
 fn set_visibility(id: UiId, visible: Bool) {
-  runtime::ui::ui_set_property(id, UiProperty::Visibility(visible));
+  if visible {
+    runtime::ui::ui_set_property(id, UiProperty::Visibility(Visibility::Visible));
+  } else {
+    runtime::ui::ui_set_property(id, UiProperty::Visibility(Visibility::Hidden));
+  }
+}
+
+// 見せる・畳む (畳むと場所も取らない)。
+fn set_shown(id: UiId, shown: Bool) {
+  if shown {
+    runtime::ui::ui_set_property(id, UiProperty::Visibility(Visibility::Visible));
+  } else {
+    runtime::ui::ui_set_property(id, UiProperty::Visibility(Visibility::Collapsed));
+  }
 }
 
 // Biwa 側で組み立てる UI Element の値としての木。
@@ -504,6 +590,32 @@ impl UiElement {
       UiElement::Slider(el) => el.materialize(reg),
       UiElement::NumberInput(el) => el.materialize(reg),
     }
+  }
+}
+
+// 画面に出ている UI の要素 1 つを指す手綱 (`WindowHandle::get_element_by_id`)。要素の見た目を後から変える。
+pub struct UiHandle {
+  ui: UiId,
+  // 文字を持てる要素 (Box・Link・Horizontal・Vertical) か。
+  has_text: Bool,
+}
+
+impl UiHandle {
+  // 文字を変える。文字を持てない要素 (Image・Canvas など) では何もしない。
+  pub fn set_text(self, text: String) {
+    if self.has_text {
+      runtime::ui::ui_set_property(self.ui, UiProperty::Text(text));
+    }
+  }
+
+  // 見せる・隠す。隠した要素は描かれず、押せない (場所は占める)。
+  pub fn set_visible(self, visible: Bool) {
+    set_visibility(self.ui, visible);
+  }
+
+  // 見え方を変える (`Visibility::Collapsed` なら場所も取らない)。
+  pub fn set_visibility(self, value: Visibility) {
+    runtime::ui::ui_set_property(self.ui, UiProperty::Visibility(value));
   }
 }
 
@@ -627,89 +739,100 @@ pub(package) enum Behavior {
   Number(NumberState, Int),
 }
 
-// UI の要素の表。ui_id ごとに、親・押したときの動き・id を持つ。`Window::show()` が木を materialize しながら作る。
+// UI の要素の表。要素ごとに、親・押したときの動き・id を持つ。`Window::show()` が木を materialize しながら作る。
+// 列はランタイムが振る ui_id (1 から順) の順に並べ、引くときだけ中身の番号を使う。
 pub(package) struct UiRegistry {
-  // ui_id → 親の ui_id (0 なら無い)。ui_id はランタイムが 1 から順に振る。
-  parents: Vec[Uint],
+  parents: Vec[Option[UiId]],
+  // 文字を持てる要素 (ランタイムの Box) か。
+  texts: Vec[Bool],
   behaviors: Vec[Option[Behavior]],
   names: Vec[Option[String]],
-  // id → ui_id。
-  by_name: Map[String, Uint],
+  // id → 要素。
+  by_name: Map[String, UiId],
 }
 
 impl UiRegistry {
   pub(package) fn new() -> Self {
-    Self { parents = Vec::new(), behaviors = Vec::new(), names = Vec::new(), by_name = Map::new() }
+    Self { parents = Vec::new(), texts = Vec::new(), behaviors = Vec::new(), names = Vec::new(), by_name = Map::new() }
   }
 
-  fn grow(self, raw: Uint) {
+  // `ui` の行まで列を伸ばし、その行の番号を返す。
+  fn row(self, ui: UiId) -> Uint {
+    let raw = ui.as_raw();
     while self.parents.len() <= raw {
-      self.parents.push(0);
+      self.parents.push(None);
+      self.texts.push(FALSE);
       self.behaviors.push(None);
       self.names.push(None);
     }
+    raw
   }
 
-  // 要素を表に載せる。`name` は要素の id (`.id(..)`)。
-  pub(package) fn add(self, ui: UiId, name: Option[String]) {
-    let raw = ui.as_raw();
-    self.grow(raw);
-    self.names.set(raw, name);
+  // 要素を表に載せる。`name` は要素の id (`.id(..)`)。`has_text` は文字を持てる要素 (ランタイムの Box) か。
+  pub(package) fn add(self, ui: UiId, name: Option[String], has_text: Bool) {
+    let row = self.row(ui);
+    self.names.set(row, name);
+    self.texts.set(row, has_text);
     match name {
-      Some(n) => { self.by_name.insert(n, raw); },
+      Some(n) => { self.by_name.insert(n, ui); },
       None => {},
     }
   }
 
   pub(package) fn set_parent(self, child: UiId, parent: UiId) {
-    let raw = child.as_raw();
-    self.grow(raw);
-    self.parents.set(raw, parent.as_raw());
+    self.parents.set(self.row(child), Some(parent));
   }
 
   pub(package) fn set_behavior(self, ui: UiId, behavior: Behavior) {
-    let raw = ui.as_raw();
-    self.grow(raw);
-    self.behaviors.set(raw, Some(behavior));
+    self.behaviors.set(self.row(ui), Some(behavior));
   }
 
   // id から要素を引く。
   pub(package) fn find(self, name: String) -> Option[UiId] {
-    match self.by_name.get(name) {
-      Some(raw) => Some(UiId::new(raw)),
-      None => None,
+    self.by_name.get(name)
+  }
+
+  fn has_text(self, ui: UiId) -> Bool {
+    match self.texts.get(ui.as_raw()) {
+      Some(b) => b,
+      None => FALSE,
     }
   }
 
-  fn behavior(self, raw: Uint) -> Option[Behavior] {
-    match self.behaviors.get(raw) {
+  fn behavior(self, ui: UiId) -> Option[Behavior] {
+    match self.behaviors.get(ui.as_raw()) {
       Some(b) => b,
       None => None,
     }
   }
 
-  fn name(self, raw: Uint) -> Option[String] {
-    match self.names.get(raw) {
+  fn name(self, ui: UiId) -> Option[String] {
+    match self.names.get(ui.as_raw()) {
       Some(n) => n,
       None => None,
     }
   }
 
-  // 押された要素から親へ辿り、押したときの動きを持ついちばん近い要素 (の ui_id)。
-  fn handler_of(self, target: ClickTarget) -> Option[Uint] {
+  fn parent(self, ui: UiId) -> Option[UiId] {
+    match self.parents.get(ui.as_raw()) {
+      Some(p) => p,
+      None => None,
+    }
+  }
+
+  // 押された要素から親へ辿り、押したときの動きを持ついちばん近い要素。
+  fn handler_of(self, target: ClickTarget) -> Option[UiId] {
     match target {
       ClickTarget::Ui(ui) => {
-        let raw = ui.as_raw();
-        let found: Option[Uint] = None;
-        while raw > 0 {
-          if self.behavior(raw).is_some() {
-            found = Some(raw);
-            raw = 0;
+        let cur: Option[UiId] = Some(ui);
+        let found: Option[UiId] = None;
+        while cur.is_some() {
+          let c = cur.unwrap();
+          if self.behavior(c).is_some() {
+            found = Some(c);
+            cur = None;
           } else {
-            raw = match self.parents.get(raw) {
-              Some(p) => p,
-              None => 0,
-            };
+            cur = self.parent(c);
           }
         }
         found
@@ -737,8 +860,8 @@ pub(package) fn dispatch(window: WindowHandle, ev: Event) -> Bool {
   match ev {
     Event::ClickDown { button = button, target = target, x = x, y = _y } => {
       match reg.handler_of(target) {
-        Some(raw) => {
-          if button.raw() == MouseButton::Left.raw() { drag(window, raw, x); }
+        Some(ui) => {
+          if button.raw() == MouseButton::Left.raw() { drag(window, ui, x); }
           TRUE
         },
         None => FALSE,
@@ -746,12 +869,12 @@ pub(package) fn dispatch(window: WindowHandle, ev: Event) -> Bool {
     },
     Event::ClickUp { button = button, target = target, x = x, y = y } => {
       match reg.handler_of(target) {
-        Some(raw) => {
+        Some(ui) => {
           if button.raw() == MouseButton::Left.raw() {
-            if is_slider(reg, raw) {
-              drag(window, raw, x);
+            if is_slider(reg, ui) {
+              drag(window, ui, x);
             } else {
-              if inside(x, y) { activate(window, raw); }
+              if inside(x, y) { activate(window, ui); }
             }
           }
           TRUE
@@ -761,8 +884,8 @@ pub(package) fn dispatch(window: WindowHandle, ev: Event) -> Bool {
     },
     Event::PointerMove { button = button, target = target, x = x, y = _y } => {
       match reg.handler_of(target) {
-        Some(raw) => {
-          if button.raw() == MouseButton::Left.raw() { drag(window, raw, x); }
+        Some(ui) => {
+          if button.raw() == MouseButton::Left.raw() { drag(window, ui, x); }
           TRUE
         },
         None => FALSE,
@@ -772,8 +895,8 @@ pub(package) fn dispatch(window: WindowHandle, ev: Event) -> Bool {
   }
 }
 
-fn is_slider(reg: UiRegistry, raw: Uint) -> Bool {
-  match reg.behavior(raw) {
+fn is_slider(reg: UiRegistry, ui: UiId) -> Bool {
+  match reg.behavior(ui) {
     Some(behavior) => {
       match behavior {
         Behavior::Slider(_s, _i) => TRUE,
@@ -785,8 +908,8 @@ fn is_slider(reg: UiRegistry, raw: Uint) -> Bool {
 }
 
 // スライダーをつかんでいる (押した・動かした)。スライダー以外では何もしない。
-fn drag(window: WindowHandle, raw: Uint, x: Cx) {
-  match window.registry.behavior(raw) {
+fn drag(window: WindowHandle, ui: UiId, x: Cx) {
+  match window.registry.behavior(ui) {
     Some(behavior) => {
       match behavior {
         Behavior::Slider(state, index) => { widgets::slide(window, state, index, x); },
@@ -798,12 +921,12 @@ fn drag(window: WindowHandle, raw: Uint, x: Cx) {
 }
 
 // 要素の動きを起こす。
-fn activate(window: WindowHandle, raw: Uint) {
+fn activate(window: WindowHandle, ui: UiId) {
   let reg = window.registry;
-  match reg.behavior(raw) {
+  match reg.behavior(ui) {
     Some(behavior) => {
       match behavior {
-        Behavior::Click(f) => { f(window, ui_event(reg.name(raw), NoValue {})); },
+        Behavior::Click(f) => { f(window, ui_event(reg.name(ui), NoValue {})); },
         Behavior::Link(page) => { window.load_page(page); },
         Behavior::Checkbox(state) => { widgets::toggle(window, state); },
         Behavior::Radio(state, index) => { widgets::select(window, state, index); },

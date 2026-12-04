@@ -12,6 +12,11 @@ import package::game::ui::apply_layout_properties;
 import package::game::ui::apply_id;
 import package::game::ui::push_children;
 import package::game::ui::UiId;
+import package::game::ui::UiExtra;
+import package::game::ui::apply_extra;
+import package::game::ui::Align;
+import package::game::ui::Justify;
+import package::game::ui::TextAlign;
 import package::game::ui::UiRegistry;
 import package::game::runtime;
 
@@ -30,6 +35,7 @@ pub struct Horizontal {
   padding_top: Option[UiSize],
   padding_bottom: Option[UiSize],
   background: Option[Background],
+  extra: UiExtra,
 }
 
 impl Horizontal {
@@ -37,6 +43,7 @@ impl Horizontal {
     Self {
       children = children,
       id = None,
+      extra = UiExtra::new(),
       width = None,
       height = None,
       margin_left = None,
@@ -123,11 +130,27 @@ impl Horizontal {
     self
   }
 
+  // 子の交差軸の揃え (既定は `Stretch`)。
+  pub fn align(self, value: Align) -> Self { self.extra.align = Some(value); self }
+  // 子の主軸の並べ方 (既定は `Start`)。
+  pub fn justify(self, value: Justify) -> Self { self.extra.justify = Some(value); self }
+  // 文字の揃え (既定は左)。子に受け継ぐ。
+  pub fn text_align(self, value: TextAlign) -> Self { self.extra.text_align = Some(value); self }
+  // 行の高さ (文字の大きさに対する倍率。1.2 なら 1.2 倍)。子に受け継ぐ。
+  pub fn line_height(self, value: Float) -> Self { self.extra.line_height = Some(value); self }
+  // 枠線 (四辺とも、実線)。太さは箱の外側に足す。percent は使えない (0 になる)。
+  pub fn border_width(self, value: UiSize) -> Self { self.extra.border_width = Some(value); self }
+  // 枠線の色。省くと文字の色。
+  pub fn border_color(self, value: Color) -> Self { self.extra.border_color = Some(value); self }
+  // 角丸の半径。percent は使えない (0 になる)。
+  pub fn corner_radius(self, value: UiSize) -> Self { self.extra.corner_radius = Some(value); self }
+
   // 木を辿って syscall を発行する。
   pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
     let id = runtime::ui::ui_create(self.into());
     apply_id(id, self.id);
-    reg.add(id, self.id);
+    reg.add(id, self.id, TRUE);
+    apply_extra(id, self.extra);
     apply_layout_properties(
       id, self.width, self.height,
       self.margin_left, self.margin_right, self.margin_top, self.margin_bottom,

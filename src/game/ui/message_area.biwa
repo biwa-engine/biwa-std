@@ -133,7 +133,7 @@ impl MessageArea {
   pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
     let id = self.ui_id;
     apply_id(id, self.id);
-    reg.add(id, self.id);
+    reg.add(id, self.id, FALSE);
     apply_layout_properties(
       id, self.width, self.height,
       self.margin_left, self.margin_right, self.margin_top, self.margin_bottom,
