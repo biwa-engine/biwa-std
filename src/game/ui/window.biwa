@@ -87,7 +87,7 @@ impl Window {
 
     let id = runtime::ui::ui_create_window();
     apply_id(id, self.id);
-    reg.add(id, self.id);
+    reg.add(id, self.id, FALSE);
     let layers = runtime::ui::ui_create_layers();
     runtime::ui::ui_set_property(layers, UiProperty::Width(UiSize::Percent(100.0)));
     runtime::ui::ui_set_property(layers, UiProperty::Height(UiSize::Percent(100.0)));

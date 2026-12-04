@@ -22,6 +22,7 @@ import package::game::color::Color;
 import package::game::canvas::Cx;
 import package::game::ui::UiElement;
 import package::game::ui::Box;
+import package::game::ui::set_shown;
 import package::game::ui::Align;
 import package::game::ui::TextAlign;
 import package::game::ui::UiSize;
@@ -47,26 +48,43 @@ fn push(reg: UiRegistry, parent: UiId, child: UiId) {
 // 部品の外側の要素を作り、id を付ける。
 fn outer(reg: UiRegistry, id: UiId, name: Option[String]) -> UiId {
   apply_id(id, name);
-  reg.add(id, name);
+  reg.add(id, name, TRUE);
   id
 }
 
 // --- 見た目の切り替え -----------------------------------------------------------
 //
-// チェックボックスとラジオボタンは、オンとオフの見た目 (`UiElement`。Box・Image など何でもよい) を持ち、
-// 入れ物の Box の子を差し替えて切り替える。差し替えるたびに見た目を作り直すので、見た目に Canvas・MessageArea は置けない。
+// チェックボックスとラジオボタンは、オンとオフの見た目 (`UiElement`。Box・Image など何でもよい) を持つ。
+// 入れ物の Box に両方を入れておき、見せない方を畳む (`Visibility::Collapsed`。場所も取らない)。
+// ラジオボタンは項目ごとに見た目を作るので、見た目に Canvas・MessageArea は置けない。
 
-// 入れ物 (Box) を作り、見た目を入れる。
-fn holder(reg: UiRegistry, look: UiElement) -> UiId {
-  let id = runtime::ui::ui_create_box();
-  show_look(reg, id, look);
-  id
+// オンとオフの見た目の組。
+pub(package) struct LookSwitch {
+  on: UiId,
+  off: UiId,
 }
 
-// 入れ物の子を `look` に差し替える (Box は子を 1 つしか持てないので、前の子は消える)。
-fn show_look(reg: UiRegistry, holder: UiId, look: UiElement) {
-  let child = look.materialize(reg);
-  push(reg, holder, child);
+// 入れ物 (Box) を作り、オンとオフの見た目を入れる。
+fn make_switch(reg: UiRegistry, holder: UiId, on_look: UiElement, off_look: UiElement, on: Bool) -> LookSwitch {
+  let on_id = on_look.materialize(reg);
+  let off_id = off_look.materialize(reg);
+  let s = LookSwitch { on = on_id, off = off_id };
+  set_switch(s, on);
+  push(reg, holder, on_id);
+  push(reg, holder, off_id);
+  s
+}
+
+fn set_switch(s: LookSwitch, on: Bool) {
+  set_shown(s.on, on);
+  set_shown(s.off, on == FALSE);
+}
+
+// 1 つの見た目を入れた入れ物 (Box)。
+fn holder(reg: UiRegistry, look: UiElement) -> UiId {
+  let id = runtime::ui::ui_create_box();
+  push(reg, id, look.materialize(reg));
+  id
 }
 
 // 既定の見た目: `size` 四方の明るい灰色の四角。オンなら青い四角。
@@ -122,11 +140,10 @@ impl Checkbox {
   pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
     let on_look = match self.on_look { Some(l) => l, None => default_look(self.size, TRUE) };
     let off_look = match self.off_look { Some(l) => l, None => default_look(self.size, FALSE) };
-    let look = off_look;
-    if self.checked { look = on_look; }
-    let id = outer(reg, holder(reg, look), self.id);
+    let id = outer(reg, runtime::ui::ui_create_box(), self.id);
+    let looks = make_switch(reg, id, on_look, off_look, self.checked);
     reg.set_behavior(id, Behavior::Checkbox(CheckboxState {
-      checked = self.checked, holder = id, on_look = on_look, off_look = off_look, id = self.id, on_change = self.on_change,
+      checked = self.checked, looks = looks, id = self.id, on_change = self.on_change,
     }));
     id
   }
@@ -138,20 +155,14 @@ impl Checkbox: Into[UiElement] {
 
 pub(package) struct CheckboxState {
   checked: Bool,
-  holder: UiId,
-  on_look: UiElement,
-  off_look: UiElement,
+  looks: LookSwitch,
   id: Option[String],
   on_change: Option[fn(WindowHandle, UiEvent[Bool])],
 }
 
 pub(package) fn toggle(window: WindowHandle, s: CheckboxState) {
   s.checked = s.checked == FALSE;
-  if s.checked {
-    show_look(window.registry(), s.holder, s.on_look);
-  } else {
-    show_look(window.registry(), s.holder, s.off_look);
-  }
+  set_switch(s.looks, s.checked);
   match s.on_change {
     Some(f) => { f(window, ui_event(s.id, s.checked)); },
     None => {},
@@ -195,18 +206,13 @@ impl RadioGroup {
     let on_look = match self.on_look { Some(l) => l, None => default_look(self.text_size, TRUE) };
     let off_look = match self.off_look { Some(l) => l, None => default_look(self.text_size, FALSE) };
     let id = outer(reg, runtime::ui::ui_create_vertical(), self.id);
-    let state = RadioState {
-      selected = self.selected, holders = Vec::new(), on_look = on_look, off_look = off_look,
-      id = self.id, on_change = self.on_change,
-    };
+    let state = RadioState { selected = self.selected, marks = Vec::new(), id = self.id, on_change = self.on_change };
     let i = 0;
     while i < self.options.len() {
       let row = runtime::ui::ui_create_horizontal();
       set(row, UiProperty::MarginBottom(UiSize::Vh(1.0)));
-      let look = off_look;
-      if i == self.selected { look = on_look; }
-      let mark = holder(reg, look);
-      state.holders.push(mark);
+      let mark = runtime::ui::ui_create_box();
+      state.marks.push(make_switch(reg, mark, on_look, off_look, i == self.selected));
       let label = runtime::ui::ui_create_box();
       set(label, UiProperty::Text(self.options.get(i).unwrap()));
       set(label, UiProperty::TextSize(self.text_size));
@@ -228,9 +234,7 @@ impl RadioGroup: Into[UiElement] {
 
 pub(package) struct RadioState {
   selected: Uint,
-  holders: Vec[UiId],
-  on_look: UiElement,
-  off_look: UiElement,
+  marks: Vec[LookSwitch],
   id: Option[String],
   on_change: Option[fn(WindowHandle, UiEvent[Uint])],
 }
@@ -238,9 +242,8 @@ pub(package) struct RadioState {
 pub(package) fn select(window: WindowHandle, s: RadioState, index: Uint) {
   if s.selected == index {
   } else {
-    let reg = window.registry();
-    show_look(reg, s.holders.get(s.selected).unwrap(), s.off_look);
-    show_look(reg, s.holders.get(index).unwrap(), s.on_look);
+    set_switch(s.marks.get(s.selected).unwrap(), FALSE);
+    set_switch(s.marks.get(index).unwrap(), TRUE);
     s.selected = index;
     match s.on_change {
       Some(f) => { f(window, ui_event(s.id, index)); },

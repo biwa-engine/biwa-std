@@ -180,7 +180,7 @@ impl Link {
   pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
     let id = runtime::ui::ui_create(self.into());
     apply_id(id, self.id);
-    reg.add(id, self.id);
+    reg.add(id, self.id, TRUE);
     apply_extra(id, self.extra);
     reg.set_behavior(id, Behavior::Link(self.page));
     apply_layout_properties(

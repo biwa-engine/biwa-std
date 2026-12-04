@@ -16,6 +16,7 @@ import package::game::ui::UiProperty;
 import package::game::ui::TextAlign;
 import package::game::ui::Align;
 import package::game::ui::Justify;
+import package::game::ui::Visibility;
 
 
 // UI Element を作り、その id を返す。
@@ -42,12 +43,16 @@ pub(package) fn ui_create_box() -> UiId {
   UiId::new(sys_ui_create(2))
 }
 
+// 横に並べる Box (`direction: row`)。
 pub(package) fn ui_create_horizontal() -> UiId {
-  UiId::new(sys_ui_create(4))
+  let id = ui_create_box();
+  ui_set_property(id, UiProperty::Direction(TRUE));
+  id
 }
 
+// 縦に並べる Box (`direction: column`。Box の既定)。
 pub(package) fn ui_create_vertical() -> UiId {
-  UiId::new(sys_ui_create(5))
+  ui_create_box()
 }
 
 // Page の重なり (`Window::show`)。
@@ -75,8 +80,9 @@ pub(package) fn ui_create(ui: UiElement) -> UiId {
   match ui {
     UiElement::Box(_) => UiId::new(sys_ui_create(2)),
     UiElement::Link(_) => UiId::new(sys_ui_create(2)),
-    UiElement::Horizontal(_) => UiId::new(sys_ui_create(4)),
-    UiElement::Vertical(_) => UiId::new(sys_ui_create(5)),
+    // Horizontal / Vertical はランタイムから見れば向きの違う Box (ABI 8)。
+    UiElement::Horizontal(_) => ui_create_horizontal(),
+    UiElement::Vertical(_) => ui_create_vertical(),
     UiElement::HorizontalGrid(_) => UiId::new(sys_ui_create(6)),
     UiElement::Image(_) => UiId::new(sys_ui_create(7)),
     UiElement::Canvas(_) => ui_create_canvas(),
@@ -200,8 +206,16 @@ fn justify_raw(v: Justify) -> Uint {
   }
 }
 
-fn visibility_raw(visible: Bool) -> Uint {
-  if visible { 0 } else { 1 }
+fn visibility_raw(v: Visibility) -> Uint {
+  match v {
+    Visibility::Visible => 0,
+    Visibility::Hidden => 1,
+    Visibility::Collapsed => 2,
+  }
+}
+
+fn direction_raw(row: Bool) -> Uint {
+  if row { 1 } else { 0 }
 }
 
 // property を 1 つ設定する。番号 (`PropertyKind`) と値の詰め方はここにしか書かない。
@@ -223,7 +237,9 @@ pub(package) fn ui_set_property(ui: UiId, prop: UiProperty) {
     UiProperty::TextWeight(weight) => ui_set_uint_property(ui, 13, weight),
     UiProperty::TextColor(c) => ui_set_color_property(ui, 14, c),
     // 0 = visible、1 = hidden。
-    UiProperty::Visibility(visible) => ui_set_uint_property(ui, 18, visibility_raw(visible)),
+    UiProperty::Visibility(v) => ui_set_uint_property(ui, 18, visibility_raw(v)),
+    // 0 = column、1 = row。
+    UiProperty::Direction(row) => ui_set_uint_property(ui, 26, direction_raw(row)),
     UiProperty::TextAlign(v) => ui_set_uint_property(ui, 19, text_align_raw(v)),
     UiProperty::Align(v) => ui_set_uint_property(ui, 20, align_raw(v)),
     UiProperty::Justify(v) => ui_set_uint_property(ui, 21, justify_raw(v)),
