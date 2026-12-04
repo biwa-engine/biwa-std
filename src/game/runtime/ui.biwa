@@ -13,6 +13,9 @@ import package::game::ui::UiId;
 import package::game::ui::UiSize;
 import package::game::ui::UiElement;
 import package::game::ui::UiProperty;
+import package::game::ui::TextAlign;
+import package::game::ui::Align;
+import package::game::ui::Justify;
 
 
 // UI Element を作り、その id を返す。
@@ -169,6 +172,34 @@ fn ui_set_string_property(ui: UiId, kind: Uint, value: String) {
   package::string::host_release();
 }
 
+fn text_align_raw(v: TextAlign) -> Uint {
+  match v {
+    TextAlign::Left => 0,
+    TextAlign::Center => 1,
+    TextAlign::Right => 2,
+  }
+}
+
+fn align_raw(v: Align) -> Uint {
+  match v {
+    Align::Start => 0,
+    Align::Center => 1,
+    Align::End => 2,
+    Align::Stretch => 3,
+  }
+}
+
+fn justify_raw(v: Justify) -> Uint {
+  match v {
+    Justify::Start => 0,
+    Justify::Center => 1,
+    Justify::End => 2,
+    Justify::SpaceBetween => 3,
+    Justify::SpaceAround => 4,
+    Justify::SpaceEvenly => 5,
+  }
+}
+
 fn visibility_raw(visible: Bool) -> Uint {
   if visible { 0 } else { 1 }
 }
@@ -193,6 +224,14 @@ pub(package) fn ui_set_property(ui: UiId, prop: UiProperty) {
     UiProperty::TextColor(c) => ui_set_color_property(ui, 14, c),
     // 0 = visible、1 = hidden。
     UiProperty::Visibility(visible) => ui_set_uint_property(ui, 18, visibility_raw(visible)),
+    UiProperty::TextAlign(v) => ui_set_uint_property(ui, 19, text_align_raw(v)),
+    UiProperty::Align(v) => ui_set_uint_property(ui, 20, align_raw(v)),
+    UiProperty::Justify(v) => ui_set_uint_property(ui, 21, justify_raw(v)),
+    UiProperty::BorderWidth(size) => ui_set_size_property(ui, 22, size),
+    UiProperty::BorderColor(c) => ui_set_color_property(ui, 23, c),
+    UiProperty::CornerRadius(size) => ui_set_size_property(ui, 24, size),
+    // val_f が倍率。
+    UiProperty::LineHeight(v) => sys_ui_set_property(ui.as_raw(), 25, 0, 0, 0, 0, 0, 0, v),
     UiProperty::Text(text) => ui_set_string_property(ui, 102, text),
     UiProperty::TextFont(font) => ui_set_string_property(ui, 103, font),
     UiProperty::BackgroundImage(path) => ui_set_string_property(ui, 104, path),
