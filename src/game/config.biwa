@@ -53,7 +53,7 @@ pub struct DeveloperConfig {
   default_auto_wait: Duration,
 }
 
-pub(super) struct UserConfig {
+pub struct UserConfig {
   // ユーザによって動的に設定された文字速度
   // デフォルト値は DeveloperConfig.default_content_speed 
   content_speed: ContentSpeed,
@@ -86,7 +86,7 @@ impl Config {
     self.dev
   }
 
-  pub(super) fn user(self) -> UserConfig {
+  pub fn user(self) -> UserConfig {
     self.user
   }
 
@@ -178,6 +178,10 @@ impl DeveloperConfig {
 impl UserConfig {
   pub(super) fn content_speed(self) -> ContentSpeed {
     self.content_speed
+  }
+
+  pub fn set_content_speed(self, speed: ContentSpeed) {
+    self.content_speed = speed;
   }
 
   pub(super) fn content_size(self) -> Size {

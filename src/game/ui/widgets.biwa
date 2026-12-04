@@ -67,17 +67,20 @@ fn show_look(reg: UiRegistry, holder: UiId, look: UiElement) {
   push(reg, holder, child);
 }
 
-// 既定の見た目: `size` 四方の明るい灰色の四角。オンなら中に青い四角。
+// 既定の見た目: `size` 四方の明るい灰色の四角。オンなら青い四角。
 fn default_look(size: UiSize, on: Bool) -> UiElement {
-  let outer = Box::new().width(size).height(size).background_color(Color::new(230, 230, 230, 255));
   if on {
-    let inner = Box::new().
-      width(scaled(size, 0.6)).height(scaled(size, 0.6)).
-      margin_left(scaled(size, 0.2)).margin_top(scaled(size, 0.2)).
-      background_color(Color::new(40, 90, 210, 255));
-    outer.child(inner.into()).into()
+    Box::new().
+      width(size).
+      height(size).
+      background_color(Color::new(40, 90, 210, 255)).
+      into()
   } else {
-    outer.into()
+    Box::new().
+      width(size).
+      height(size).
+      background_color(Color::new(240, 240, 240, 255)).
+      into()
   }
 }
 
@@ -267,7 +270,7 @@ impl Slider {
     Self {
       min = min, max = max, value = value, steps = 20, id = None,
       width = UiSize::Vw(30.0), height = UiSize::Vh(3.0),
-      fill_color = Color::new(40, 90, 210, 255), empty_color = Color::new(200, 200, 200, 255),
+      fill_color = Color::new(40, 90, 210, 255), empty_color = Color::new(240, 240, 240, 255),
       on_change = None,
     }
   }
@@ -389,7 +392,7 @@ impl NumberInput {
   pub fn new(value: Int, min: Int, max: Int) -> Self {
     Self {
       value = value, min = min, max = max, step = 1, id = None,
-      text_size = UiSize::Vh(3.0), text_color = Color::white(), button_color = Color::new(80, 80, 120, 255),
+      text_size = UiSize::Vh(3.0), text_color = Color::white(), button_color = Color::new(40, 90, 210, 255),
       on_change = None,
     }
   }
@@ -420,8 +423,13 @@ impl NumberInput {
 
   fn button(self, text: String, delta: Int, state: NumberState, reg: UiRegistry) -> UiId {
     let b = runtime::ui::ui_create_box();
-    set(b, UiProperty::PaddingLeft(scaled(self.text_size, 0.5)));
-    set(b, UiProperty::PaddingRight(scaled(self.text_size, 0.5)));
+    // set(b, UiProperty::PaddingTop(scaled(self.text_size, 0.25)));
+    // set(b, UiProperty::PaddingBottom(scaled(self.text_size, 0.25)));
+    // set(b, UiProperty::PaddingLeft(scaled(self.text_size, 0.25)));
+    // set(b, UiProperty::PaddingLeft(scaled(self.text_size, 0.25)));
+    // set(b, UiProperty::PaddingRight(scaled(self.text_size, 0.25)));
+    set(b, UiProperty::Width(scaled(self.text_size, 1.5)));
+    set(b, UiProperty::Height(scaled(self.text_size, 1.5)));
     set(b, UiProperty::BackgroundColor(self.button_color));
     set(b, UiProperty::Text(text));
     set(b, UiProperty::TextSize(self.text_size));

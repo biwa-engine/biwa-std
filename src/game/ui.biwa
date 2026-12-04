@@ -163,6 +163,15 @@ impl WindowHandle {
     }
   }
 
+  // TODO:
+  // `id` 指定で要素を取得する。
+  // UI要素操作の入口
+  // registry は UiElement を保持したままにする必要がある
+  // (UiElementはUI生成時のラッパーだけではなく恒久的にstd内で保持されるハンドラとなる)
+  // pub fn get_element_by_id(self, id: String) -> Option[UiElement] {
+  //   self.registry.find(id)
+  // }
+
   pub(package) fn registry(self) -> UiRegistry {
     self.registry
   }
@@ -184,7 +193,7 @@ impl WindowHandle {
   }
 
   // 返るのは Window が持つものそのもの (コピーではない) なので、書き換えれば Window の側にも効く。
-  pub(super) fn config(self) -> Config {
+  pub fn config(self) -> Config {
     self.config
   }
 
