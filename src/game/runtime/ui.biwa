@@ -17,6 +17,7 @@ import package::game::ui::TextAlign;
 import package::game::ui::Align;
 import package::game::ui::Justify;
 import package::game::ui::Visibility;
+import package::game::ui::TextOverflow;
 
 
 // UI Element を作り、その id を返す。
@@ -214,6 +215,21 @@ fn visibility_raw(v: Visibility) -> Uint {
   }
 }
 
+fn ui_set_corner_radius(ui: UiId, size: UiSize, corners: Uint) {
+  match size {
+    UiSize::Vw(v) => { sys_ui_set_property(ui.as_raw(), 24, 0, corners, 0, 0, 0, 0, v); }
+    UiSize::Vh(v) => { sys_ui_set_property(ui.as_raw(), 24, 1, corners, 0, 0, 0, 0, v); }
+    UiSize::Percent(v) => { sys_ui_set_property(ui.as_raw(), 24, 2, corners, 0, 0, 0, 0, v); }
+  }
+}
+
+fn text_overflow_raw(v: TextOverflow) -> Uint {
+  match v {
+    TextOverflow::Hidden => 0,
+    TextOverflow::Visible => 1,
+  }
+}
+
 fn direction_raw(row: Bool) -> Uint {
   if row { 1 } else { 0 }
 }
@@ -245,7 +261,9 @@ pub(package) fn ui_set_property(ui: UiId, prop: UiProperty) {
     UiProperty::Justify(v) => ui_set_uint_property(ui, 21, justify_raw(v)),
     UiProperty::BorderWidth(size) => ui_set_size_property(ui, 22, size),
     UiProperty::BorderColor(c) => ui_set_color_property(ui, 23, c),
-    UiProperty::CornerRadius(size) => ui_set_size_property(ui, 24, size),
+    // val_u1 が単位、val_u2 がどの角か (1 左上・2 右上・4 右下・8 左下 の和。0 ならすべて)、val_f が値。
+    UiProperty::CornerRadius(size, corners) => ui_set_corner_radius(ui, size, corners),
+    UiProperty::TextOverflow(v) => ui_set_uint_property(ui, 27, text_overflow_raw(v)),
     // val_f が倍率。
     UiProperty::LineHeight(v) => sys_ui_set_property(ui.as_raw(), 25, 0, 0, 0, 0, 0, 0, v),
     UiProperty::Text(text) => ui_set_string_property(ui, 102, text),

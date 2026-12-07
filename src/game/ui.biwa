@@ -325,7 +325,9 @@ pub(super) enum UiProperty {
   Justify(Justify),
   BorderWidth(UiSize),
   BorderColor(Color),
-  CornerRadius(UiSize),
+  // 角丸の半径と、どの角か (`corner_*` の和。0 ならすべて)。
+  CornerRadius(UiSize, Uint),
+  TextOverflow(TextOverflow),
   LineHeight(Float),
   Text(String),
   TextFont(String),
@@ -349,6 +351,20 @@ pub enum TextAlign {
   Center,
   Right,
 }
+
+// はみ出した文字をどうするか (CSS の `text-overflow` にあたる。その要素の文字だけで、子要素には関わらない)。子に受け継ぐ。
+pub enum TextOverflow {
+  // 箱の外にはみ出した文字を切る (既定)。
+  Hidden,
+  // 切らずに描く。
+  Visible,
+}
+
+// 角の番号 (`UiProperty::CornerRadius` の和)。
+fn corner_top_left() -> Uint { 1 }
+fn corner_top_right() -> Uint { 2 }
+fn corner_bottom_right() -> Uint { 4 }
+fn corner_bottom_left() -> Uint { 8 }
 
 // 子の交差軸の揃え (CSS の `align-items`)。Horizontal なら縦、Vertical なら横の揃え。既定は `Stretch`。
 pub enum Align {
@@ -380,14 +396,22 @@ struct UiExtra {
   justify: Option[Justify],
   border_width: Option[UiSize],
   border_color: Option[Color],
+  text_overflow: Option[TextOverflow],
+  // すべての角 (`corner_radius`) と、角ごと (左上・右上・右下・左下)。角ごとの指定が勝つ。
   corner_radius: Option[UiSize],
+  corner_radius_top_left: Option[UiSize],
+  corner_radius_top_right: Option[UiSize],
+  corner_radius_bottom_right: Option[UiSize],
+  corner_radius_bottom_left: Option[UiSize],
 }
 
 impl UiExtra {
   fn new() -> Self {
     Self {
       text_align = None, line_height = None, align = None, justify = None,
-      border_width = None, border_color = None, corner_radius = None,
+      border_width = None, border_color = None, text_overflow = None, corner_radius = None,
+      corner_radius_top_left = None, corner_radius_top_right = None,
+      corner_radius_bottom_right = None, corner_radius_bottom_left = None,
     }
   }
 }
@@ -399,7 +423,16 @@ fn apply_extra(id: UiId, e: UiExtra) {
   match e.justify { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::Justify(v)); }, None => {}, }
   match e.border_width { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::BorderWidth(v)); }, None => {}, }
   match e.border_color { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::BorderColor(v)); }, None => {}, }
-  match e.corner_radius { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::CornerRadius(v)); }, None => {}, }
+  match e.text_overflow { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::TextOverflow(v)); }, None => {}, }
+  apply_corner(id, e.corner_radius, 0);
+  apply_corner(id, e.corner_radius_top_left, corner_top_left());
+  apply_corner(id, e.corner_radius_top_right, corner_top_right());
+  apply_corner(id, e.corner_radius_bottom_right, corner_bottom_right());
+  apply_corner(id, e.corner_radius_bottom_left, corner_bottom_left());
+}
+
+fn apply_corner(id: UiId, radius: Option[UiSize], corners: Uint) {
+  match radius { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::CornerRadius(v, corners)); }, None => {}, }
 }
 
 // UI のレイアウトで使う大きさ。Message Window の `Size` (vw/vh のみ) と違い、

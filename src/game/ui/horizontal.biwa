@@ -17,6 +17,7 @@ import package::game::ui::apply_extra;
 import package::game::ui::Align;
 import package::game::ui::Justify;
 import package::game::ui::TextAlign;
+import package::game::ui::TextOverflow;
 import package::game::ui::UiRegistry;
 import package::game::runtime;
 
@@ -134,6 +135,8 @@ impl Horizontal {
   pub fn align(self, value: Align) -> Self { self.extra.align = Some(value); self }
   // 子の主軸の並べ方 (既定は `Start`)。
   pub fn justify(self, value: Justify) -> Self { self.extra.justify = Some(value); self }
+  // はみ出した文字をどうするか (既定は `Hidden`。切るのは文字だけで、子要素は切らない)。子に受け継ぐ。
+  pub fn text_overflow(self, value: TextOverflow) -> Self { self.extra.text_overflow = Some(value); self }
   // 文字の揃え (既定は左)。子に受け継ぐ。
   pub fn text_align(self, value: TextAlign) -> Self { self.extra.text_align = Some(value); self }
   // 行の高さ (文字の大きさに対する倍率。1.2 なら 1.2 倍)。子に受け継ぐ。
@@ -144,6 +147,11 @@ impl Horizontal {
   pub fn border_color(self, value: Color) -> Self { self.extra.border_color = Some(value); self }
   // 角丸の半径。percent は使えない (0 になる)。
   pub fn corner_radius(self, value: UiSize) -> Self { self.extra.corner_radius = Some(value); self }
+  // 角ごとの角丸の半径 (`corner_radius` より勝つ)。
+  pub fn corner_radius_top_left(self, value: UiSize) -> Self { self.extra.corner_radius_top_left = Some(value); self }
+  pub fn corner_radius_top_right(self, value: UiSize) -> Self { self.extra.corner_radius_top_right = Some(value); self }
+  pub fn corner_radius_bottom_right(self, value: UiSize) -> Self { self.extra.corner_radius_bottom_right = Some(value); self }
+  pub fn corner_radius_bottom_left(self, value: UiSize) -> Self { self.extra.corner_radius_bottom_left = Some(value); self }
 
   // 木を辿って syscall を発行する。
   pub(super) fn materialize(self, reg: UiRegistry) -> UiId {

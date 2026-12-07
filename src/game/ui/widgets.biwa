@@ -327,9 +327,10 @@ impl Slider {
     set(empty, UiProperty::BackgroundColor(self.empty_color));
     match self.corner_radius {
       Some(r) => {
-        set(band, UiProperty::CornerRadius(r));
-        set(fill, UiProperty::CornerRadius(r));
-        set(empty, UiProperty::CornerRadius(r));
+        // 塗った部分は左の角、空の部分は右の角だけを丸める (間は直角)。
+        set(band, UiProperty::CornerRadius(r, 0));
+        set(fill, UiProperty::CornerRadius(r, super::corner_top_left() + super::corner_bottom_left()));
+        set(empty, UiProperty::CornerRadius(r, super::corner_top_right() + super::corner_bottom_right()));
       },
       None => {},
     }

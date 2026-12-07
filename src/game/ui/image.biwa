@@ -120,6 +120,11 @@ impl UiImage {
   pub fn border_color(self, value: Color) -> Self { self.extra.border_color = Some(value); self }
   // 角丸の半径。percent は使えない (0 になる)。
   pub fn corner_radius(self, value: UiSize) -> Self { self.extra.corner_radius = Some(value); self }
+  // 角ごとの角丸の半径 (`corner_radius` より勝つ)。
+  pub fn corner_radius_top_left(self, value: UiSize) -> Self { self.extra.corner_radius_top_left = Some(value); self }
+  pub fn corner_radius_top_right(self, value: UiSize) -> Self { self.extra.corner_radius_top_right = Some(value); self }
+  pub fn corner_radius_bottom_right(self, value: UiSize) -> Self { self.extra.corner_radius_bottom_right = Some(value); self }
+  pub fn corner_radius_bottom_left(self, value: UiSize) -> Self { self.extra.corner_radius_bottom_left = Some(value); self }
 
   // 木を辿って syscall を発行する。子を持てない。
   pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
