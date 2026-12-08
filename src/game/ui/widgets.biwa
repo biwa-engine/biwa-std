@@ -24,6 +24,7 @@ import package::game::ui::UiElement;
 import package::game::ui::Box;
 import package::game::ui::set_shown;
 import package::game::ui::Align;
+import package::game::ui::Justify;
 import package::game::ui::TextAlign;
 import package::game::ui::UiSize;
 import package::game::ui::UiId;
@@ -87,22 +88,39 @@ fn holder(reg: UiRegistry, look: UiElement) -> UiId {
   id
 }
 
-// 既定の見た目: `size` 四方の明るい灰色の四角。オンなら青い四角。
+// チェックボックスの既定の見た目: 直径 `size` の円。オフなら明るい灰色、オンなら青。
 fn default_look(size: UiSize, on: Bool) -> UiElement {
+  if on {
+    circle(size, blue())
+  } else {
+    circle(size, light())
+  }
+}
+
+// ラジオボタンの既定の見た目: 直径 `size` の明るい円。選ばれていれば、中心に直径 0.6 倍の青い円 (二重円)。
+fn default_radio_look(size: UiSize, on: Bool) -> UiElement {
   if on {
     Box::new().
       width(size).
       height(size).
-      background_color(Color::new(40, 90, 210, 255)).
+      corner_radius(scaled(size, 0.5)).
+      background_color(light()).
+      align(Align::Center).
+      justify(Justify::Center).
+      child(circle(scaled(size, 0.6), blue())).
       into()
   } else {
-    Box::new().
-      width(size).
-      height(size).
-      background_color(Color::new(240, 240, 240, 255)).
-      into()
+    circle(size, light())
   }
 }
+
+// 直径 `size` の円。
+fn circle(size: UiSize, color: Color) -> UiElement {
+  Box::new().width(size).height(size).corner_radius(scaled(size, 0.5)).background_color(color).into()
+}
+
+fn blue() -> Color { Color::new(40, 90, 210, 255) }
+fn light() -> Color { Color::new(240, 240, 240, 255) }
 
 fn scaled(size: UiSize, k: Float) -> UiSize {
   match size {
@@ -129,7 +147,7 @@ impl Checkbox {
   }
 
   pub fn id(self, value: String) -> Self { self.id = Some(value); self }
-  // 既定の見た目の一辺の長さ (`on_look` / `off_look` を渡したときは使わない)。
+  // 既定の見た目 (円) の直径 (`on_look` / `off_look` を渡したときは使わない)。
   pub fn size(self, value: UiSize) -> Self { self.size = value; self }
   // オンのときの見た目 (Box・Image など)。
   pub fn on_look(self, value: UiElement) -> Self { self.on_look = Some(value); self }
@@ -203,8 +221,8 @@ impl RadioGroup {
   pub fn on_change(self, f: fn(WindowHandle, UiEvent[Uint])) -> Self { self.on_change = Some(f); self }
 
   pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
-    let on_look = match self.on_look { Some(l) => l, None => default_look(self.text_size, TRUE) };
-    let off_look = match self.off_look { Some(l) => l, None => default_look(self.text_size, FALSE) };
+    let on_look = match self.on_look { Some(l) => l, None => default_radio_look(self.text_size, TRUE) };
+    let off_look = match self.off_look { Some(l) => l, None => default_radio_look(self.text_size, FALSE) };
     let id = outer(reg, runtime::ui::ui_create_vertical(), self.id);
     let state = RadioState { selected = self.selected, marks = Vec::new(), id = self.id, on_change = self.on_change };
     let i = 0;
@@ -315,44 +333,42 @@ impl Slider {
     let layers = runtime::ui::ui_create_layers();
     push(reg, id, layers);
 
-    // 塗りの帯。
-    let band = full(runtime::ui::ui_create_horizontal());
+    // 帯: 奥に動かない空の帯 (いっぱいの幅)、手前に塗った帯 (幅は値の割合。いっぱいなら奥とちょうど重なり、0 なら何も描かない)。
+    // どちらも同じ角丸にする。
+    let track = full(runtime::ui::ui_create_box());
+    set(track, UiProperty::BackgroundColor(self.empty_color));
     let fill = runtime::ui::ui_create_box();
     set(fill, UiProperty::Width(UiSize::Percent(p)));
     set(fill, UiProperty::Height(UiSize::Percent(100.0)));
     set(fill, UiProperty::BackgroundColor(self.fill_color));
-    let empty = runtime::ui::ui_create_box();
-    set(empty, UiProperty::Width(UiSize::Percent(100.0 - p)));
-    set(empty, UiProperty::Height(UiSize::Percent(100.0)));
-    set(empty, UiProperty::BackgroundColor(self.empty_color));
     match self.corner_radius {
       Some(r) => {
-        // 塗った部分は左の角、空の部分は右の角だけを丸める (間は直角)。
-        set(band, UiProperty::CornerRadius(r, 0));
-        set(fill, UiProperty::CornerRadius(r, super::corner_top_left() + super::corner_bottom_left()));
-        set(empty, UiProperty::CornerRadius(r, super::corner_top_right() + super::corner_bottom_right()));
+        set(track, UiProperty::CornerRadius(r, 0));
+        set(fill, UiProperty::CornerRadius(r, 0));
       },
       None => {},
     }
-    push(reg, band, fill);
-    push(reg, band, empty);
-    push(reg, layers, band);
+    push(reg, layers, track);
+    push(reg, layers, fill);
 
-    // つまみ。
-    let spacer: Option[UiId] = None;
+    // つまみ: 帯の左端から値の割合の位置に幅 0 の目印を置き、つまみの中心をそこに合わせる。
+    // 値が min なら帯の左端、max なら右端 (角丸の帯なら弧の一番出っ張ったところ) につまみの中心が来る。
+    // 目印は幅 0 なので、並びの中で縮められて位置がずれることが無い。
+    let anchor: Option[UiId] = None;
     match self.knob {
       Some(look) => {
         let row = full(runtime::ui::ui_create_horizontal());
         set(row, UiProperty::Align(Align::Center));
-        let sp = runtime::ui::ui_create_box();
-        set(sp, UiProperty::Width(UiSize::Percent(p)));
+        let a = runtime::ui::ui_create_box();
+        set(a, UiProperty::Width(UiSize::Vw(0.0)));
+        set(a, UiProperty::MarginLeft(UiSize::Percent(p)));
         let k = holder(reg, look);
         set(k, UiProperty::MarginLeft(scaled(self.knob_width, -0.5)));
         set(k, UiProperty::Width(self.knob_width));
-        push(reg, row, sp);
-        push(reg, row, k);
+        push(reg, a, k);
+        push(reg, row, a);
         push(reg, layers, row);
-        spacer = Some(sp);
+        anchor = Some(a);
       },
       None => {},
     }
@@ -360,7 +376,7 @@ impl Slider {
     // 押す目盛り (いちばん手前)。
     let state = SliderState {
       min = self.min, max = self.max, steps = steps, level = level,
-      fill = fill, empty = empty, spacer = spacer, id = self.id, on_change = self.on_change,
+      fill = fill, anchor = anchor, id = self.id, on_change = self.on_change,
     };
     let hits = full(runtime::ui::ui_create_horizontal());
     let i = 0;
@@ -398,10 +414,10 @@ pub(package) struct SliderState {
   steps: Uint,
   // 今の刻み (0〜steps)。
   level: Uint,
+  // 塗った帯。
   fill: UiId,
-  empty: UiId,
-  // つまみの前の空き (つまみがあるとき)。
-  spacer: Option[UiId],
+  // つまみの位置の目印 (つまみがあるとき)。
+  anchor: Option[UiId],
   id: Option[String],
   on_change: Option[fn(WindowHandle, UiEvent[Float])],
 }
@@ -433,9 +449,8 @@ pub(package) fn slide(window: WindowHandle, s: SliderState, index: Uint, x: Cx) 
     s.level = level;
     let p = percent_of(level, s.steps);
     set(s.fill, UiProperty::Width(UiSize::Percent(p)));
-    set(s.empty, UiProperty::Width(UiSize::Percent(100.0 - p)));
-    match s.spacer {
-      Some(sp) => { set(sp, UiProperty::Width(UiSize::Percent(p))); },
+    match s.anchor {
+      Some(a) => { set(a, UiProperty::MarginLeft(UiSize::Percent(p))); },
       None => {},
     }
     let value = s.min + (s.max - s.min) * runtime::uint_to_float(level) / runtime::uint_to_float(s.steps);
