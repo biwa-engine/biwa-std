@@ -18,6 +18,7 @@ import package::game::ui::Align;
 import package::game::ui::Justify;
 import package::game::ui::Visibility;
 import package::game::ui::TextOverflow;
+import package::game::runtime::font::font_raw;
 
 
 // UI Element を作り、その id を返す。
@@ -267,7 +268,8 @@ pub(package) fn ui_set_property(ui: UiId, prop: UiProperty) {
     // val_f が倍率。
     UiProperty::LineHeight(v) => sys_ui_set_property(ui.as_raw(), 25, 0, 0, 0, 0, 0, 0, v),
     UiProperty::Text(text) => ui_set_string_property(ui, 102, text),
-    UiProperty::TextFont(font) => ui_set_string_property(ui, 103, font),
+    // 値は `runtime::font` の形式 (候補の列)。
+    UiProperty::TextFont(font) => ui_set_string_property(ui, 103, font_raw(font)),
     UiProperty::BackgroundImage(path) => ui_set_string_property(ui, 104, path),
     UiProperty::Image(path) => ui_set_string_property(ui, 105, path),
     UiProperty::Id(id) => ui_set_string_property(ui, 106, id),

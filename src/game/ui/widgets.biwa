@@ -19,6 +19,7 @@ import package::option::Option::None;
 import package::convert::Into;
 import package::collections::Vec;
 import package::game::color::Color;
+import package::game::font::Font;
 import package::game::canvas::Cx;
 import package::game::ui::UiElement;
 import package::game::ui::Box;
@@ -187,6 +188,14 @@ pub(package) fn toggle(window: WindowHandle, s: CheckboxState) {
   }
 }
 
+// 部品の外側の要素にフォントを付ける (中の文字はそれを受け継ぐ)。
+fn set_font(id: UiId, font: Option[Font]) {
+  match font {
+    Some(f) => { set(id, UiProperty::TextFont(f)); },
+    None => {},
+  }
+}
+
 // --- RadioGroup ---------------------------------------------------------------
 
 pub struct RadioGroup {
@@ -195,6 +204,7 @@ pub struct RadioGroup {
   id: Option[String],
   text_size: UiSize,
   text_color: Color,
+  text_font: Option[Font],
   on_look: Option[UiElement],
   off_look: Option[UiElement],
   on_change: Option[fn(WindowHandle, UiEvent[Uint])],
@@ -205,7 +215,7 @@ impl RadioGroup {
   pub fn new(options: Vec[String], selected: Uint) -> Self {
     Self {
       options = options, selected = selected, id = None,
-      text_size = UiSize::Vh(3.0), text_color = Color::white(),
+      text_size = UiSize::Vh(3.0), text_color = Color::white(), text_font = None,
       on_look = None, off_look = None, on_change = None,
     }
   }
@@ -214,6 +224,8 @@ impl RadioGroup {
   // 項目の文字の大きさ。既定の印の大きさもこれになる。
   pub fn text_size(self, value: UiSize) -> Self { self.text_size = value; self }
   pub fn text_color(self, value: Color) -> Self { self.text_color = value; self }
+  // 項目の文字のフォント。省くと親のもの。
+  pub fn text_font(self, value: Font) -> Self { self.text_font = Some(value); self }
   // 選ばれている項目の印 (Box・Image など)。項目ごとに作られる。
   pub fn on_look(self, value: UiElement) -> Self { self.on_look = Some(value); self }
   // 選ばれていない項目の印。
@@ -224,6 +236,7 @@ impl RadioGroup {
     let on_look = match self.on_look { Some(l) => l, None => default_radio_look(self.text_size, TRUE) };
     let off_look = match self.off_look { Some(l) => l, None => default_radio_look(self.text_size, FALSE) };
     let id = outer(reg, runtime::ui::ui_create_vertical(), self.id);
+    set_font(id, self.text_font);
     let state = RadioState { selected = self.selected, marks = Vec::new(), id = self.id, on_change = self.on_change };
     let i = 0;
     while i < self.options.len() {
@@ -474,6 +487,7 @@ pub struct NumberInput {
   id: Option[String],
   text_size: UiSize,
   text_color: Color,
+  text_font: Option[Font],
   button_color: Color,
   value_width: Option[UiSize],
   minus_look: Option[UiElement],
@@ -486,7 +500,7 @@ impl NumberInput {
   pub fn new(value: Int, min: Int, max: Int) -> Self {
     Self {
       value = value, min = min, max = max, step = 1, id = None,
-      text_size = UiSize::Vh(3.0), text_color = Color::white(), button_color = Color::new(80, 80, 120, 255),
+      text_size = UiSize::Vh(3.0), text_color = Color::white(), text_font = None, button_color = Color::new(80, 80, 120, 255),
       value_width = None, minus_look = None, plus_look = None, on_change = None,
     }
   }
@@ -496,6 +510,8 @@ impl NumberInput {
   // 値の文字の大きさと色 (既定のボタンの文字にも使う)。
   pub fn text_size(self, value: UiSize) -> Self { self.text_size = value; self }
   pub fn text_color(self, value: Color) -> Self { self.text_color = value; self }
+  // 値と既定のボタンの文字のフォント。省くと親のもの。
+  pub fn text_font(self, value: Font) -> Self { self.text_font = Some(value); self }
   // 既定のボタンの背景の色。
   pub fn button_color(self, value: Color) -> Self { self.button_color = value; self }
   // 値の欄の幅 (桁が変わっても並びが動かないように)。省くと値の文字の幅。
@@ -508,6 +524,7 @@ impl NumberInput {
   pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
     let id = outer(reg, runtime::ui::ui_create_horizontal(), self.id);
     set(id, UiProperty::Align(Align::Center));
+    set_font(id, self.text_font);
     let label = runtime::ui::ui_create_box();
     set(label, UiProperty::Text(int_to_string(self.value)));
     set(label, UiProperty::TextSize(self.text_size));

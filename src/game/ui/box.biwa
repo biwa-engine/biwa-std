@@ -4,6 +4,7 @@ import package::option::Option::Some;
 import package::option::Option::None;
 import package::convert::Into;
 import package::game::color::Color;
+import package::game::font::Font;
 import package::game::ui::UiElement;
 import package::game::ui::UiSize;
 import package::game::ui::Background;
@@ -43,7 +44,7 @@ pub struct Box {
   padding_bottom: Option[UiSize],
   background: Option[Background],
   text: Option[String],
-  text_font: Option[String],
+  text_font: Option[Font],
   text_size: Option[UiSize],
   text_weight: Option[Uint],
   text_color: Option[Color],
@@ -158,8 +159,8 @@ impl Box {
     self
   }
 
-  // CSS の font-family としてそのまま使うフォント名。
-  pub fn text_font(self, value: String) -> Self {
+  // フォント (候補の列)。子に受け継ぐ。省くと親のもの (Window まで無ければエンジンの既定の sans-serif)。
+  pub fn text_font(self, value: Font) -> Self {
     self.text_font = Some(value);
     self
   }

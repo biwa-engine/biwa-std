@@ -30,6 +30,7 @@ import package::game::save::Session;
 import package::game::sound::SoundBuses;
 import package::game::sound::GameSound;
 import package::game::font::TextWeight;
+import package::game::font::Font;
 import package::game::color::Color;
 import package::game::color::Alpha;
 import package::game::image::Image;
@@ -235,8 +236,11 @@ impl MessageAreaHandle {
   // ここに渡す形にするのは `std::game::content` の仕事で、
   // ここは設定を知らない。
   //
-  pub(super) fn push_text(self, text: String, speed: Float, size: Size, weight: TextWeight, color: Color) {
-    runtime::content::content_push_text(self.ui_id, text, speed, size, weight, color);
+  // `font` が None なら MessageArea (とその祖先) の `text_font` を受け継ぐ。
+  pub(super) fn push_text(
+    self, text: String, speed: Float, size: Size, weight: TextWeight, color: Color, font: Option[Font],
+  ) {
+    runtime::content::content_push_text(self.ui_id, text, speed, size, weight, color, font);
   }
 
   // 積まれたものをまとめて出し始める。
@@ -330,7 +334,8 @@ pub(super) enum UiProperty {
   TextOverflow(TextOverflow),
   LineHeight(Float),
   Text(String),
-  TextFont(String),
+  // フォントの候補の列。子に受け継ぐ。
+  TextFont(Font),
   BackgroundImage(String),
   Image(String),
   Id(String),
@@ -525,7 +530,7 @@ fn apply_size(id: UiId, size: Option[UiSize], prop: fn(UiSize) -> UiProperty) {
 fn apply_text_properties(
   id: UiId,
   text: Option[String],
-  text_font: Option[String],
+  text_font: Option[Font],
   text_size: Option[UiSize],
   text_weight: Option[Uint],
   text_color: Option[Color],
