@@ -4,6 +4,7 @@ import package::option::Option::Some;
 import package::option::Option::None;
 import package::convert::Into;
 import package::game::color::Color;
+import package::game::font::Font;
 import package::game::ui::UiElement;
 import package::game::ui::UiSize;
 import package::game::ui::Background;
@@ -11,6 +12,12 @@ import package::game::ui::apply_layout_properties;
 import package::game::ui::apply_text_properties;
 import package::game::ui::apply_id;
 import package::game::ui::UiId;
+import package::game::ui::UiExtra;
+import package::game::ui::apply_extra;
+import package::game::ui::TextAlign;
+import package::game::ui::TextOverflow;
+import package::game::ui::Align;
+import package::game::ui::Justify;
 import package::game::ui::UiRegistry;
 import package::game::ui::Behavior;
 import package::game::ui::WindowHandle;
@@ -37,12 +44,13 @@ pub struct Box {
   padding_bottom: Option[UiSize],
   background: Option[Background],
   text: Option[String],
-  text_font: Option[String],
+  text_font: Option[Font],
   text_size: Option[UiSize],
   text_weight: Option[Uint],
   text_color: Option[Color],
   // 押したときに呼ぶ関数 (`Window::show()` のイベントループやゲームの中の待ちが呼ぶ)。
   on_click: Option[fn(WindowHandle, UiEvent[NoValue])],
+  extra: UiExtra,
 }
 
 impl Box {
@@ -51,6 +59,7 @@ impl Box {
     Self {
       child = None,
       id = None,
+      extra = UiExtra::new(),
       width = None,
       height = None,
       margin_left = None,
@@ -150,8 +159,8 @@ impl Box {
     self
   }
 
-  // CSS の font-family としてそのまま使うフォント名。
-  pub fn text_font(self, value: String) -> Self {
+  // フォント (候補の列)。子に受け継ぐ。省くと親のもの (Window まで無ければエンジンの既定の sans-serif)。
+  pub fn text_font(self, value: Font) -> Self {
     self.text_font = Some(value);
     self
   }
@@ -179,12 +188,35 @@ impl Box {
     self
   }
 
+  // 中身 (文字と子) の横の揃え (既定は `Stretch`。Box は中身を縦に並べる)。
+  pub fn align(self, value: Align) -> Self { self.extra.align = Some(value); self }
+  // 中身 (文字と子) の縦の置き方 (既定は `Start`。`Center` で縦の中央)。
+  pub fn justify(self, value: Justify) -> Self { self.extra.justify = Some(value); self }
+  // はみ出した文字をどうするか (既定は `Hidden`。切るのは文字だけで、子要素は切らない)。子に受け継ぐ。
+  pub fn text_overflow(self, value: TextOverflow) -> Self { self.extra.text_overflow = Some(value); self }
+  // 文字の揃え (既定は左)。子に受け継ぐ。
+  pub fn text_align(self, value: TextAlign) -> Self { self.extra.text_align = Some(value); self }
+  // 行の高さ (文字の大きさに対する倍率。1.2 なら 1.2 倍)。子に受け継ぐ。
+  pub fn line_height(self, value: Float) -> Self { self.extra.line_height = Some(value); self }
+  // 枠線 (四辺とも、実線)。太さは箱の外側に足す。percent は使えない (0 になる)。
+  pub fn border_width(self, value: UiSize) -> Self { self.extra.border_width = Some(value); self }
+  // 枠線の色。省くと文字の色。
+  pub fn border_color(self, value: Color) -> Self { self.extra.border_color = Some(value); self }
+  // 角丸の半径。percent は使えない (0 になる)。
+  pub fn corner_radius(self, value: UiSize) -> Self { self.extra.corner_radius = Some(value); self }
+  // 角ごとの角丸の半径 (`corner_radius` より勝つ)。
+  pub fn corner_radius_top_left(self, value: UiSize) -> Self { self.extra.corner_radius_top_left = Some(value); self }
+  pub fn corner_radius_top_right(self, value: UiSize) -> Self { self.extra.corner_radius_top_right = Some(value); self }
+  pub fn corner_radius_bottom_right(self, value: UiSize) -> Self { self.extra.corner_radius_bottom_right = Some(value); self }
+  pub fn corner_radius_bottom_left(self, value: UiSize) -> Self { self.extra.corner_radius_bottom_left = Some(value); self }
+
   // 木を辿って syscall を発行する。enum の `UiElement::materialize` から
   // 分岐した先である。
   pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
     let id = runtime::ui::ui_create(self.into());
     apply_id(id, self.id);
-    reg.add(id, self.id);
+    reg.add(id, self.id, TRUE);
+    apply_extra(id, self.extra);
     
     apply_layout_properties(
       id, self.width, self.height,

@@ -1,6 +1,7 @@
 pub(super) mod content;
 pub(super) mod canvas;
 pub(super) mod ui;
+pub(super) mod font;
 pub(super) mod sound;
 pub(super) mod timeline;
 pub(package) mod fs;
@@ -43,7 +44,7 @@ pub(package) mod fs;
 [[native(arch="wasm")]]
 {{
   ;; Content SubSystem。第一引数は出力先の MessageArea の ui_id。
-  (import "biwa:engine" "sys_content_push_text" (func $sys_content_push_text (param i32 i32 i32 f32 i32 f32 i32 i32 i32 i32 i32)))
+  (import "biwa:engine" "sys_content_push_text" (func $sys_content_push_text (param i32 i32 i32 f32 i32 f32 i32 i32 i32 i32 i32 i32 i32)))
   (import "biwa:engine" "sys_content_flush" (func $sys_content_flush (param i32)))
   (import "biwa:engine" "sys_content_clear" (func $sys_content_clear (param i32)))
   
