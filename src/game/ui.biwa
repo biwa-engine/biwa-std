@@ -134,6 +134,25 @@ impl WindowHandle {
     self.nav.pending = Some(Navigation::Scene(save));
   }
 
+  // 今見せている画面の 1 つ前に見せていた画面。初めの画面 (`Window::show()` が最初に見せたもの) なら None。
+  //
+  // `on_load` の中で呼べば、どこから来たかが分かる。ゲームの手前に重ねた Page (メニューなど) を
+  // 開くと前は `PageRef::Scene` になり、そこから戻ったり、ゲームが終わって重ねていた Page が
+  // 隠れたりすれば、ゲームの画面に移ったと数える。
+  //
+  // ```biwa
+  // // タイトル側の Page を行き来する間は BGM を流し続ける
+  // Page::new("main", ..).on_load(fn (window: WindowHandle) {
+  //   match window.previous_page() {
+  //     Some(PageRef::Page(_)) => {},
+  //     _ => { /* ゲームから戻った・起動した: BGM を流し始める */ },
+  //   }
+  // })
+  // ```
+  pub fn previous_page(self) -> Option[PageRef] {
+    self.nav.previous
+  }
+
   // 実行中のゲームをやめる。`Game::exec` から返り、ScenePage の `on_load` の続きが走る。
   // ゲームの外では何もしない。
   pub fn quit_game(self) {
@@ -986,6 +1005,14 @@ pub(package) enum Navigation {
   Scene(Option[SaveData]),
 }
 
+// Window が見せる画面 1 つ (`WindowHandle::previous_page`)。
+pub enum PageRef {
+  // `Page::new` の名前の Page。
+  Page(String),
+  // ゲームの画面 (ScenePage)。
+  Scene,
+}
+
 struct PageEntry {
   name: String,
   ui: UiId,
@@ -1004,13 +1031,16 @@ pub(package) struct Navigator {
   pending: Option[Navigation],
   // 見せている Page (`pages` の何番目か)。ゲームの実行中なら、ScenePage の手前に重ねているもの。
   shown: Option[Uint],
+  // 今見せている画面と、その前に見せていた画面 (`WindowHandle::previous_page`)。
+  current: Option[PageRef],
+  previous: Option[PageRef],
   // 閉じる要求が来た。`Window::show()` を抜ける。
   closing: Bool,
 }
 
 impl Navigator {
   pub(package) fn new() -> Self {
-    Self { pages = Vec::new(), scene_page = None, pending = None, shown = None, closing = FALSE }
+    Self { pages = Vec::new(), scene_page = None, pending = None, shown = None, current = None, previous = None, closing = FALSE }
   }
 
   pub(package) fn add_page(self, name: String, ui: UiId, on_load: Option[fn(WindowHandle)]) {
@@ -1071,7 +1101,14 @@ impl Navigator {
 
   // 重ねていた Page を隠す (ゲームの画面に戻る)。
   pub(package) fn hide_pages(self) {
+    if self.shown.is_some() { self.arrive(PageRef::Scene); }
     self.show_only(None);
+  }
+
+  // 見せる画面が `page` に変わった (`on_load` を呼ぶ前に記す)。
+  fn arrive(self, page: PageRef) {
+    self.previous = self.current;
+    self.current = Some(page);
   }
 
   fn take_pending(self) -> Option[Navigation] {
@@ -1119,6 +1156,7 @@ fn settle(window: WindowHandle) {
         let index = nav.index_of(name);
         nav.show_scene_page(FALSE);
         nav.show_only(Some(index));
+        nav.arrive(PageRef::Page(name));
         match nav.pages.get(index).unwrap().on_load {
           Some(f) => { f(window); },
           None => {},
@@ -1127,6 +1165,7 @@ fn settle(window: WindowHandle) {
       Navigation::Scene(save) => {
         nav.show_only(None);
         nav.show_scene_page(TRUE);
+        nav.arrive(PageRef::Scene);
         match nav.scene_page {
           Some(entry) => {
             match entry.on_load {
@@ -1156,6 +1195,7 @@ pub(package) fn settle_in_game(window: WindowHandle) -> Option[SaveData] {
       Navigation::Page(name) => {
         let index = nav.index_of(name);
         nav.show_only(Some(index));
+        nav.arrive(PageRef::Page(name));
         match nav.pages.get(index).unwrap().on_load {
           Some(f) => { f(window); },
           None => {},
@@ -1163,7 +1203,7 @@ pub(package) fn settle_in_game(window: WindowHandle) -> Option[SaveData] {
         next = nav.take_pending();
       },
       Navigation::Scene(save) => {
-        nav.show_only(None);
+        nav.hide_pages();
         match save {
           Some(s) => {
             load = Some(s);
