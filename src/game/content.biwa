@@ -247,6 +247,31 @@ fn resolved_color(config: Config, color: ContentColor) -> Color {
 // NOTE: `italic` や影付けはまだ無い。syscall がその情報を運んでいない
 // (`docs/content-api.md` の「装飾をどう運ぶか」を参照)。
 
+// --- 改行 ---
+
+// 改行 1 つだけの content。
+//
+// scene の中の空行は (通常のソースコードと同じく) 区切りとして無視されるので、
+// 空行を表示したいときはこれを埋め込む。
+//
+// 地の文の行はそれぞれ末尾の改行まで出すので、行末に足すと空行が 1 つできる。
+// `$endl()` だけの行は「endl の改行 + その行の改行」で空行が 2 つになる。
+//
+// ```biwa
+// scene foo(g: MyGame) -> MyGame {{
+//     1 段落目。$endl()
+//     2 段落目。
+// }}
+// ```
+//
+// Returns a content that is a single line break. Blank lines in a scene are
+// ignored, so embed `$endl()` to show an empty line: at the end of a line it adds
+// one empty line (a line holding only `$endl()` adds two, since the line ends
+// with its own line break).
+pub fn endl() -> Content {
+  Content::Text(TextContent::plain("\n"))
+}
+
 // --- 色 ---
 
 // 色を指定する。
