@@ -68,7 +68,7 @@ impl Trigger {
     match self {
       Trigger::Key(k) => {
         match input {
-          Event::KeyDown { key = key, repeat = repeat } => { if repeat { FALSE } else { key.is(k) } },
+          Event::KeyDown { key = key, repeat = repeat } => !repeat && key.is(k),
           _ => FALSE,
         }
       },
@@ -168,12 +168,10 @@ pub(package) fn digit(input: Event) -> Option[Uint] {
         None
       } else {
         let h = key.hid();
-        if h >= 30 {
-          if h <= 38 { Some(h - 29) } else {
-            if h >= 89 { if h <= 97 { Some(h - 88) } else { None } } else { None }
-          }
+        if h >= 30 && h <= 38 {
+          Some(h - 29)
         } else {
-          None
+          if h >= 89 && h <= 97 { Some(h - 88) } else { None }
         }
       }
     },
