@@ -11,6 +11,7 @@ import package::game::ui::UiSize;
 import package::game::ui::WindowHandle;
 import package::game::ui::run_window;
 import package::game::config::Config;
+import package::game::font::Font;
 import package::game::sound::SoundBuses;
 import package::game::runtime;
 
@@ -31,6 +32,8 @@ pub struct Window {
   config: Config,
   // 音のバスの木。None なら `show()` が `SoundBuses::standard()` を作る。
   sound: Option[SoundBuses],
+  // ウィンドウ全体のフォント。None ならエンジンの既定 (sans-serif)。
+  text_font: Option[Font],
 }
 
 impl Window {
@@ -39,7 +42,7 @@ impl Window {
   // - `scene_page`: ゲームの画面。その Canvas / MessageArea が scene の出力先になる。
   // - `pages`: Page の列。先頭が最初に見える。
   pub fn new(scene_page: ScenePage, pages: Vec[Page]) -> Self {
-    Self { pages = pages, id = None, scene_page = scene_page, config = Config::default(), sound = None }
+    Self { pages = pages, id = None, scene_page = scene_page, config = Config::default(), sound = None, text_font = None }
   }
 
   // Page を追加する。
@@ -58,6 +61,13 @@ impl Window {
   // 省くと `show()` が `SoundBuses::standard()` を作る (多くのゲームは書かなくてよい)。
   pub fn sound(self, value: SoundBuses) -> Self {
     self.sound = Some(value);
+    self
+  }
+
+  // ウィンドウ全体のフォント。すべての Element と Message Window の文字が受け継ぐ
+  // (Element の `text_font` や Content API の `fonted` で部分ごとに変えられる)。省くとエンジンの既定 (sans-serif)。
+  pub fn text_font(self, value: Font) -> Self {
+    self.text_font = Some(value);
     self
   }
 
@@ -87,7 +97,11 @@ impl Window {
 
     let id = runtime::ui::ui_create_window();
     apply_id(id, self.id);
-    reg.add(id, self.id);
+    reg.add(id, self.id, FALSE);
+    match self.text_font {
+      Some(font) => { runtime::ui::ui_set_property(id, UiProperty::TextFont(font)); },
+      None => {},
+    }
     let layers = runtime::ui::ui_create_layers();
     runtime::ui::ui_set_property(layers, UiProperty::Width(UiSize::Percent(100.0)));
     runtime::ui::ui_set_property(layers, UiProperty::Height(UiSize::Percent(100.0)));

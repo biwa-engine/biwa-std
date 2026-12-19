@@ -13,6 +13,12 @@ import package::game::ui::UiId;
 import package::game::ui::UiSize;
 import package::game::ui::UiElement;
 import package::game::ui::UiProperty;
+import package::game::ui::TextAlign;
+import package::game::ui::Align;
+import package::game::ui::Justify;
+import package::game::ui::Visibility;
+import package::game::ui::TextOverflow;
+import package::game::runtime::font::font_raw;
 
 
 // UI Element を作り、その id を返す。
@@ -39,12 +45,16 @@ pub(package) fn ui_create_box() -> UiId {
   UiId::new(sys_ui_create(2))
 }
 
+// 横に並べる Box (`direction: row`)。
 pub(package) fn ui_create_horizontal() -> UiId {
-  UiId::new(sys_ui_create(4))
+  let id = ui_create_box();
+  ui_set_property(id, UiProperty::Direction(TRUE));
+  id
 }
 
+// 縦に並べる Box (`direction: column`。Box の既定)。
 pub(package) fn ui_create_vertical() -> UiId {
-  UiId::new(sys_ui_create(5))
+  ui_create_box()
 }
 
 // Page の重なり (`Window::show`)。
@@ -72,8 +82,9 @@ pub(package) fn ui_create(ui: UiElement) -> UiId {
   match ui {
     UiElement::Box(_) => UiId::new(sys_ui_create(2)),
     UiElement::Link(_) => UiId::new(sys_ui_create(2)),
-    UiElement::Horizontal(_) => UiId::new(sys_ui_create(4)),
-    UiElement::Vertical(_) => UiId::new(sys_ui_create(5)),
+    // Horizontal / Vertical はランタイムから見れば向きの違う Box (ABI 8)。
+    UiElement::Horizontal(_) => ui_create_horizontal(),
+    UiElement::Vertical(_) => ui_create_vertical(),
     UiElement::HorizontalGrid(_) => UiId::new(sys_ui_create(6)),
     UiElement::Image(_) => UiId::new(sys_ui_create(7)),
     UiElement::Canvas(_) => ui_create_canvas(),
@@ -169,8 +180,59 @@ fn ui_set_string_property(ui: UiId, kind: Uint, value: String) {
   package::string::host_release();
 }
 
-fn visibility_raw(visible: Bool) -> Uint {
-  if visible { 0 } else { 1 }
+fn text_align_raw(v: TextAlign) -> Uint {
+  match v {
+    TextAlign::Left => 0,
+    TextAlign::Center => 1,
+    TextAlign::Right => 2,
+  }
+}
+
+fn align_raw(v: Align) -> Uint {
+  match v {
+    Align::Start => 0,
+    Align::Center => 1,
+    Align::End => 2,
+    Align::Stretch => 3,
+  }
+}
+
+fn justify_raw(v: Justify) -> Uint {
+  match v {
+    Justify::Start => 0,
+    Justify::Center => 1,
+    Justify::End => 2,
+    Justify::SpaceBetween => 3,
+    Justify::SpaceAround => 4,
+    Justify::SpaceEvenly => 5,
+  }
+}
+
+fn visibility_raw(v: Visibility) -> Uint {
+  match v {
+    Visibility::Visible => 0,
+    Visibility::Hidden => 1,
+    Visibility::Collapsed => 2,
+  }
+}
+
+fn ui_set_corner_radius(ui: UiId, size: UiSize, corners: Uint) {
+  match size {
+    UiSize::Vw(v) => { sys_ui_set_property(ui.as_raw(), 24, 0, corners, 0, 0, 0, 0, v); }
+    UiSize::Vh(v) => { sys_ui_set_property(ui.as_raw(), 24, 1, corners, 0, 0, 0, 0, v); }
+    UiSize::Percent(v) => { sys_ui_set_property(ui.as_raw(), 24, 2, corners, 0, 0, 0, 0, v); }
+  }
+}
+
+fn text_overflow_raw(v: TextOverflow) -> Uint {
+  match v {
+    TextOverflow::Hidden => 0,
+    TextOverflow::Visible => 1,
+  }
+}
+
+fn direction_raw(row: Bool) -> Uint {
+  if row { 1 } else { 0 }
 }
 
 // property を 1 つ設定する。番号 (`PropertyKind`) と値の詰め方はここにしか書かない。
@@ -192,9 +254,22 @@ pub(package) fn ui_set_property(ui: UiId, prop: UiProperty) {
     UiProperty::TextWeight(weight) => ui_set_uint_property(ui, 13, weight),
     UiProperty::TextColor(c) => ui_set_color_property(ui, 14, c),
     // 0 = visible、1 = hidden。
-    UiProperty::Visibility(visible) => ui_set_uint_property(ui, 18, visibility_raw(visible)),
+    UiProperty::Visibility(v) => ui_set_uint_property(ui, 18, visibility_raw(v)),
+    // 0 = column、1 = row。
+    UiProperty::Direction(row) => ui_set_uint_property(ui, 26, direction_raw(row)),
+    UiProperty::TextAlign(v) => ui_set_uint_property(ui, 19, text_align_raw(v)),
+    UiProperty::Align(v) => ui_set_uint_property(ui, 20, align_raw(v)),
+    UiProperty::Justify(v) => ui_set_uint_property(ui, 21, justify_raw(v)),
+    UiProperty::BorderWidth(size) => ui_set_size_property(ui, 22, size),
+    UiProperty::BorderColor(c) => ui_set_color_property(ui, 23, c),
+    // val_u1 が単位、val_u2 がどの角か (1 左上・2 右上・4 右下・8 左下 の和。0 ならすべて)、val_f が値。
+    UiProperty::CornerRadius(size, corners) => ui_set_corner_radius(ui, size, corners),
+    UiProperty::TextOverflow(v) => ui_set_uint_property(ui, 27, text_overflow_raw(v)),
+    // val_f が倍率。
+    UiProperty::LineHeight(v) => sys_ui_set_property(ui.as_raw(), 25, 0, 0, 0, 0, 0, 0, v),
     UiProperty::Text(text) => ui_set_string_property(ui, 102, text),
-    UiProperty::TextFont(font) => ui_set_string_property(ui, 103, font),
+    // 値は `runtime::font` の形式 (候補の列)。
+    UiProperty::TextFont(font) => ui_set_string_property(ui, 103, font_raw(font)),
     UiProperty::BackgroundImage(path) => ui_set_string_property(ui, 104, path),
     UiProperty::Image(path) => ui_set_string_property(ui, 105, path),
     UiProperty::Id(id) => ui_set_string_property(ui, 106, id),

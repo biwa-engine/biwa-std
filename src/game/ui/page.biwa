@@ -82,7 +82,7 @@ impl Page {
   pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
     let id = runtime::ui::ui_create_page();
     apply_id(id, self.id);
-    reg.add(id, self.id);
+    reg.add(id, self.id, FALSE);
     set_visibility(id, FALSE);
     apply_background(id, self.background);
     push_children(id, self.children, reg);

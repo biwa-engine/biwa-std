@@ -17,6 +17,7 @@
 // - 色は `r` / `g` / `b` / `a` の 4 つに割って渡す。
 //   1 語に詰めないのは、biwa にビット演算が無く、
 //   算術で詰めると `a` が i32 の符号を跨ぐためである
+// - `font` はフォントの候補の列 (`runtime::font` の形式)。空なら MessageArea の `text_font` を受け継ぐ
 [[native(arch="wasm")]]
 fn sys_content_push_text(
   ui_id: Uint,
@@ -30,6 +31,8 @@ fn sys_content_push_text(
   g: Uint,
   b: Uint,
   a: Uint,
+  font_ptr: Uint,
+  font_len: Uint,
 ) {{
   local.get 0
   local.get 1
@@ -42,6 +45,8 @@ fn sys_content_push_text(
   local.get 8
   local.get 9
   local.get 10
+  local.get 11
+  local.get 12
   call $sys_content_push_text
 }}
 
@@ -70,24 +75,33 @@ import package::game::color::Color;
 import package::game::font::TextWeight;
 import package::game::ui::Size;
 import package::game::ui::UiId;
+import package::game::font::Font;
+import package::option::Option;
+import package::option::Option::Some;
+import package::option::Option::None;
+import package::game::runtime::font::font_raw;
 
 // テキストを 1 つ積む。`message_area` は出力先の MessageArea。
 //
 // 引数はすべて解決済みの絶対値である (設定の解決は `std::game::content` の仕事)。
 // `Size` は (単位, 値) に、色は 4 成分に割って渡す (`sys_content_push_text` を参照)。
 pub(package) fn content_push_text(
-  message_area: UiId, text: String, speed: Float, size: Size, weight: TextWeight, color: Color,
+  message_area: UiId, text: String, speed: Float, size: Size, weight: TextWeight, color: Color, font: Option[Font],
 ) {
+  let font_s = match font {
+    Some(f) => font_raw(f),
+    None => "",
+  };
   match size {
     Size::Vw(v) => {
       sys_content_push_text(
         message_area.as_raw(), text.host_ptr(), text.host_len(), speed, 0, v, weight.weight(),
-        color.r(), color.g(), color.b(), color.a());
+        color.r(), color.g(), color.b(), color.a(), font_s.host_ptr(), font_s.host_len());
     }
     Size::Vh(v) => {
       sys_content_push_text(
         message_area.as_raw(), text.host_ptr(), text.host_len(), speed, 1, v, weight.weight(),
-        color.r(), color.g(), color.b(), color.a());
+        color.r(), color.g(), color.b(), color.a(), font_s.host_ptr(), font_s.host_len());
     }
   }
   package::string::host_release();

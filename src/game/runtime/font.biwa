@@ -1,0 +1,50 @@
+// ---- フォントの候補の列をエンジンへ渡す形 ----
+//
+// `Font` (候補の列) を、UI の `text_font` property (103) と `sys_content_push_text` の `font` で運ぶ文字列にする。
+// CSS の font-family の文字列ではない。std だけが作り、エンジンは解析するだけである (`docs/ui-api.md` の text_font)。
+//
+// - 候補を `\n` で区切る。前の候補ほど優先。
+// - 候補は種類と値を `\t` で区切る:
+//   - `files\t<path>\t<path>...`: 同梱したフォントファイルの組 (`assets/` 基準の相対パス。1 つ以上)
+//   - `generic\t<name>`: 汎用ファミリー。`serif` / `sans-serif` / `monospace`
+//
+// 空文字列は「指定なし (受け継ぐ)」の意味で、`sys_content_push_text` でだけ使う。
+
+import package::string::String;
+import package::game::font::Font;
+import package::game::font::FontSource;
+import package::game::font::GenericFontFamily;
+
+pub(package) fn font_raw(font: Font) -> String {
+  let families = font.families();
+  let out = "";
+  let i = 0;
+  while i < families.len() {
+    if i > 0 {
+      out = out.concat("\n");
+    }
+    match families.get(i).unwrap().source() {
+      FontSource::Files(paths) => {
+        out = out.concat("files");
+        let j = 0;
+        while j < paths.len() {
+          out = out.concat("\t").concat(paths.get(j).unwrap());
+          j = j + 1;
+        }
+      },
+      FontSource::Generic(g) => {
+        out = out.concat("generic\t").concat(generic_raw(g));
+      },
+    }
+    i = i + 1;
+  }
+  out
+}
+
+fn generic_raw(g: GenericFontFamily) -> String {
+  match g {
+    GenericFontFamily::Serif => "serif",
+    GenericFontFamily::SansSerif => "sans-serif",
+    GenericFontFamily::Monospace => "monospace",
+  }
+}

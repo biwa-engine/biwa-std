@@ -10,6 +10,10 @@ import package::convert::Into;
 import package::game::color::Color;
 import package::game::config::Config;
 import package::game::font::TextWeight;
+import package::game::font::Font;
+import package::option::Option;
+import package::option::Option::Some;
+import package::option::Option::None;
 import package::game::ui::Size;
 import package::game::ui::MessageAreaHandle;
 import package::game::runtime;
@@ -29,6 +33,8 @@ pub struct TextContent {
   size: ContentSizeLevel,
   weight: TextWeight,
   color: ContentColor,
+  // None なら MessageArea (ひいては Window) の `text_font` を受け継ぐ。
+  font: Option[Font],
 }
 
 impl TextContent {
@@ -42,6 +48,7 @@ impl TextContent {
       size = ContentSizeLevel::normal(),
       weight = TextWeight::normal(),
       color = ContentColor::Configured,
+      font = None,
     }
   }
 }
@@ -144,6 +151,7 @@ fn content_push[C: Into[Content], S](game: Game[S], content: C) {
         resolved_size(game.window.config(), text.size),
         text.weight,
         resolved_color(game.window.config(), text.color),
+        text.font,
       );
     }
   }
@@ -197,6 +205,7 @@ pub(package) fn push_instant_content[S](game: Game[S], c: TextContent) {
     resolved_size(game.window.config(), c.size),
     c.weight,
     resolved_color(game.window.config(), c.color),
+    c.font,
   );
 }
 
@@ -327,6 +336,13 @@ pub fn light[C: Into[Content]](content: C) -> Content {
   weighted(content, TextWeight::light())
 }
 
+// --- フォント ---
+
+// フォントを指定する。入れ子にすると外側が勝つ (色・太さと同じ)。
+pub fn fonted[C: Into[Content]](content: C, font: Font) -> Content {
+  set_font(content.into(), font)
+}
+
 // --- 大きさ ---
 //
 // 設定された大きさの何倍かで指定する。絶対値にしないのは、
@@ -381,6 +397,15 @@ fn set_weight(content: Content, weight: TextWeight) -> Content {
   match content {
     Content::Text(text) => {
       text.weight = weight;
+      Content::Text(text)
+    }
+  }
+}
+
+fn set_font(content: Content, font: Font) -> Content {
+  match content {
+    Content::Text(text) => {
+      text.font = Some(font);
       Content::Text(text)
     }
   }
