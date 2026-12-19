@@ -170,26 +170,21 @@ fn content_flush_and_wait[S](game: Game[S]) {
   let skipping = game.journal.checkpoint();
   // 既読のページを飛ばすモード: 既読なら待たない。未読のページに着いたらモードを切る。
   let read = game.journal.mark_read();
-  if skipping {
-  } else {
-    if game.journal.is_skipping_read() {
-      if read {
-        skipping = TRUE;
-      } else {
-        game.journal.set_skip_read(FALSE);
-      }
+  if !skipping && game.journal.is_skipping_read() {
+    if read {
+      skipping = TRUE;
+    } else {
+      game.journal.set_skip_read(FALSE);
     }
   }
   game.window.message_area().flush();
-  if skipping {
-  } else {
+  if !skipping {
     // 進む入力まで待つ。待っている間のセーブ・ロード・バックログ・メニューは journal が扱う。
     journal::wait_at_checkpoint(game);
   }
   // ボイスは `>>` で止める (止めるのは std。エンジンはクリックで音を止めない)。
   // プレイヤーが「ボイスを続ける」にしていれば止めない。
-  if game.window.config().user().voice_continues() {
-  } else {
+  if !game.window.config().user().voice_continues() {
     game.window.sound().buses().voice().stop_all(Duration::ms(0));
   }
   // **クリアするのはここである。** エンジンは自分の判断で消さない。

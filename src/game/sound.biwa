@@ -787,8 +787,7 @@ impl[S] Game[S] {
       Some(cur) => cur.path.eq(s.path),
       None => FALSE,
     };
-    if same {
-    } else {
+    if !same {
       self.bgm.queue_fade_out(fade);
       let playback = SoundPlayback::new(SoundRepetition::Infinite, Duration::ms(0), fade_in(fade), Loudness::Normalize);
       let object = self.window.sound().buses().bgm().queue_play(s, playback);

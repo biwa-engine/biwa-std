@@ -287,7 +287,7 @@ impl ByteDeserializer: Deserializer {
       0.0
     }
   }
-  fn read_bool(self) -> Bool { if self.expect(4, "a Bool") { self.take_u8() == 1 } else { FALSE } }
+  fn read_bool(self) -> Bool { self.expect(4, "a Bool") && self.take_u8() == 1 }
   fn read_string(self) -> String { if self.expect(5, "a String") { self.take_string() } else { "" } }
   fn read_bytes(self) -> Serialized {
     if self.expect(10, "bytes") {
@@ -344,8 +344,7 @@ impl ByteDeserializer: Deserializer {
   fn end_map(self) { self.close(FALSE, 2); }
 
   fn skip(self) {
-    if self.failed() {
-    } else {
+    if !self.failed() {
       let tag = self.take_u8();
       if tag == 0 {
         self.fail("unknown value tag");
@@ -454,7 +453,7 @@ impl[T] Slot[T] {
 
 impl[T: Deserialize] Slot[T] {
   pub fn fill[R: Deserializer](self, r: R) {
-    if r.failed() == FALSE {
+    if !r.failed() {
       match T::deserialize(r) {
         Ok(v) => { self.value = Some(v); }
         Err(e) => { r.fail(e.message()); }
@@ -551,7 +550,7 @@ impl[K: Eq && Deserialize, V: Deserialize] Map[K, V]: Deserialize {
       let v: Slot[V] = Slot::new();
       k.fill(r);
       v.fill(r);
-      if r.failed() == FALSE {
+      if !r.failed() {
         out.insert(k.take(), v.take());
       }
     }

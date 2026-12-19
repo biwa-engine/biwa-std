@@ -79,7 +79,7 @@ fn make_switch(reg: UiRegistry, holder: UiId, on_look: UiElement, off_look: UiEl
 
 fn set_switch(s: LookSwitch, on: Bool) {
   set_shown(s.on, on);
-  set_shown(s.off, on == FALSE);
+  set_shown(s.off, !on);
 }
 
 // 1 つの見た目を入れた入れ物 (Box)。
@@ -180,7 +180,7 @@ pub(package) struct CheckboxState {
 }
 
 pub(package) fn toggle(window: WindowHandle, s: CheckboxState) {
-  s.checked = s.checked == FALSE;
+  s.checked = !s.checked;
   set_switch(s.looks, s.checked);
   match s.on_change {
     Some(f) => { f(window, ui_event(s.id, s.checked)); },
@@ -271,8 +271,7 @@ pub(package) struct RadioState {
 }
 
 pub(package) fn select(window: WindowHandle, s: RadioState, index: Uint) {
-  if s.selected == index {
-  } else {
+  if s.selected != index {
     set_switch(s.marks.get(s.selected).unwrap(), FALSE);
     set_switch(s.marks.get(index).unwrap(), TRUE);
     s.selected = index;
@@ -451,8 +450,7 @@ pub(package) fn slide(window: WindowHandle, s: SliderState, index: Uint, x: Cx) 
   // 目盛りの単位での、全体の中の位置。
   let pos = index as Float + 0.5 + fx / 100.0;
   let level = round_level(pos, s.steps);
-  if level == s.level {
-  } else {
+  if level != s.level {
     s.level = level;
     let p = percent_of(level, s.steps);
     set(s.fill, UiProperty::Width(UiSize::Percent(p)));
@@ -575,8 +573,7 @@ pub(package) fn step(window: WindowHandle, s: NumberState, delta: Int) {
   let v = s.value + delta;
   if v < s.min { v = s.min; }
   if v > s.max { v = s.max; }
-  if v == s.value {
-  } else {
+  if v != s.value {
     s.value = v;
     set(s.label, UiProperty::Text(int_to_string(v)));
     match s.on_change {

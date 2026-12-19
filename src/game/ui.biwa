@@ -903,9 +903,7 @@ impl UiRegistry {
 fn inside(x: Cx, y: Cy) -> Bool {
   let fx: Float = x.into();
   let fy: Float = y.into();
-  let ok = FALSE;
-  if fx >= -50.0 { if fx <= 50.0 { if fy >= -50.0 { if fy <= 50.0 { ok = TRUE; } } } }
-  ok
+  fx >= -50.0 && fx <= 50.0 && fy >= -50.0 && fy <= 50.0
 }
 
 // プレイヤーの操作を UI に配る。UI の要素が受け取ったら TRUE (ゲームの「進む」などには使わない)。
@@ -1134,7 +1132,7 @@ pub(package) fn run_window(window: WindowHandle) {
   settle(window);
   // Page が無ければ、ScenePage の `on_load` (ゲーム) が返った後に行けるところは無い。そのまま返る (ウィンドウを閉じる)。
   if nav.pages.len() == 0 { nav.closing = TRUE; }
-  while nav.closing == FALSE {
+  while !nav.closing {
     let ev = runtime::timeline::timeline_wait_event(None, runtime::timeline::mask_user());
     match ev {
       Event::Close => { nav.closing = TRUE; },

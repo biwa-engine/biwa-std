@@ -164,13 +164,9 @@ fn code_at(codes: Vec[Int], i: Uint) -> Int {
 impl String: Eq {
   fn eq(self, other: Self) -> Bool {
     if self.byte_len == other.byte_len {
-      if self.is_static() {
-        if other.is_static() {
-          // 静的プールは内容で 1 つにまとめてあるので、位置が同じなら等しく、違えば違う。
-          self.off == other.off
-        } else {
-          bytes_equal(self, other)
-        }
+      if self.is_static() && other.is_static() {
+        // 静的プールは内容で 1 つにまとめてあるので、位置が同じなら等しく、違えば違う。
+        self.off == other.off
       } else {
         bytes_equal(self, other)
       }
@@ -334,13 +330,9 @@ fn positive_to_string(a: Float, negative: Bool) -> String {
   // 末尾の 0 は指数に回す。
   let trimming = TRUE;
   while trimming {
-    if digits.len() > 1 {
-      if code_at(digits, digits.len() - 1) == 48 {
-        let _zero = digits.pop();
-        q = q + 1;
-      } else {
-        trimming = FALSE;
-      }
+    if digits.len() > 1 && code_at(digits, digits.len() - 1) == 48 {
+      let _zero = digits.pop();
+      q = q + 1;
     } else {
       trimming = FALSE;
     }
@@ -395,11 +387,7 @@ fn positive_to_string(a: Float, negative: Bool) -> String {
 }
 
 fn fixed_notation(k: Int, n: Int) -> Bool {
-  if n <= 21 {
-    n > -6
-  } else {
-    FALSE
-  }
+  n <= 21 && n > -6
 }
 
 // --- wasm の基本操作 ---------------------------------------------------------

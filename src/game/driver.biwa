@@ -141,7 +141,7 @@ pub(package) fn run[S: Serialize && Deserialize](game: Game[S], root: Scene[S]) 
     let _never: Uint = package::panic::abort();
   }
   // 閉じる要求の後は始めない。
-  if window.nav().is_closing() == FALSE {
+  if !window.nav().is_closing() {
     session.begin(game.name, root_ids(root));
     let f: fn(Game[S], Scene[S]) -> Game[S] = exec;
     let outcome = call_exec(f, game, root);
@@ -189,7 +189,7 @@ fn same_ids(a: Vec[String], b: Vec[String]) -> Bool {
     let same = TRUE;
     let i = 0;
     while i < a.len() {
-      if a.get(i).unwrap().eq(b.get(i).unwrap()) == FALSE { same = FALSE; }
+      if !a.get(i).unwrap().eq(b.get(i).unwrap()) { same = FALSE; }
       i = i + 1;
     }
     same
@@ -408,7 +408,7 @@ fn current_leaf[S](stack: Vec[Frame[S]]) -> Option[SceneLeaf[S]] {
 
 fn same_leaf[S](leaf: Option[SceneLeaf[S]], record: RunRecord) -> Bool {
   match leaf {
-    Some(l) => { if l.id.eq(record.id()) { l.version == record.version() } else { FALSE } },
+    Some(l) => l.id.eq(record.id()) && l.version == record.version(),
     None => FALSE,
   }
 }

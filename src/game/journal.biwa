@@ -250,7 +250,7 @@ impl Journal {
   }
 
   fn start_skip(self) {
-    if self.skipping == FALSE {
+    if !self.skipping {
       self.skipping = TRUE;
       runtime::timeline::timeline_set_skip(TRUE);
     }
@@ -487,7 +487,7 @@ fn wait_game[S](game: Game[S], timeout: Option[Duration], mask: Uint) -> Event {
             None => {},
           }
         } else {
-          if window.nav().is_overlaid() == FALSE { got = Some(ev); }
+          if !window.nav().is_overlaid() { got = Some(ev); }
         }
       },
     }
@@ -510,7 +510,7 @@ fn advance_or_complete[S](game: Game[S]) -> Bool {
   // 短絡させない。どちらも畳む。
   let revealed = game.window.message_area().reveal_all();
   let synced = runtime::timeline::timeline_complete_synced();
-  if revealed { FALSE } else { if synced { FALSE } else { TRUE } }
+  !revealed && !synced
 }
 
 // チェックポイントでの次の入力。オート中は、文字送りの途中なら終わり (Notify) を待ち、終わっていれば待ち時間で時間切れにする。
@@ -534,11 +534,8 @@ pub(package) fn wait_at_checkpoint[S](game: Game[S]) {
     let input = next_checkpoint_input(game);
     match input {
       Event::Timeout => {
-        if game.journal.auto {
-          if game.window.message_area().is_revealing() {
-          } else {
-            waiting = FALSE;
-          }
+        if game.journal.auto && !game.window.message_area().is_revealing() {
+          waiting = FALSE;
         }
       }
       _ => {
@@ -626,8 +623,7 @@ fn push_entries(out: Vec[BacklogEntry], r: RunRecord, count: Uint) {
 fn backlog[S](game: Game[S]) {
   let pages = backlog_pages(game);
   let n = pages.len();
-  if n == 0 {
-  } else {
+  if n != 0 {
     let i = n - 1;
     let open = TRUE;
     while open {
