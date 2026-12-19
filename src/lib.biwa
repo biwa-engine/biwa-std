@@ -8,6 +8,7 @@ pub mod collections;
 pub mod convert;
 pub(package) mod fs;
 pub mod game;
+pub mod iter;
 pub mod ops;
 pub mod option;
 pub(package) mod panic;
