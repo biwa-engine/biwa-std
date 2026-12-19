@@ -337,7 +337,7 @@ impl Slider {
     set(id, UiProperty::Height(self.height));
     let steps = self.steps;
     if steps == 0 { steps = 1; }
-    let n = runtime::uint_to_float(steps);
+    let n = steps as Float;
     let level: Uint = 0;
     if self.max > self.min {
       level = round_level((self.value - self.min) / (self.max - self.min) * n, steps);
@@ -418,7 +418,7 @@ fn full(id: UiId) -> UiId {
 }
 
 fn percent_of(level: Uint, steps: Uint) -> Float {
-  runtime::uint_to_float(level) * 100.0 / runtime::uint_to_float(steps)
+  level as Float * 100.0 / steps as Float
 }
 
 pub(package) struct SliderState {
@@ -440,22 +440,16 @@ fn round_level(v: Float, steps: Uint) -> Uint {
   if v <= 0.0 {
     0
   } else {
-    let k = float_to_uint(v + 0.5);
+    let k = (v + 0.5) as Uint;
     if k > steps { steps } else { k }
   }
 }
-
-[[native(arch="wasm")]]
-fn float_to_uint(v: Float) -> Uint {{
-  local.get 0
-  i32.trunc_sat_f32_u
-}}
 
 // `index` 番目の目盛りの中の `x` (-50〜50。外にも出る) をつかんでいる。
 pub(package) fn slide(window: WindowHandle, s: SliderState, index: Uint, x: Cx) {
   let fx: Float = x.into();
   // 目盛りの単位での、全体の中の位置。
-  let pos = runtime::uint_to_float(index) + 0.5 + fx / 100.0;
+  let pos = index as Float + 0.5 + fx / 100.0;
   let level = round_level(pos, s.steps);
   if level == s.level {
   } else {
@@ -466,7 +460,7 @@ pub(package) fn slide(window: WindowHandle, s: SliderState, index: Uint, x: Cx) 
       Some(a) => { set(a, UiProperty::MarginLeft(UiSize::Percent(p))); },
       None => {},
     }
-    let value = s.min + (s.max - s.min) * runtime::uint_to_float(level) / runtime::uint_to_float(s.steps);
+    let value = s.min + (s.max - s.min) * level as Float / s.steps as Float;
     match s.on_change {
       Some(f) => { f(window, ui_event(s.id, value)); },
       None => {},

@@ -10,7 +10,7 @@
 //   早送りで目的のチェックポイントまで再実行する (入力は記録の値を返す)。
 
 import package::string::String;
-import package::string::int_to_string;
+import package::string::uint_to_string;
 import package::option::Option;
 import package::option::Option::Some;
 import package::option::Option::None;
@@ -317,7 +317,7 @@ impl Journal {
     match self.current {
       Some(r) => {
         let table = self.read_table();
-        let key = r.id.concat("#").concat(int_to_string(r.version));
+        let key = r.id.concat("#").concat(uint_to_string(r.version));
         let cp = r.log.checkpoints;
         let seen: Uint = 0;
         match table.get(key) {
@@ -632,7 +632,7 @@ fn backlog[S](game: Game[S]) {
     let open = TRUE;
     while open {
       let entry = pages.get(i).unwrap();
-      show_lines(game, Vec::of("バックログ  ".concat(int_to_string(i + 1)).concat(" / ").concat(int_to_string(n))));
+      show_lines(game, Vec::of("バックログ  ".concat(uint_to_string(i + 1)).concat(" / ").concat(uint_to_string(n))));
       push_line(game, entry.text);
       game.window.message_area().flush();
       let input = wait_any(game);
@@ -680,7 +680,7 @@ pub(package) fn choose[S](game: Game[S], options: Vec[String]) -> Uint {
         let lines: Vec[String] = Vec::new();
         let i = 0;
         while i < n {
-          lines.push(marker(i == selected).concat(int_to_string(i + 1)).concat(". ").concat(options.get(i).unwrap()));
+          lines.push(marker(i == selected).concat(uint_to_string(i + 1)).concat(". ").concat(options.get(i).unwrap()));
           i = i + 1;
         }
         show_lines(game, lines);

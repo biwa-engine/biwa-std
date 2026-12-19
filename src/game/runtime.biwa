@@ -121,18 +121,6 @@ pub(package) mod fs;
 // エンジン呼び出しではなく、wasm の値に対する操作である。
 // (文字列との変換は `std::string` にある)
 
-// 整数を浮動小数にする。値の変換で、エンジンは呼ばない。
-[[native(arch="wasm")]]
-pub(package) fn int_to_float(val: Int) -> Float {{
-  local.get 0
-  f32.convert_i32_s
-}}
-
-// 非負の整数を浮動小数にする。
-[[native(arch="wasm")]]
-pub(package) fn uint_to_float(val: Uint) -> Float {{
-  local.get 0
-  f32.convert_i32_u
-}}
+// 数値の型どうしの変換は `as` で書く (`x as Float`)。
 
 

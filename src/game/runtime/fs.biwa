@@ -96,12 +96,14 @@ fn read_with_capacity(path: String, list: Bool, cap: Uint) -> Result[ByteBuf, Fs
     scratch_release();
     Result::Err(error_of(n))
   } else {
-    if n > cap {
+    // 0 以上なら読んだ (読みたい) バイト数。
+    let size = n as Uint;
+    if size > cap {
       // 収まらなかった。大きさが分かったので、取り直して呼び直す。
       scratch_release();
-      read_with_capacity(path, list, n)
+      read_with_capacity(path, list, size)
     } else {
-      let buf = ByteBuf::from_memory(out_ptr, n);
+      let buf = ByteBuf::from_memory(out_ptr, size);
       scratch_release();
       Result::Ok(buf)
     }

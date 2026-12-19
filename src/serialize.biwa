@@ -157,21 +157,21 @@ impl ByteSerializer: Serializer {
   fn write_string(self, v: String) { self.buf.push_u8(5); self.buf.push_string(v); }
   fn write_bytes(self, v: Serialized) {
     self.buf.push_u8(10);
-    self.buf.push_i32(uint_bits(v.buf.len()));
+    self.buf.push_i32(v.buf.len() as Int);
     self.buf.push_buf(v.buf);
   }
-  fn begin_struct(self, type_name: String, count: Uint) { self.buf.push_u8(6); self.buf.push_i32(uint_bits(count)); }
+  fn begin_struct(self, type_name: String, count: Uint) { self.buf.push_u8(6); self.buf.push_i32(count as Int); }
   fn field(self, name: String) { self.buf.push_string(name); }
   fn end_struct(self) {}
   fn begin_variant(self, type_name: String, name: String, count: Uint) {
     self.buf.push_u8(7);
     self.buf.push_string(name);
-    self.buf.push_i32(uint_bits(count));
+    self.buf.push_i32(count as Int);
   }
   fn end_variant(self) {}
-  fn begin_seq(self, count: Uint) { self.buf.push_u8(8); self.buf.push_i32(uint_bits(count)); }
+  fn begin_seq(self, count: Uint) { self.buf.push_u8(8); self.buf.push_i32(count as Int); }
   fn end_seq(self) {}
-  fn begin_map(self, count: Uint) { self.buf.push_u8(9); self.buf.push_i32(uint_bits(count)); }
+  fn begin_map(self, count: Uint) { self.buf.push_u8(9); self.buf.push_i32(count as Int); }
   fn end_map(self) {}
 }
 
@@ -212,7 +212,7 @@ impl ByteDeserializer {
       self.fail("negative length");
       0
     } else {
-      int_as_uint(n)
+      n as Uint
     }
   }
 
@@ -477,6 +477,14 @@ impl Int: Serialize {
 impl Int: Deserialize {
   fn deserialize[R: Deserializer](r: R) -> Result[Int, DeserializeError] { let v = r.read_int(); read_ok(r, v) }
 }
+// `Uint` は `Int` と同じ形で書く (ビット列はそのまま)。
+// `Uint` が `Int` の別名だった頃に書いたデータもそのまま読める。
+impl Uint: Serialize {
+  fn serialize[W: Serializer](self, w: W) { w.write_int(self as Int); }
+}
+impl Uint: Deserialize {
+  fn deserialize[R: Deserializer](r: R) -> Result[Uint, DeserializeError] { let v = r.read_int() as Uint; read_ok(r, v) }
+}
 impl Float: Serialize {
   fn serialize[W: Serializer](self, w: W) { w.write_float(self); }
 }
@@ -552,13 +560,3 @@ impl[K: Eq && Deserialize, V: Deserialize] Map[K, V]: Deserialize {
   }
 }
 
-// `Uint` と `Int` は同じ 32 bit を別に読む。
-[[native(arch="wasm")]]
-fn uint_bits(v: Uint) -> Int {{
-  local.get 0
-}}
-
-[[native(arch="wasm")]]
-fn int_as_uint(v: Int) -> Uint {{
-  local.get 0
-}}

@@ -398,7 +398,7 @@ impl Loudness {
 
 // effect のパラメータの ms は f32 で渡す。
 fn duration_as_raw_param(d: Duration) -> Float {
-  runtime::uint_to_float(d.as_ms())
+  d.as_ms() as Float
 }
 
 // --- wrapper with std types and its abstraction ---

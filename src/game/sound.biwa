@@ -45,7 +45,7 @@ impl Volume {
     if p == 0 {
       Volume::silent()
     } else {
-      let ratio = runtime::uint_to_float(p) / 100.0;
+      let ratio = p as Float / 100.0;
       Self { db = 40.0 * log10(ratio) }
     }
   }

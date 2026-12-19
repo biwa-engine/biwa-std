@@ -80,7 +80,7 @@ impl ByteBuf {
   // UTF-8 のバイト長 (i32) を前に置いて書く。
   pub(package) fn push_string(self, s: String) {
     let n = s.byte_len();
-    self.push_i32(n);
+    self.push_i32(n as Int);
     self.reserve(n);
     s.write_into(self.bytes, self.len);
     self.len = self.len + n;
@@ -125,8 +125,9 @@ impl ByteBuf {
         if n < 0 {
           None
         } else {
-          if at + 4 + n <= self.len {
-            Some(package::string::from_utf8(self.bytes, at + 4, n))
+          let len = n as Uint;
+          if at + 4 + len <= self.len {
+            Some(package::string::from_utf8(self.bytes, at + 4, len))
           } else {
             None
           }

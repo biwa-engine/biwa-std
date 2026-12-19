@@ -213,7 +213,7 @@ pub(package) fn canvas_object_add_alpha_transition(id: Uint, transition: CanvasO
     id,
     CanvasObjectParam::Alpha.as_raw(),
     transition.as_raw_kind(),
-    transition.as_uval(),
+    transition.as_uval() as Int,
     0.0,
     after.as_ms(),
     transition.as_duration().as_ms());

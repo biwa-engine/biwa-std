@@ -126,6 +126,12 @@ impl Int: Into[Content] {
   }
 }
 
+impl Uint: Into[Content] {
+  fn into(self) -> Content {
+    Content::Text(TextContent::plain(package::string::uint_to_string(self)))
+  }
+}
+
 impl Float: Into[Content] {
   fn into(self) -> Content {
     Content::Text(TextContent::plain(package::string::float_to_string(self)))
