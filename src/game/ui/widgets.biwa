@@ -270,7 +270,7 @@ pub(package) struct RadioState {
   on_change: Option[fn(WindowHandle, UiEvent[Uint])],
 }
 
-pub(package) fn select(window: WindowHandle, s: RadioState, index: Uint) {
+pub(package) fn select_radio(window: WindowHandle, s: RadioState, index: Uint) {
   if s.selected != index {
     set_switch(s.marks.get(s.selected).unwrap(), FALSE);
     set_switch(s.marks.get(index).unwrap(), TRUE);

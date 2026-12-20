@@ -33,10 +33,28 @@ impl SaveData {
     self.file
   }
 
-  // セーブしたページの本文 (スロットの見出しに使う)。
-  pub fn headline(self) -> String {
-    self.file.headline()
+  // セーブしたチェックポイントの記録 (スロットの見出しに使う)。選択肢で待っていたなら、その選択肢の文字も入る。
+  //
+  // 見出しの見せ方 (選択肢をどう書くか・長い本文をどこで切るか) はゲームの UI が決める。
+  pub fn checkpoint_record(self) -> SavedCheckpointRecord {
+    self.file.checkpoint_record()
   }
+}
+
+// セーブしたチェックポイントの記録 (`SaveData::checkpoint_record`)。
+[[serialize]]
+pub enum SavedCheckpointRecord {
+  // `>>` で待っていた。`message` はそのページの本文。
+  Normal {
+    message: String,
+  },
+  // `#select` で待っていた。
+  Selection {
+    // 選択肢の直前の本文 (問いの文)。`#select` の前が `>>` で終わっていれば無い。
+    message: Option[String],
+    // 選択肢ごとの文字 (`Selector::description`)。文字で表せない選択肢は None。
+    selections: Vec[Option[String]],
+  },
 }
 
 // セーブのスロット。スロットは id (任意の文字列) で区別し、それぞれファイル 1 つになる。

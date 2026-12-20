@@ -85,7 +85,8 @@ impl Window {
     sound.apply_volumes(self.config.user().volumes());
     sound.apply_ducking(self.config.dev().bgm_ducking());
     let handle = WindowHandle::new(
-      self.scene_page.canvas_id(), self.scene_page.message_area_id(), self.config, sound);
+      self.scene_page.canvas_id(), self.scene_page.message_area_id(), self.scene_page.selector_area_id(),
+      self.config, sound);
     let reg = handle.registry();
     let nav = handle.nav();
 
