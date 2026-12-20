@@ -628,7 +628,7 @@ fn backlog[S](game: Game[S]) {
     let open = TRUE;
     while open {
       let entry = pages.get(i).unwrap();
-      show_lines(game, Vec::of("バックログ  ".concat(uint_to_string(i + 1)).concat(" / ").concat(uint_to_string(n))));
+      show_lines(game, Vec::vec("バックログ  ".concat(uint_to_string(i + 1)).concat(" / ").concat(uint_to_string(n))));
       push_line(game, entry.text);
       game.window.message_area().flush();
       let input = wait_any(game);

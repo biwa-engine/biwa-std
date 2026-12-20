@@ -115,23 +115,23 @@ pub struct KeyBindings {
 impl KeyBindings {
   // std の既定。
   pub fn standard() -> Self {
-    let advance: Vec[Trigger] = Vec::of(Trigger::Click(MouseButton::Left));
+    let advance: Vec[Trigger] = Vec::vec(Trigger::Click(MouseButton::Left));
     advance.push(Trigger::Key(InputKey::Enter));
     advance.push(Trigger::Key(InputKey::Space));
     advance.push(Trigger::Key(InputKey::NumpadEnter));
-    let back: Vec[Trigger] = Vec::of(Trigger::WheelUp);
+    let back: Vec[Trigger] = Vec::vec(Trigger::WheelUp);
     back.push(Trigger::Key(InputKey::ArrowUp));
     back.push(Trigger::Key(InputKey::PageUp));
-    let forward: Vec[Trigger] = Vec::of(Trigger::WheelDown);
+    let forward: Vec[Trigger] = Vec::vec(Trigger::WheelDown);
     forward.push(Trigger::Key(InputKey::ArrowDown));
     forward.push(Trigger::Key(InputKey::PageDown));
     Self {
       advance = advance,
       back = back,
       forward = forward,
-      skip_read = Vec::of(Trigger::Key(InputKey::K)),
-      auto = Vec::of(Trigger::Key(InputKey::A)),
-      resume = Vec::of(Trigger::Key(InputKey::J)),
+      skip_read = Vec::vec(Trigger::Key(InputKey::K)),
+      auto = Vec::vec(Trigger::Key(InputKey::A)),
+      resume = Vec::vec(Trigger::Key(InputKey::J)),
     }
   }
 
@@ -435,119 +435,120 @@ impl InputKey {
 
   // 一覧のすべてのキー。
   fn all() -> Vec[InputKey] {
-    let v: Vec[InputKey] = Vec::of(InputKey::A);
-    v.push(InputKey::B);
-    v.push(InputKey::C);
-    v.push(InputKey::D);
-    v.push(InputKey::E);
-    v.push(InputKey::F);
-    v.push(InputKey::G);
-    v.push(InputKey::H);
-    v.push(InputKey::I);
-    v.push(InputKey::J);
-    v.push(InputKey::K);
-    v.push(InputKey::L);
-    v.push(InputKey::M);
-    v.push(InputKey::N);
-    v.push(InputKey::O);
-    v.push(InputKey::P);
-    v.push(InputKey::Q);
-    v.push(InputKey::R);
-    v.push(InputKey::S);
-    v.push(InputKey::T);
-    v.push(InputKey::U);
-    v.push(InputKey::V);
-    v.push(InputKey::W);
-    v.push(InputKey::X);
-    v.push(InputKey::Y);
-    v.push(InputKey::Z);
-    v.push(InputKey::Num1);
-    v.push(InputKey::Num2);
-    v.push(InputKey::Num3);
-    v.push(InputKey::Num4);
-    v.push(InputKey::Num5);
-    v.push(InputKey::Num6);
-    v.push(InputKey::Num7);
-    v.push(InputKey::Num8);
-    v.push(InputKey::Num9);
-    v.push(InputKey::Num0);
-    v.push(InputKey::Enter);
-    v.push(InputKey::Escape);
-    v.push(InputKey::Backspace);
-    v.push(InputKey::Tab);
-    v.push(InputKey::Space);
-    v.push(InputKey::Minus);
-    v.push(InputKey::Equal);
-    v.push(InputKey::BracketLeft);
-    v.push(InputKey::BracketRight);
-    v.push(InputKey::Backslash);
-    v.push(InputKey::Semicolon);
-    v.push(InputKey::Quote);
-    v.push(InputKey::Backquote);
-    v.push(InputKey::Comma);
-    v.push(InputKey::Period);
-    v.push(InputKey::Slash);
-    v.push(InputKey::CapsLock);
-    v.push(InputKey::F1);
-    v.push(InputKey::F2);
-    v.push(InputKey::F3);
-    v.push(InputKey::F4);
-    v.push(InputKey::F5);
-    v.push(InputKey::F6);
-    v.push(InputKey::F7);
-    v.push(InputKey::F8);
-    v.push(InputKey::F9);
-    v.push(InputKey::F10);
-    v.push(InputKey::F11);
-    v.push(InputKey::F12);
-    v.push(InputKey::PrintScreen);
-    v.push(InputKey::ScrollLock);
-    v.push(InputKey::Pause);
-    v.push(InputKey::Insert);
-    v.push(InputKey::Home);
-    v.push(InputKey::PageUp);
-    v.push(InputKey::Delete);
-    v.push(InputKey::End);
-    v.push(InputKey::PageDown);
-    v.push(InputKey::ArrowRight);
-    v.push(InputKey::ArrowLeft);
-    v.push(InputKey::ArrowDown);
-    v.push(InputKey::ArrowUp);
-    v.push(InputKey::NumLock);
-    v.push(InputKey::NumpadDivide);
-    v.push(InputKey::NumpadMultiply);
-    v.push(InputKey::NumpadSubtract);
-    v.push(InputKey::NumpadAdd);
-    v.push(InputKey::NumpadEnter);
-    v.push(InputKey::Numpad1);
-    v.push(InputKey::Numpad2);
-    v.push(InputKey::Numpad3);
-    v.push(InputKey::Numpad4);
-    v.push(InputKey::Numpad5);
-    v.push(InputKey::Numpad6);
-    v.push(InputKey::Numpad7);
-    v.push(InputKey::Numpad8);
-    v.push(InputKey::Numpad9);
-    v.push(InputKey::Numpad0);
-    v.push(InputKey::NumpadDecimal);
-    v.push(InputKey::IntlBackslash);
-    v.push(InputKey::ContextMenu);
-    v.push(InputKey::IntlRo);
-    v.push(InputKey::KanaMode);
-    v.push(InputKey::IntlYen);
-    v.push(InputKey::Convert);
-    v.push(InputKey::NonConvert);
-    v.push(InputKey::Lang1);
-    v.push(InputKey::Lang2);
-    v.push(InputKey::ControlLeft);
-    v.push(InputKey::ShiftLeft);
-    v.push(InputKey::AltLeft);
-    v.push(InputKey::MetaLeft);
-    v.push(InputKey::ControlRight);
-    v.push(InputKey::ShiftRight);
-    v.push(InputKey::AltRight);
-    v.push(InputKey::MetaRight);
-    v
+    Vec::vec(
+      InputKey::A,
+      InputKey::B,
+      InputKey::C,
+      InputKey::D,
+      InputKey::E,
+      InputKey::F,
+      InputKey::G,
+      InputKey::H,
+      InputKey::I,
+      InputKey::J,
+      InputKey::K,
+      InputKey::L,
+      InputKey::M,
+      InputKey::N,
+      InputKey::O,
+      InputKey::P,
+      InputKey::Q,
+      InputKey::R,
+      InputKey::S,
+      InputKey::T,
+      InputKey::U,
+      InputKey::V,
+      InputKey::W,
+      InputKey::X,
+      InputKey::Y,
+      InputKey::Z,
+      InputKey::Num1,
+      InputKey::Num2,
+      InputKey::Num3,
+      InputKey::Num4,
+      InputKey::Num5,
+      InputKey::Num6,
+      InputKey::Num7,
+      InputKey::Num8,
+      InputKey::Num9,
+      InputKey::Num0,
+      InputKey::Enter,
+      InputKey::Escape,
+      InputKey::Backspace,
+      InputKey::Tab,
+      InputKey::Space,
+      InputKey::Minus,
+      InputKey::Equal,
+      InputKey::BracketLeft,
+      InputKey::BracketRight,
+      InputKey::Backslash,
+      InputKey::Semicolon,
+      InputKey::Quote,
+      InputKey::Backquote,
+      InputKey::Comma,
+      InputKey::Period,
+      InputKey::Slash,
+      InputKey::CapsLock,
+      InputKey::F1,
+      InputKey::F2,
+      InputKey::F3,
+      InputKey::F4,
+      InputKey::F5,
+      InputKey::F6,
+      InputKey::F7,
+      InputKey::F8,
+      InputKey::F9,
+      InputKey::F10,
+      InputKey::F11,
+      InputKey::F12,
+      InputKey::PrintScreen,
+      InputKey::ScrollLock,
+      InputKey::Pause,
+      InputKey::Insert,
+      InputKey::Home,
+      InputKey::PageUp,
+      InputKey::Delete,
+      InputKey::End,
+      InputKey::PageDown,
+      InputKey::ArrowRight,
+      InputKey::ArrowLeft,
+      InputKey::ArrowDown,
+      InputKey::ArrowUp,
+      InputKey::NumLock,
+      InputKey::NumpadDivide,
+      InputKey::NumpadMultiply,
+      InputKey::NumpadSubtract,
+      InputKey::NumpadAdd,
+      InputKey::NumpadEnter,
+      InputKey::Numpad1,
+      InputKey::Numpad2,
+      InputKey::Numpad3,
+      InputKey::Numpad4,
+      InputKey::Numpad5,
+      InputKey::Numpad6,
+      InputKey::Numpad7,
+      InputKey::Numpad8,
+      InputKey::Numpad9,
+      InputKey::Numpad0,
+      InputKey::NumpadDecimal,
+      InputKey::IntlBackslash,
+      InputKey::ContextMenu,
+      InputKey::IntlRo,
+      InputKey::KanaMode,
+      InputKey::IntlYen,
+      InputKey::Convert,
+      InputKey::NonConvert,
+      InputKey::Lang1,
+      InputKey::Lang2,
+      InputKey::ControlLeft,
+      InputKey::ShiftLeft,
+      InputKey::AltLeft,
+      InputKey::MetaLeft,
+      InputKey::ControlRight,
+      InputKey::ShiftRight,
+      InputKey::AltRight,
+      InputKey::MetaRight
+    )
   }
 
   pub fn is(self, other: InputKey) -> Bool { self.hid() == other.hid() }

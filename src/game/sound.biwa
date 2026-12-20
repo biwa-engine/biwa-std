@@ -634,7 +634,7 @@ impl SoundBuses {
   //
   // 音量とダッキングは `Window::show()` が設定 (`Config`) から当てるので、ここでは 0 dB・ダッキング無しで作る。
   pub fn standard() -> Self {
-    let master = Bus::new(BusParent::Output, Volume::db(0.0), Vec::of(BusEffect::Compressor(Compressor::limiter())));
+    let master = Bus::new(BusParent::Output, Volume::db(0.0), Vec::vec(BusEffect::Compressor(Compressor::limiter())));
     // bgm の duck が voice と se を key にするので、それらを先に作る。
     let voice = Bus::under(master);
     let se = Bus::under(master);
@@ -644,7 +644,7 @@ impl SoundBuses {
     let bgm_duck = Duck::new(keys, DuckTiming::default());
     Self {
       master = master,
-      bgm = Bus::new(BusParent::Bus(master), Volume::db(0.0), Vec::of(BusEffect::Duck(bgm_duck))),
+      bgm = Bus::new(BusParent::Bus(master), Volume::db(0.0), Vec::vec(BusEffect::Duck(bgm_duck))),
       ambient = Bus::under(master),
       se = se,
       voice = voice,
