@@ -95,8 +95,8 @@ impl String {
     bytes_is_null(self.bytes)
   }
 
-  // `i` バイト目 (0 〜 255)。
-  fn byte_at(self, i: Uint) -> Uint {
+  // `i` バイト目 (0 〜 255)。`std::fmt` の書式の読み取りにも使う。
+  pub(package) fn byte_at(self, i: Uint) -> Uint {
     if self.is_static() {
       mem_load8(self.off + i)
     } else {
@@ -132,6 +132,15 @@ impl String {
     }
   }
 
+  // `start` バイト目から `len` バイトを `dst` の `at` バイト目から書く (`std::fmt` が書式の地の文を写すのに使う)。
+  pub(package) fn write_range_into(self, start: Uint, len: Uint, dst: Bytes, at: Uint) {
+    if self.is_static() {
+      bytes_from_memory(dst, at, self.off + start, len);
+    } else {
+      bytes_copy(dst, at, self.bytes, start, len);
+    }
+  }
+
   // ASCII の文字コードの列から作る (数値の変換に使う)。
   fn from_ascii(codes: Vec[Int]) -> String {
     let len = codes.len();
@@ -158,6 +167,38 @@ fn code_at(codes: Vec[Int], i: Uint) -> Int {
     Some(c) => c,
     None => 0,
   }
+}
+
+// 文字列にする (`std::fmt::Display` とは別の trait)。
+//
+// `impl[T: Display] T: ToString` のような impl はまだ書けないので、型ごとに実装する。
+// 自分の型なら `fmt::format("{}", self)` で書ける。
+//
+// Converts a value to a `String`. Implemented by hand for each type (there are no blanket impls yet).
+pub trait ToString {
+  fn to_string(self) -> String;
+}
+
+impl Int: ToString {
+  fn to_string(self) -> String { int_to_string(self) }
+}
+
+impl Uint: ToString {
+  fn to_string(self) -> String { uint_to_string(self) }
+}
+
+impl Float: ToString {
+  fn to_string(self) -> String { float_to_string(self) }
+}
+
+// biwa のリテラルと同じく `TRUE` / `FALSE`。
+impl Bool: ToString {
+  fn to_string(self) -> String { bool_to_string(self) }
+}
+
+// 書き換えられないので写さない。
+impl String: ToString {
+  fn to_string(self) -> String { self }
 }
 
 // 中身 (UTF-8 のバイト列) で比べる。
@@ -204,6 +245,11 @@ pub(package) fn from_utf8(bytes: Bytes, start: Uint, len: Uint) -> String {
 }
 
 // --- 数値から文字列へ ---------------------------------------------------------
+
+// `TRUE` / `FALSE` (biwa のリテラルと同じ)。
+pub(package) fn bool_to_string(b: Bool) -> String {
+  if b { "TRUE" } else { "FALSE" }
+}
 
 // 10 進で書く (`-12`)。
 pub(package) fn int_to_string(n: Int) -> String {
