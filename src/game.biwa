@@ -91,12 +91,6 @@ impl[S] Game[S] {
     self.window.config().user().set_auto_wait(d);
   }
 
-  // 選択肢を出し、選ばれた番号 (0 から) を返す (raw な API。Selection API で置き換える予定)。
-  // 選んだ番号は記録され、ロードの再実行では記録の値を返す。
-  pub fn choose(self, options: Vec[String]) -> Uint {
-    journal::choose(self, options)
-  }
-
   // ゲームの状態。struct なら中身を書き換えると `Game` の中も変わる (同じ値を指す)。
   pub fn states(self) -> S {
     self.states

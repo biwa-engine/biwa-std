@@ -90,6 +90,8 @@ pub(package) fn ui_create(ui: UiElement) -> UiId {
     UiElement::Canvas(_) => ui_create_canvas(),
     UiElement::MessageArea(_) => ui_create_message_area(),
     UiElement::Layers(_) => ui_create_layers(),
+    // `new()` の時点で作ってある (`materialize` はこれを呼ばない)。
+    UiElement::SelectorArea(_) => ui_create_vertical(),
     // 入力 UI は自分で組み立てる (`materialize` はこれを呼ばない)。
     UiElement::Checkbox(_) => ui_create_box(),
     UiElement::RadioGroup(_) => ui_create_vertical(),
@@ -153,6 +155,17 @@ fn sys_ui_push_child(parent: Uint, child: Uint) {{
 
 pub(package) fn ui_push_child(parent: UiId, child: UiId) {
   sys_ui_push_child(parent.as_raw(), child.as_raw());
+}
+
+// Element を子孫ごと木から外して捨てる (ABI 9)。捨てた ui_id はもう使えない。
+[[native(arch="wasm")]]
+fn sys_ui_delete(ui: Uint) {{
+  local.get 0
+  call $sys_ui_delete
+}}
+
+pub(package) fn ui_delete(ui: UiId) {
+  sys_ui_delete(ui.as_raw());
 }
 
 // 大きさの property。val_u1 が単位 (0 = vw, 1 = vh, 2 = percent)、val_f が値。

@@ -439,6 +439,8 @@ fn clear_scene_outputs[S](game: Game[S]) {
 
 fn clear_window_outputs(window: WindowHandle) {
   window.message_area().clear();
+  // `#select` の待ちを例外で抜けた (ロード・ゲームをやめた) なら、出していた選択肢が残っている。
+  window.selector_area().clear(window.registry());
   runtime::canvas::canvas_clear(window.canvas().ui_id());
   let buses = window.sound().buses();
   buses.bgm().stop_all(Duration::ms(0));

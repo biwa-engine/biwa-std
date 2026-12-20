@@ -8,6 +8,7 @@ mod link;
 mod message_area;
 mod page;
 mod scene_page;
+mod selector_area;
 mod vertical;
 pub(package) mod widgets;
 mod window;
@@ -40,6 +41,7 @@ import package::game::canvas::Cy;
 import package::game::canvas::Cw;
 import package::game::canvas::Ch;
 import package::game::runtime;
+import package::string::ToString;
 
 pub import window::Window;
 pub import page::Page;
@@ -52,6 +54,7 @@ pub import horizontal_grid::HorizontalGrid;
 pub import image::UiImage;
 pub import canvas::Canvas;
 pub import message_area::MessageArea;
+pub import selector_area::SelectorArea;
 pub import layers::Layers;
 pub import widgets::Checkbox;
 pub import widgets::RadioGroup;
@@ -91,6 +94,8 @@ pub struct WindowHandle {
   canvas: CanvasHandle,
   // Content API の出力先 (Window の ScenePage の MessageArea)。
   message_area: MessageAreaHandle,
+  // `#select` の選択肢の出力先 (Window の ScenePage の SelectorArea)。
+  selector_area: SelectorAreaHandle,
   // ゲームの設定 (`Window::config`)。プレイヤーが変える `UserConfig` もここにあり、プレイをまたいで続く。
   config: Config,
   // 音のバスの木 (`Window::sound`。既定は `SoundBuses::standard()`)。出力に繋がっていて、プレイをまたいで続く。
@@ -106,10 +111,13 @@ pub struct WindowHandle {
 impl WindowHandle {
   // `Window::show()` だけが作る。出力先は ScenePage が必ず受け取るものなので `Option` ではない
   // (ScenePage の子孫に実体が置かれているかはエンジンが確かめる)。
-  pub(super) fn new(canvas: CanvasId, message_area: MessageAreaId, config: Config, sound: SoundBuses) -> Self {
+  pub(super) fn new(
+    canvas: CanvasId, message_area: MessageAreaId, selector_area: SelectorAreaId, config: Config, sound: SoundBuses,
+  ) -> Self {
     Self {
       canvas = CanvasHandle { ui_id = canvas.ui_id() },
       message_area = MessageAreaHandle { ui_id = message_area.ui_id() },
+      selector_area = SelectorAreaHandle::new(selector_area),
       config = config,
       sound = sound,
       registry = UiRegistry::new(),
@@ -206,6 +214,10 @@ impl WindowHandle {
 
   pub(super) fn message_area(self) -> MessageAreaHandle {
     self.message_area
+  }
+
+  pub(package) fn selector_area(self) -> SelectorAreaHandle {
+    self.selector_area
   }
 
   // 返るのは Window が持つものそのもの (コピーではない) なので、書き換えれば Window の側にも効く。
@@ -622,6 +634,7 @@ pub enum UiElement {
   Canvas(Canvas),
   MessageArea(MessageArea),
   Layers(Layers),
+  SelectorArea(SelectorArea),
   Checkbox(Checkbox),
   RadioGroup(RadioGroup),
   Slider(Slider),
@@ -642,6 +655,7 @@ impl UiElement {
       UiElement::Canvas(el) => el.materialize(reg),
       UiElement::MessageArea(el) => el.materialize(reg),
       UiElement::Layers(el) => el.materialize(reg),
+      UiElement::SelectorArea(el) => el.materialize(reg),
       UiElement::Checkbox(el) => el.materialize(reg),
       UiElement::RadioGroup(el) => el.materialize(reg),
       UiElement::Slider(el) => el.materialize(reg),
@@ -736,6 +750,159 @@ impl MessageAreaId {
   }
 }
 
+// `SelectorArea` の ID。ScenePage に `#select` の選択肢の出力先として渡す (`SelectorArea::selector_area_id()`)。
+pub struct SelectorAreaId {
+  ui_id: UiId,
+  config: SelectorUiConfig,
+}
+
+impl SelectorAreaId {
+  pub(super) fn new(ui_id: UiId, config: SelectorUiConfig) -> Self {
+    Self { ui_id = ui_id, config = config }
+  }
+}
+
+// --- 選択肢 (`#select`。`docs/select.md`) ----------------------------------------
+
+// `#select` の選択肢になる値。`#select` の腕の式は `dyn Selector` に変換される。
+//
+// `String` / `Int` / `UiElement` に実装してある。自分の型に実装すれば、その値をそのまま選択肢に書ける。
+pub trait Selector {
+  // 選択肢の見た目。押したときの動きは std が外側に付けるので、押せなくてよい。
+  fn as_selector_ui(self, config: SelectorUiConfig) -> UiElement;
+  // 選択肢を表す文字。セーブの記録 (`SavedCheckpointRecord::Selection`) に残る。文字で表せなければ None。
+  fn description(self) -> Option[String];
+}
+
+// 選択肢の見た目の設定 (`SelectorArea::item_ui`)。
+pub struct SelectorUiConfig {
+  handler: Option[fn(String) -> UiElement],
+}
+
+impl SelectorUiConfig {
+  pub(super) fn new() -> Self {
+    Self { handler = None }
+  }
+
+  pub(super) fn set_handler(self, f: fn(String) -> UiElement) {
+    self.handler = Some(f);
+  }
+
+  // 文字の選択肢の見た目を作る関数 (`SelectorArea::item_ui` に渡したもの)。
+  pub fn handler(self) -> Option[fn(String) -> UiElement] {
+    self.handler
+  }
+
+  // 文字の選択肢の見た目。`handler` があればそれで、無ければ std の既定の見た目で作る。
+  pub fn text_ui(self, text: String) -> UiElement {
+    match self.handler {
+      Some(f) => f(text),
+      None => default_selector_ui(text),
+    }
+  }
+}
+
+// 文字の選択肢の既定の見た目。半透明の黒地に白い文字の、角の丸い枠。
+fn default_selector_ui(text: String) -> UiElement {
+  Box::new()
+    .text(text)
+    .text_color(Color::white())
+    .text_align(TextAlign::Center)
+    .background_color(Color::new(0, 0, 0, 176))
+    .border_width(vh(0.3))
+    .border_color(Color::white())
+    .corner_radius(vh(1.0))
+    .padding_top(vh(1.5))
+    .padding_bottom(vh(1.5))
+    .padding_left(vw(2.0))
+    .padding_right(vw(2.0))
+    .margin_bottom(vh(1.5))
+    .into()
+}
+
+impl String: Selector {
+  fn as_selector_ui(self, config: SelectorUiConfig) -> UiElement { config.text_ui(self) }
+  fn description(self) -> Option[String] { Some(self) }
+}
+
+impl Int: Selector {
+  fn as_selector_ui(self, config: SelectorUiConfig) -> UiElement { config.text_ui(self.to_string()) }
+  fn description(self) -> Option[String] { Some(self.to_string()) }
+}
+
+// 見た目を自分で作った選択肢。文字は持たない。
+impl UiElement: Selector {
+  fn as_selector_ui(self, config: SelectorUiConfig) -> UiElement { self }
+  fn description(self) -> Option[String] { None }
+}
+
+// 選んだ選択肢 (`Behavior::Select` が書き、`#select` の待ちが読む)。
+pub(package) struct SelectState {
+  chosen: Option[Uint],
+}
+
+impl SelectState {
+  pub(package) fn new() -> Self {
+    Self { chosen = None }
+  }
+
+  pub(package) fn chosen(self) -> Option[Uint] {
+    self.chosen
+  }
+}
+
+// `#select` の選択肢の出力先。`WindowHandle` の中にある。
+pub(package) struct SelectorAreaHandle {
+  ui_id: UiId,
+  config: SelectorUiConfig,
+  // 今出している選択肢 (押せる外側の Box)。
+  items: Vec[UiId],
+}
+
+impl SelectorAreaHandle {
+  fn new(id: SelectorAreaId) -> Self {
+    Self { ui_id = id.ui_id, config = id.config, items = Vec::new() }
+  }
+
+  // 選択肢を出す。それぞれを押せる Box で包み (押すと `state` に番号が入る)、縦に積む。
+  // 包む Box には id `__biwa.select.<番号>` を付ける (ヘッドレスの `--inputs click:#..` で押せるように)。
+  pub(package) fn show(self, reg: UiRegistry, selectors: Vec[dyn Selector], state: SelectState) {
+    self.clear(reg);
+    let i: Uint = 0;
+    while i < selectors.len() {
+      let ui = selectors.get(i).unwrap().as_selector_ui(self.config);
+      let item = runtime::ui::ui_create_box();
+      let name = "__biwa.select.".concat(i.to_string());
+      apply_id(item, Some(name));
+      reg.add(item, Some(name), TRUE);
+      reg.set_behavior(item, Behavior::Select(state, i));
+      place(reg, item, ui);
+      // 中身を積み終えてから出す (半端な状態を見せない)。
+      reg.set_parent(item, self.ui_id);
+      runtime::ui::ui_push_child(self.ui_id, item);
+      self.items.push(item);
+      i += 1;
+    }
+  }
+
+  // 出している選択肢を消す。`#select` の待ちを例外で抜けたとき (ロード・ゲームをやめた) にもドライバが呼ぶ。
+  pub(package) fn clear(self, reg: UiRegistry) {
+    let i: Uint = 0;
+    while i < self.items.len() {
+      let item = self.items.get(i).unwrap();
+      reg.forget(item);
+      runtime::ui::ui_delete(item);
+      i += 1;
+    }
+    self.items = Vec::new();
+  }
+
+  // 見せる・畳む (バックログを開いている間は畳む)。
+  pub(package) fn set_shown(self, shown: Bool) {
+    set_shown(self.ui_id, shown);
+  }
+}
+
 // --- UI のイベント ------------------------------------------------------------
 //
 // ランタイムは押された要素 (ui_id) と、その中の座標を返すだけである。どの要素が何をするか
@@ -794,6 +961,8 @@ pub(package) enum Behavior {
   Radio(RadioState, Uint),
   Slider(SliderState, Uint),
   Number(NumberState, Int),
+  // `#select` の選択肢。押すと番号を書く。
+  Select(SelectState, Uint),
 }
 
 // UI の要素の表。要素ごとに、親・押したときの動き・id を持つ。`Window::show()` が木を materialize しながら作る。
@@ -844,9 +1013,47 @@ impl UiRegistry {
     self.behaviors.set(self.row(ui), Some(behavior));
   }
 
-  // id から要素を引く。
+  // id から要素を引く。消した要素 (`forget`) は引けない。
   pub(package) fn find(self, name: String) -> Option[UiId] {
-    self.by_name.get(name)
+    match self.by_name.get(name) {
+      Some(ui) => {
+        match self.name(ui) {
+          Some(n) => { if n.eq(name) { Some(ui) } else { None } },
+          None => None,
+        }
+      },
+      None => None,
+    }
+  }
+
+  // 消した要素 (`sys_ui_delete`) とその子孫を表から外す。
+  pub(package) fn forget(self, root: UiId) {
+    let row: Uint = 0;
+    while row < self.parents.len() {
+      if self.is_within(UiId::new(row), root) {
+        self.parents.set(row, None);
+        self.texts.set(row, FALSE);
+        self.behaviors.set(row, None);
+        self.names.set(row, None);
+      }
+      row += 1;
+    }
+  }
+
+  // `ui` が `root` そのものか、その子孫か。
+  fn is_within(self, ui: UiId, root: UiId) -> Bool {
+    let cur: Option[UiId] = Some(ui);
+    let found = FALSE;
+    while cur.is_some() {
+      let c = cur.unwrap();
+      if c.as_raw() == root.as_raw() {
+        found = TRUE;
+        cur = None;
+      } else {
+        cur = self.parent(c);
+      }
+    }
+    found
   }
 
   fn has_text(self, ui: UiId) -> Bool {
@@ -984,9 +1191,10 @@ fn activate(window: WindowHandle, ui: UiId) {
         Behavior::Click(f) => { f(window, ui_event(reg.name(ui), NoValue {})); },
         Behavior::Link(page) => { window.load_page(page); },
         Behavior::Checkbox(state) => { widgets::toggle(window, state); },
-        Behavior::Radio(state, index) => { widgets::select(window, state, index); },
+        Behavior::Radio(state, index) => { widgets::select_radio(window, state, index); },
         Behavior::Slider(_s, _i) => {},
         Behavior::Number(state, delta) => { widgets::step(window, state, delta); },
+        Behavior::Select(state, index) => { state.chosen = Some(index); },
       }
     },
     None => {},

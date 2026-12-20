@@ -71,6 +71,8 @@ pub(package) mod fs;
   (import "biwa:engine" "sys_ui_set_property" (func $sys_ui_set_property (param i32 i32 i32 i32 i32 i32 i32 i32 f32)))
   (import "biwa:engine" "sys_ui_set_property_with_string" (func $sys_ui_set_property_with_string (param i32 i32 i32 i32 f32 i32 i32)))
   (import "biwa:engine" "sys_ui_push_child" (func $sys_ui_push_child (param i32 i32)))
+  ;; Element を子孫ごと木から外して捨てる (ABI 9)。
+  (import "biwa:engine" "sys_ui_delete" (func $sys_ui_delete (param i32)))
 
   ;; Sound SubSystem (docs/sound.md)。id は SoundObject・Bus・Effect の空間ごとにエンジンが 1 から振る。
   ;; 時刻は ms (i32)、音量は dB (f32)。

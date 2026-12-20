@@ -34,10 +34,14 @@ import package::game::input;
 import package::game::event::Event;
 import package::game::input::KeyBindings;
 import package::game::ui;
+import package::game::ui::Selector;
+import package::game::ui::SelectState;
+import package::game::save::SavedCheckpointRecord;
 
 // セーブファイルの印と形式の版。
 pub(package) fn save_magic() -> String { "biwa-save" }
-pub(package) fn save_format() -> Uint { 2 }
+// 3: 見出し (`headline`) を、チェックポイントの記録 (`SavedCheckpointRecord`) に替えた。
+pub(package) fn save_format() -> Uint { 3 }
 
 // バックログで戻れるページの数 (今の scene と 1 つ前の scene の、新しいほうから)。
 fn backlog_limit() -> Uint { 64 }
@@ -107,8 +111,8 @@ pub(package) struct SaveFile {
   game: String,
   // 根の scene (`Game::exec` に渡したもの) の葉の id の列。ロードで違えば、先頭から始める。
   root: Vec[String],
-  // 見出し (セーブしたページの本文)。
-  headline: String,
+  // セーブしたチェックポイントの記録 (本文と、選択肢ならその文字)。スロットの見出しに使う。
+  checkpoint_record: SavedCheckpointRecord,
   // セーブしたときの scene の記録。
   record: RunRecord,
   // セーブしたときのチェックポイント (その scene の何番目の `>>` で待っていたか)。
@@ -120,7 +124,7 @@ impl SaveFile {
   pub(package) fn record(self) -> RunRecord { self.record }
   pub(package) fn checkpoint(self) -> Uint { self.checkpoint }
   pub(package) fn history(self) -> Vec[HistoryItem] { self.history }
-  pub(package) fn headline(self) -> String { self.headline }
+  pub(package) fn checkpoint_record(self) -> SavedCheckpointRecord { self.checkpoint_record }
   pub(package) fn root(self) -> Vec[String] { self.root }
 }
 
@@ -154,6 +158,8 @@ pub(package) struct Journal {
   skip_read: Bool,
   // オートモード (文字送りが終わったら、待ち時間の後に進む)。
   auto: Bool,
+  // `#select` で待っている間だけ、選択肢の文字 (`Selector::description`)。セーブの記録に書く。
+  selection: Option[Vec[Option[String]]],
 }
 
 impl Journal {
@@ -162,7 +168,7 @@ impl Journal {
       current = None, previous = None, below = Vec::new(), history = Vec::new(),
       replaying = FALSE, skipping = FALSE, replay_inputs = Vec::new(), replay_pos = 0, target = 0,
       prepared = None, pending_load = None, page = Vec::new(), page_text = "",
-      read = None, skip_read = FALSE, auto = FALSE,
+      read = None, skip_read = FALSE, auto = FALSE, selection = None,
     }
   }
 
@@ -172,6 +178,8 @@ impl Journal {
 
   // 葉の scene を始める。ロードで用意した記録があればそれを使い、早送りを始める。
   pub(package) fn begin_leaf(self, id: String, version: Uint, base: Serialized, position: Vec[Uint]) {
+    // 選択の待ちを例外で抜けてきた (ロード) なら、その選択はもう出ていない。
+    self.selection = None;
     match self.prepared {
       Some(record) => {
         self.prepared = None;
@@ -392,11 +400,49 @@ impl Journal {
     }
   }
 
+  // 今待っているチェックポイントの記録。`#select` で待っていれば選択肢の文字も入れる。
+  fn checkpoint_record(self) -> SavedCheckpointRecord {
+    match self.selection {
+      Some(selections) => {
+        let message: Option[String] = None;
+        if !self.page_text.is_empty() { message = Some(self.page_text); }
+        SavedCheckpointRecord::Selection { message = message, selections = selections }
+      },
+      None => SavedCheckpointRecord::Normal { message = self.page_text },
+    }
+  }
+
+  // 選択の入力を記録から返す (ロードの再実行)。記録が尽きたか、選択肢の数と食い違えば早送りをやめて None。
+  pub(package) fn replayed_choice(self, n: Uint) -> Option[Uint] {
+    if self.replaying {
+      match self.replay_inputs.get(self.replay_pos) {
+        Some(v) => {
+          if v < n {
+            self.replay_pos = self.replay_pos + 1;
+            self.record_input(v);
+            Some(v)
+          } else {
+            // 記録と食い違った (scene の書き換えなど)。ここから普通に選ばせる。
+            self.finish_replay();
+            None
+          }
+        },
+        None => {
+          self.finish_replay();
+          None
+        },
+      }
+    } else {
+      None
+    }
+  }
+
   // 今のページで待っているところのセーブ。
   pub(package) fn snapshot(self, game_name: String, root: Vec[String]) -> Option[SaveFile] {
     match self.current {
       Some(r) => Some(SaveFile {
-        magic = save_magic(), format = save_format(), game = game_name, root = root, headline = self.page_text,
+        magic = save_magic(), format = save_format(), game = game_name, root = root,
+        checkpoint_record = self.checkpoint_record(),
         record = r, checkpoint = r.log.checkpoints, history = self.history,
       }),
       None => None,
@@ -472,27 +518,37 @@ fn bindings[S](game: Game[S]) -> KeyBindings {
 
 // ゲームの中の待ち。UI のイベントと遷移はここで扱い、ゲームが使うイベントだけを返す。
 fn wait_game[S](game: Game[S], timeout: Option[Duration], mask: Uint) -> Event {
-  let window = game.window;
   let got: Option[Event] = None;
   while got.is_none() {
-    let ev = runtime::timeline::timeline_wait_event(timeout, mask);
-    match ev {
-      Event::Close => { ui::close_in_game(window); },
-      Event::RevealFinished => { got = Some(ev); },
-      Event::SyncFinished => { got = Some(ev); },
-      _ => {
-        if ui::dispatch(window, ev) {
-          match ui::settle_in_game(window) {
-            Some(save) => { throw_load(save.file()); },
-            None => {},
-          }
-        } else {
-          if !window.nav().is_overlaid() { got = Some(ev); }
-        }
-      },
-    }
+    got = next_game_event(game, timeout, mask);
   }
   got.unwrap()
+}
+
+// ゲームの中の待ちの 1 歩。イベントを 1 つ待ち、ゲームが使うものなら返す。
+// UI に配った (か、Page を重ねていて捨てた) なら None を返す。呼ぶ側はそこで UI の状態を見られる (`#select`)。
+fn next_game_event[S](game: Game[S], timeout: Option[Duration], mask: Uint) -> Option[Event] {
+  let window = game.window;
+  let ev = runtime::timeline::timeline_wait_event(timeout, mask);
+  match ev {
+    Event::Close => {
+      ui::close_in_game(window);
+      None
+    },
+    Event::RevealFinished => Some(ev),
+    Event::SyncFinished => Some(ev),
+    _ => {
+      if ui::dispatch(window, ev) {
+        match ui::settle_in_game(window) {
+          Some(save) => { throw_load(save.file()); },
+          None => {},
+        }
+        None
+      } else {
+        if window.nav().is_overlaid() { None } else { Some(ev) }
+      }
+    },
+  }
 }
 
 // プレイヤーの操作だけを待つ (Notify は溜めたまま)。
@@ -571,10 +627,6 @@ pub(package) fn await_synced[S](game: Game[S]) {
       runtime::timeline::timeline_complete_synced();
     }
   }
-}
-
-fn marker(selected: Bool) -> String {
-  if selected { "▶ " } else { "   " }
 }
 
 // バックログのページ。
@@ -661,50 +713,69 @@ fn backlog[S](game: Game[S]) {
   }
 }
 
-// ---- 選択 (raw な API) ----
+// ---- 選択 (`#select`。`docs/select.md`) ----
 
-// 選択肢を出し、選ばれた番号 (0 から) を返す。前へ・次へで選び、進むで決める。数字のキーで直接選べる。
-// 選んだ番号はジャーナルに記録し、ロードの再実行では記録の値を返す。
-pub(package) fn choose[S](game: Game[S], options: Vec[String]) -> Uint {
-  match game.journal.replayed_input() {
+// `#select { e0 => { .. } e1 => { .. } }` の展開先。選んだ番号 (0 から) を返す。
+//
+// `>>` と同じくチェックポイントである。選択の途中でセーブすると、ロードはこの選択まで早送りして選択肢を出し直す。
+// ロードの早送りでは選択肢を出さず、記録の番号を返す。
+[[lang="selection_wait"]]
+fn selection_wait[S](game: Game[S], selectors: dyn Selector...) -> Uint {
+  game.journal.checkpoint();
+  game.journal.mark_read();
+  // 問いの文 (`#select` の前に積んだ本文) を出す。
+  game.window.message_area().flush();
+  let chosen = match game.journal.replayed_choice(selectors.len()) {
     Some(v) => v,
-    None => {
-      let n = options.len();
-      let selected: Uint = 0;
-      let chosen: Option[Uint] = None;
-      while chosen.is_none() {
-        let lines: Vec[String] = Vec::new();
-        let i = 0;
-        while i < n {
-          lines.push(marker(i == selected).concat(uint_to_string(i + 1)).concat(". ").concat(options.get(i).unwrap()));
-          i = i + 1;
+    None => wait_selection(game, Vec::vec(selectors...)),
+  };
+  // ここからは `>>` で進んだときと同じ (ボイスを止め、ページを閉じる)。
+  if !game.window.config().user().voice_continues() {
+    game.window.sound().buses().voice().stop_all(Duration::ms(0));
+  }
+  game.window.message_area().clear();
+  game.journal.clear_page();
+  chosen
+}
+
+// 選択肢を出し、どれかが押されるまで待つ。
+//
+// 待っている間も UI のイベント (メニューの Page・セーブ・ロード・設定・閉じる) は `next_game_event` が扱う。
+// 「進む」の入力と選択肢の外のクリックでは進まない。バックログは開ける (開いている間は選択肢を畳む)。
+// キーで選ぶ操作は、UI に focus の仕組みを入れるときに足す。
+fn wait_selection[S](game: Game[S], selectors: Vec[dyn Selector]) -> Uint {
+  // 既読スキップとオートは選択肢で止める。
+  game.journal.set_skip_read(FALSE);
+  game.journal.auto = FALSE;
+
+  let descriptions: Vec[Option[String]] = Vec::new();
+  for s in selectors {
+    descriptions.push(s.description());
+  }
+  game.journal.selection = Some(descriptions);
+
+  let window = game.window;
+  let area = window.selector_area();
+  let state = SelectState::new();
+  area.show(window.registry(), selectors, state);
+  while state.chosen().is_none() {
+    match next_game_event(game, None, runtime::timeline::mask_user()) {
+      Some(input) => {
+        if bindings(game).is_back(input) {
+          area.set_shown(FALSE);
+          backlog(game);
+          area.set_shown(TRUE);
         }
-        show_lines(game, lines);
-        let input = wait_any(game);
-        let b = bindings(game);
-        match input::digit(input) {
-          Some(d) => { if d <= n { chosen = Some(d - 1); } }
-          None => {
-            if b.is_advance(input) {
-              chosen = Some(selected);
-            } else {
-              if b.is_back(input) {
-                if selected > 0 { selected = selected - 1; }
-              } else {
-                if b.is_forward(input) {
-                  if selected + 1 < n { selected = selected + 1; }
-                }
-              }
-            }
-          }
-        }
-      }
-      let v = chosen.unwrap();
-      game.journal.record_input(v);
-      game.window.message_area().clear();
-      v
+      },
+      None => {},
     }
   }
+  area.clear(window.registry());
+  game.journal.selection = None;
+
+  let v = state.chosen().unwrap();
+  game.journal.record_input(v);
+  v
 }
 
 // ---- メッセージ欄に出す ----
