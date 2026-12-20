@@ -40,15 +40,9 @@ impl Window {
   // Window を組み立てる。まだ syscall は発行しない。
   //
   // - `scene_page`: ゲームの画面。その Canvas / MessageArea が scene の出力先になる。
-  // - `pages`: Page の列。先頭が最初に見える。
-  pub fn new(scene_page: ScenePage, pages: Vec[Page]) -> Self {
-    Self { pages = pages, id = None, scene_page = scene_page, config = Config::default(), sound = None, text_font = None }
-  }
-
-  // Page を追加する。
-  pub fn push(self, page: Page) -> Self {
-    self.pages.push(page);
-    self
+  // - `pages`: Page (可変長引数)。先頭が最初に見える。
+  pub fn new(scene_page: ScenePage, pages: Page...) -> Self {
+    Self { pages = Vec::vec(pages...), id = None, scene_page = scene_page, config = Config::default(), sound = None, text_font = None }
   }
 
   // ゲームの設定 (文字の速さ・大きさ・色など)。省くと `Config::default()`。

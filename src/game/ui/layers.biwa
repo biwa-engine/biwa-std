@@ -14,8 +14,8 @@ import package::game::runtime;
 // 子を重ねる Element (`docs/ui-api.md` の `Layers`)。
 //
 // 子はそれぞれ Layers の親の中にいるのと同じように配置され、x / y 方向には
-// 互いに干渉しない。前後は push された順で決まり、**後から push したものほど上**になる
-// (`Layers::new(Vec::of(下)).push(上)`)。背景の Canvas の上にメッセージ枠を重ねる、
+// 互いに干渉しない。前後は渡した順で決まり、**後に渡したものほど上**になる
+// (`Layers::new(下, 上)`)。背景の Canvas の上にメッセージ枠を重ねる、
 // といった用途に使う。
 pub struct Layers {
   children: Vec[UiElement],
@@ -24,15 +24,11 @@ pub struct Layers {
 
 impl Layers {
   // 先頭が一番下のレイヤーになる。
-  pub fn new(children: Vec[UiElement]) -> Self {
-    Self { children = children, id = None }
+  pub fn new(children: UiElement...) -> Self {
+    Self { children = Vec::vec(children...), id = None }
   }
 
   // 一番上にレイヤーを 1 枚足す。
-  pub fn push(self, child: UiElement) -> Self {
-    self.children.push(child);
-    self
-  }
 
   // すべての Element が持てる任意の識別子。
   pub fn id(self, value: String) -> Self {

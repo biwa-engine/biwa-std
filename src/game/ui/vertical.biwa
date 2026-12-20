@@ -40,9 +40,9 @@ pub struct Vertical {
 }
 
 impl Vertical {
-  pub fn new(children: Vec[UiElement]) -> Self {
+  pub fn new(children: UiElement...) -> Self {
     Self {
-      children = children,
+      children = Vec::vec(children...),
       id = None,
       extra = UiExtra::new(),
       width = None,
@@ -59,10 +59,6 @@ impl Vertical {
     }
   }
 
-  pub fn push(self, child: UiElement) -> Self {
-    self.children.push(child);
-    self
-  }
 
   // すべての Element が持てる任意の識別子。
   pub fn id(self, value: String) -> Self {

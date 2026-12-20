@@ -21,7 +21,7 @@ pub struct Font {
 
 impl Font {
   pub fn new[F: Into[FontFamily]](family: F) -> Self {
-    Self { families = Vec::of(family.into()) }
+    Self { families = Vec::vec(family.into()) }
   }
 
   // 候補を後ろに足す。
@@ -64,7 +64,7 @@ impl FontFamily {
   // 太さ違いのファイルは `with_file` で同じファミリーに足す (太さはファイル自身が持つ値が使われる)。
   // 太さの合うファイルが無ければ、近いものを太らせて (疑似ボールド) 描く。
   pub fn from_file(path: String) -> FontFiles {
-    FontFiles { paths = Vec::of(path) }
+    FontFiles { paths = Vec::vec(path) }
   }
 
   // 明朝体などの、ひげのある書体。

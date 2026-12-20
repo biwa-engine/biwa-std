@@ -32,20 +32,16 @@ pub struct Page {
 
 impl Page {
   // `name` は `load_page` で使う名前。同じ Window の中で重ならないこと。
-  pub fn new(name: String, children: Vec[UiElement]) -> Self {
+  pub fn new(name: String, children: UiElement...) -> Self {
     Self {
       name = name,
-      children = children,
+      children = Vec::vec(children...),
       background = None,
       id = None,
       on_load = None,
     }
   }
 
-  pub fn push(self, child: UiElement) -> Self {
-    self.children.push(child);
-    self
-  }
 
   // すべての Element が持てる任意の識別子。
   pub fn id(self, value: String) -> Self {

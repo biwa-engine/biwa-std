@@ -40,9 +40,9 @@ pub struct HorizontalGrid {
 }
 
 impl HorizontalGrid {
-  pub fn new(children: Vec[UiElement], column: Uint) -> Self {
+  pub fn new(column: Uint, children: UiElement...) -> Self {
     Self {
-      children = children,
+      children = Vec::vec(children...),
       column = column,
       id = None,
       extra = UiExtra::new(),
@@ -60,10 +60,6 @@ impl HorizontalGrid {
     }
   }
 
-  pub fn push(self, child: UiElement) -> Self {
-    self.children.push(child);
-    self
-  }
 
   pub fn column(self, value: Uint) -> Self {
     self.column = value;
