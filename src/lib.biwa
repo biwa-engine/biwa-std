@@ -6,6 +6,7 @@
 pub(package) mod bytes;
 pub mod collections;
 pub mod convert;
+pub mod fmt;
 pub(package) mod fs;
 pub mod game;
 pub mod iter;
