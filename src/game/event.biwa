@@ -22,6 +22,9 @@ pub enum Event {
   ClickUp { button: MouseButton, target: ClickTarget, x: Cx, y: Cy },
   // ボタンを押したままポインタを動かした。`target` は押したときに当たったもの、座標はその要素の中の座標 (外にも出る)。
   PointerMove { button: MouseButton, target: ClickTarget, x: Cx, y: Cy },
+  // ポインタの下の一番手前の要素が変わった。`target` は新しい要素 (何にも乗っていなければ `Nothing`)。
+  // UI の `on_hover` は std がこれから呼ぶ。
+  Hover { target: ClickTarget },
   // ウィンドウを閉じる要求 (デスクトップ版の ×)。ゲームが閉じると決めて `main` から返ると閉じる。
   Close,
   // 文字送りが終わった。

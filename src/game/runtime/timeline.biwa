@@ -94,12 +94,14 @@ fn sys_timeline_set_skip(on: Uint) {{
 
 // イベントの種類 (`1 << kind` の和で mask を作る)。番号はエンジンとの取り決めで、ここにしか書かない。
 pub(package) fn mask_timeout() -> Uint { 1 }
-// プレイヤーの操作 (キー・ホイール・クリック・ポインタの移動・閉じる要求)。
-pub(package) fn mask_user() -> Uint { 446 }
+// プレイヤーの操作 (キー・ホイール・クリック・ポインタの移動・閉じる要求・hover)。
+pub(package) fn mask_user() -> Uint { 958 }
 pub(package) fn mask_notify() -> Uint { 64 }
+// ポインタの下の要素が変わった (Hover)。
+pub(package) fn mask_hover() -> Uint { 512 }
 // プレイヤーの操作のうち、閉じる要求 (Close) を除いたもの。
-pub(package) fn mask_input() -> Uint { 318 }
-pub(package) fn mask_all() -> Uint { 511 }
+pub(package) fn mask_input() -> Uint { 830 }
+pub(package) fn mask_all() -> Uint { 1023 }
 
 // イベントを待つ。`timeout` が None なら時間切れ無し。
 pub(package) fn timeline_wait_event(timeout: Option[Duration], mask: Uint) -> Event {
@@ -111,6 +113,9 @@ pub(package) fn timeline_wait_event(timeout: Option[Duration], mask: Uint) -> Ev
   let kind = sys_timeline_wait_event(ms, mask);
   let a = event_a();
   let b = event_b();
+  // 押されている修飾キーを覚える (`timeline_modifiers`)。
+  if kind == 1 { track_modifier(a as Uint, TRUE); }
+  if kind == 2 { track_modifier(a as Uint, FALSE); }
   if kind == 1 {
     Event::KeyDown { key = InputKey::from_hid(a as Uint), repeat = b == 1 }
   } else { if kind == 2 {
@@ -127,10 +132,47 @@ pub(package) fn timeline_wait_event(timeout: Option[Duration], mask: Uint) -> Ev
     Event::Close
   } else { if kind == 8 {
     Event::PointerMove { button = MouseButton::from_raw((a as Uint) % 256), target = click_target(a, b), x = Cx::cx(event_x()), y = Cy::cy(event_y()) }
+  } else { if kind == 9 {
+    Event::Hover { target = click_target(a, b) }
   } else {
     Event::Timeout
-  } } } } } } } }
+  } } } } } } } } }
 }
+
+// 修飾キーのビット (shift 1・ctrl 2・alt 4・meta 8)。左右どちらも同じ。0 なら修飾キーではない。
+fn modifier_bit(hid: Uint) -> Uint {
+  if hid == 225 || hid == 229 { 1 } else {
+  if hid == 224 || hid == 228 { 2 } else {
+  if hid == 226 || hid == 230 { 4 } else {
+  if hid == 227 || hid == 231 { 8 } else { 0 } } } }
+}
+
+fn track_modifier(hid: Uint, down: Bool) {
+  let bit = modifier_bit(hid);
+  if bit != 0 {
+    if down {
+      set_modifiers(timeline_modifiers() | bit);
+    } else {
+      set_modifiers(timeline_modifiers() & (15 - bit));
+    }
+  }
+}
+
+// 押されている修飾キー (shift 1・ctrl 2・alt 4・meta 8 の和)。
+pub(package) fn timeline_modifiers() -> Uint {
+  modifiers_raw() as Uint
+}
+
+[[native(arch="wasm")]]
+fn modifiers_raw() -> Int {{
+  global.get $biwa.modifiers
+}}
+
+[[native(arch="wasm")]]
+fn set_modifiers(bits: Uint) {{
+  local.get 0
+  global.set $biwa.modifiers
+}}
 
 fn click_target(a: Int, b: Int) -> ClickTarget {
   let kind = (a as Uint) / 256;
