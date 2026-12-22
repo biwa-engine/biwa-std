@@ -93,6 +93,7 @@ impl Window {
     let id = runtime::ui::ui_create_window();
     apply_id(id, self.id);
     reg.add(id, self.id, FALSE);
+    reg.set_root(id);
     match self.text_font {
       Some(font) => { runtime::ui::ui_set_property(id, UiProperty::TextFont(font)); },
       None => {},

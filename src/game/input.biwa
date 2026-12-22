@@ -127,16 +127,10 @@ fn key_matches(input: Event, k: InputKey, modifiers: Uint) -> Bool {
 pub struct KeyBindings {
   // 進む (文字送りや演出の途中なら、まずそれを畳む)。
   advance: Vec[Trigger],
-  // バックログを開く・前へ。
-  back: Vec[Trigger],
-  // 次へ (選択肢・バックログ)。
-  forward: Vec[Trigger],
   // 既読のページを飛ばす。
   skip_read: Vec[Trigger],
   // オートモードの切り替え。
   auto: Vec[Trigger],
-  // バックログのページから再開する。
-  resume: Vec[Trigger],
   // UI の focus を次の要素・前の要素へ移す (木の順。端では反対の端へ回る)。
   focus_next: Vec[Trigger],
   focus_prev: Vec[Trigger],
@@ -153,10 +147,6 @@ impl KeyBindings {
     advance.push(Trigger::Key(InputKey::Enter));
     advance.push(Trigger::Key(InputKey::Space));
     advance.push(Trigger::Key(InputKey::NumpadEnter));
-    let back: Vec[Trigger] = Vec::vec(Trigger::WheelUp);
-    back.push(Trigger::Key(InputKey::PageUp));
-    let forward: Vec[Trigger] = Vec::vec(Trigger::WheelDown);
-    forward.push(Trigger::Key(InputKey::PageDown));
     let focus_next: Vec[Trigger] = Vec::vec(Trigger::Key(InputKey::Tab));
     focus_next.push(Trigger::Key(InputKey::ArrowDown));
     focus_next.push(Trigger::Key(InputKey::ArrowRight));
@@ -168,11 +158,8 @@ impl KeyBindings {
     activate.push(Trigger::Key(InputKey::NumpadEnter));
     Self {
       advance = advance,
-      back = back,
-      forward = forward,
       skip_read = Vec::vec(Trigger::Key(InputKey::K)),
       auto = Vec::vec(Trigger::Key(InputKey::A)),
-      resume = Vec::vec(Trigger::Key(InputKey::J)),
       focus_next = focus_next,
       focus_prev = focus_prev,
       activate = activate,
@@ -181,22 +168,16 @@ impl KeyBindings {
   }
 
   pub fn with_advance(self, v: Vec[Trigger]) -> Self { self.advance = v; self }
-  pub fn with_back(self, v: Vec[Trigger]) -> Self { self.back = v; self }
-  pub fn with_forward(self, v: Vec[Trigger]) -> Self { self.forward = v; self }
   pub fn with_skip_read(self, v: Vec[Trigger]) -> Self { self.skip_read = v; self }
   pub fn with_auto(self, v: Vec[Trigger]) -> Self { self.auto = v; self }
-  pub fn with_resume(self, v: Vec[Trigger]) -> Self { self.resume = v; self }
   pub fn with_focus_next(self, v: Vec[Trigger]) -> Self { self.focus_next = v; self }
   pub fn with_focus_prev(self, v: Vec[Trigger]) -> Self { self.focus_prev = v; self }
   pub fn with_activate(self, v: Vec[Trigger]) -> Self { self.activate = v; self }
   pub fn with_unfocus(self, v: Vec[Trigger]) -> Self { self.unfocus = v; self }
 
   pub(package) fn is_advance(self, i: Event) -> Bool { any(self.advance, i) }
-  pub(package) fn is_back(self, i: Event) -> Bool { any(self.back, i) }
-  pub(package) fn is_forward(self, i: Event) -> Bool { any(self.forward, i) }
   pub(package) fn is_skip_read(self, i: Event) -> Bool { any(self.skip_read, i) }
   pub(package) fn is_auto(self, i: Event) -> Bool { any(self.auto, i) }
-  pub(package) fn is_resume(self, i: Event) -> Bool { any(self.resume, i) }
   pub(package) fn is_focus_next(self, i: Event) -> Bool { any(self.focus_next, i) }
   pub(package) fn is_focus_prev(self, i: Event) -> Bool { any(self.focus_prev, i) }
   pub(package) fn is_activate(self, i: Event) -> Bool { any(self.activate, i) }

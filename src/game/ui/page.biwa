@@ -80,6 +80,7 @@ impl Page {
     apply_id(id, self.id);
     reg.add(id, self.id, FALSE);
     set_visibility(id, FALSE);
+    reg.set_hidden(id, TRUE);
     apply_background(id, self.background);
     push_children(id, self.children, reg);
     id

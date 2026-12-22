@@ -5,7 +5,8 @@
 // - 葉の scene を始めるたびに、ドライバがその scene の記録 (`RunRecord`) を作る。中身は scene の id と版、
 //   先頭の `Game[S]` を直列化したもの (基点)、ドライバの続きのスタックの位置、`#-->` の行き先を取り直すための
 //   下の段の記録。
-// - scene の中では、チェックポイント (`>>`) の数・入力 (選択の番号)・各ページの本文を記録する。
+// - scene の中では、チェックポイント (`>>` と `#select`) の数・入力 (選択の番号)・各ページの記録 (`CheckpointRecord`) を記録する。
+// - バックログ (`Backlog`) は、通ったページの記録と、そのページから再開するための scene の記録を、scene をまたいで並べたもの。
 // - セーブは今の scene の記録と、今のチェックポイントの番号を書く。ロードはその scene の先頭の `Game[S]` に戻し、
 //   早送りで目的のチェックポイントまで再実行する (入力は記録の値を返す)。
 
@@ -36,15 +37,15 @@ import package::game::input::KeyBindings;
 import package::game::ui;
 import package::game::ui::Selector;
 import package::game::ui::SelectState;
-import package::game::save::SavedCheckpointRecord;
+import package::game::save::CheckpointRecord;
+import package::game::config::BacklogLimit;
+import package::game::backlog::BacklogEntry;
 
 // セーブファイルの印と形式の版。
 pub(package) fn save_magic() -> String { "biwa-save" }
 // 3: 見出し (`headline`) を、チェックポイントの記録 (`SavedCheckpointRecord`) に替えた。
-pub(package) fn save_format() -> Uint { 3 }
-
-// バックログで戻れるページの数 (今の scene と 1 つ前の scene の、新しいほうから)。
-fn backlog_limit() -> Uint { 64 }
+// 4: ページの記録を本文の文字列から `CheckpointRecord` に替えた (選択肢の文字と選んだ番号も残る)。
+pub(package) fn save_format() -> Uint { 4 }
 
 // scene の中の記録。
 [[serialize]]
@@ -53,8 +54,8 @@ pub(package) struct RunLog {
   checkpoints: Uint,
   // 入力 (選択の番号) の列。
   inputs: Vec[Uint],
-  // チェックポイントごとのページの本文 (バックログに使う)。
-  pages: Vec[String],
+  // チェックポイントごとのページの記録。
+  pages: Vec[CheckpointRecord],
 }
 
 impl RunLog {
@@ -112,7 +113,7 @@ pub(package) struct SaveFile {
   // 根の scene (`Game::exec` に渡したもの) の葉の id の列。ロードで違えば、先頭から始める。
   root: Vec[String],
   // セーブしたチェックポイントの記録 (本文と、選択肢ならその文字)。スロットの見出しに使う。
-  checkpoint_record: SavedCheckpointRecord,
+  checkpoint_record: CheckpointRecord,
   // セーブしたときの scene の記録。
   record: RunRecord,
   // セーブしたときのチェックポイント (その scene の何番目の `>>` で待っていたか)。
@@ -124,15 +125,20 @@ impl SaveFile {
   pub(package) fn record(self) -> RunRecord { self.record }
   pub(package) fn checkpoint(self) -> Uint { self.checkpoint }
   pub(package) fn history(self) -> Vec[HistoryItem] { self.history }
-  pub(package) fn checkpoint_record(self) -> SavedCheckpointRecord { self.checkpoint_record }
+  pub(package) fn checkpoint_record(self) -> CheckpointRecord { self.checkpoint_record }
   pub(package) fn root(self) -> Vec[String] { self.root }
+}
+
+// バックログの 1 ページ。`run` の scene の `checkpoint` 番目のチェックポイント。
+struct BacklogItem {
+  record: CheckpointRecord,
+  run: RunRecord,
+  checkpoint: Uint,
 }
 
 pub(package) struct Journal {
   // 今実行している scene の記録。
   current: Option[RunRecord],
-  // 1 つ前に終わった scene の記録 (バックログから戻るのに使う)。
-  previous: Option[RunRecord],
   // スタックの 1 段目以降を積んだ scene の記録。
   below: Vec[RunRecord],
   history: Vec[HistoryItem],
@@ -149,26 +155,30 @@ pub(package) struct Journal {
   prepared: Option[RunRecord],
   // ロードの要求 (`Game::load`)。
   pending_load: Option[SaveFile],
-  // 今のページの内容 (バックログから戻ったときに出し直す) と本文。
-  page: Vec[TextContent],
+  // 今のページの本文。
   page_text: String,
+  // チェックポイントで待っている (`checkpoint` の後、`clear_page` の前)。バックログの最後のページは今のページになる。
+  at_checkpoint: Bool,
+  // バックログ (古いほうから)。scene をまたいで残す。
+  backlog: Vec[BacklogItem],
+  // バックログに残す数 (`DeveloperConfig::backlog_limit`。ページを足すたびに受け取る)。
+  backlog_limit: BacklogLimit,
   // 既読: scene (`id#版`) ごとに、読んだチェックポイントの最大。プレイをまたいで `read.dat` に残す。読むまでは None。
   read: Option[Map[String, Uint]],
   // 既読のページを飛ばすモード (未読のページに着くと切れる)。
   skip_read: Bool,
   // オートモード (文字送りが終わったら、待ち時間の後に進む)。
   auto: Bool,
-  // `#select` で待っている間だけ、選択肢の文字 (`Selector::description`)。セーブの記録に書く。
-  selection: Option[Vec[Option[String]]],
 }
 
 impl Journal {
   pub(package) fn new() -> Self {
     Self {
-      current = None, previous = None, below = Vec::new(), history = Vec::new(),
+      current = None, below = Vec::new(), history = Vec::new(),
       replaying = FALSE, skipping = FALSE, replay_inputs = Vec::new(), replay_pos = 0, target = 0,
-      prepared = None, pending_load = None, page = Vec::new(), page_text = "",
-      read = None, skip_read = FALSE, auto = FALSE, selection = None,
+      prepared = None, pending_load = None, page_text = "", at_checkpoint = FALSE, backlog = Vec::new(),
+      backlog_limit = BacklogLimit::Unlimited,
+      read = None, skip_read = FALSE, auto = FALSE,
     }
   }
 
@@ -178,8 +188,8 @@ impl Journal {
 
   // 葉の scene を始める。ロードで用意した記録があればそれを使い、早送りを始める。
   pub(package) fn begin_leaf(self, id: String, version: Uint, base: Serialized, position: Vec[Uint]) {
-    // 選択の待ちを例外で抜けてきた (ロード) なら、その選択はもう出ていない。
-    self.selection = None;
+    // チェックポイントの待ちを例外で抜けてきた (ロード) なら、そのページはもう出ていない。
+    self.at_checkpoint = FALSE;
     match self.prepared {
       Some(record) => {
         self.prepared = None;
@@ -203,7 +213,6 @@ impl Journal {
   pub(package) fn end_leaf(self) {
     self.finish_replay();
     self.push_history(0);
-    self.previous = self.current;
     self.current = None;
   }
 
@@ -212,7 +221,7 @@ impl Journal {
     self.finish_replay();
     self.push_history(1);
     match self.current {
-      Some(r) => { self.below.push(r); self.previous = Some(r); },
+      Some(r) => { self.below.push(r); },
       None => {},
     }
     self.current = None;
@@ -288,16 +297,29 @@ impl Journal {
 
   // ページに内容を足した。
   pub(package) fn push_page(self, c: TextContent) {
-    self.page.push(c);
     self.page_text = self.page_text.concat(c.text());
   }
 
-  // チェックポイント (`>>`) に着いた。早送りを続けるなら TRUE (待たない)。
-  pub(package) fn checkpoint(self) -> Bool {
+  // チェックポイント `>>` に着いた。早送りを続けるなら TRUE (待たない)。
+  pub(package) fn checkpoint(self, limit: BacklogLimit) -> Bool {
+    self.reach_checkpoint(CheckpointRecord::Normal { message = self.page_text }, limit)
+  }
+
+  // チェックポイント `#select` に着いた (`selections` は選択肢ごとの文字)。早送りを続けるなら TRUE。
+  // 選んだら `record_choice` で番号を記録に入れる。
+  pub(package) fn checkpoint_selection(self, selections: Vec[Option[String]], limit: BacklogLimit) -> Bool {
+    let message: Option[String] = None;
+    if !self.page_text.is_empty() { message = Some(self.page_text); }
+    self.reach_checkpoint(CheckpointRecord::Selection { message = message, selections = selections, chosen = None }, limit)
+  }
+
+  fn reach_checkpoint(self, record: CheckpointRecord, limit: BacklogLimit) -> Bool {
     match self.current {
       Some(r) => {
         r.log.checkpoints = r.log.checkpoints + 1;
-        r.log.pages.push(self.page_text);
+        r.log.pages.push(record);
+        self.at_checkpoint = TRUE;
+        self.push_backlog(BacklogItem { record = record, run = r, checkpoint = r.log.checkpoints }, limit);
         if self.replaying {
           if self.target == 0 {
             TRUE
@@ -369,8 +391,75 @@ impl Journal {
   pub(package) fn set_skip_read(self, on: Bool) { self.skip_read = on; }
 
   pub(package) fn clear_page(self) {
-    self.page = Vec::new();
     self.page_text = "";
+    self.at_checkpoint = FALSE;
+  }
+
+  // バックログにページを足す。上限があれば古いものを捨てる (今待っているページは数えないので、1 つ多く持つ)。
+  fn push_backlog(self, item: BacklogItem, limit: BacklogLimit) {
+    self.backlog.push(item);
+    self.backlog_limit = limit;
+    match limit {
+      BacklogLimit::Unlimited => {},
+      BacklogLimit::Pages(n) => {
+        if self.backlog.len() > n + 1 {
+          let kept: Vec[BacklogItem] = Vec::new();
+          let i = self.backlog.len() - (n + 1);
+          while i < self.backlog.len() {
+            kept.push(self.backlog.get(i).unwrap());
+            i = i + 1;
+          }
+          self.backlog = kept;
+        }
+      },
+    }
+  }
+
+  // 今の選択肢 (`checkpoint_selection` の後) で `v` 番を選んだ。ページの記録とバックログに入れる。
+  pub(package) fn record_choice(self, v: Uint) {
+    match self.current {
+      Some(r) => {
+        let n = r.log.pages.len();
+        if n > 0 {
+          match r.log.pages.get(n - 1).unwrap() {
+            CheckpointRecord::Selection { message, selections, chosen = _ } => {
+              let chosen_record = CheckpointRecord::Selection { message = message, selections = selections, chosen = Some(v) };
+              r.log.pages.set(n - 1, chosen_record);
+              let m = self.backlog.len();
+              if m > 0 {
+                let last = self.backlog.get(m - 1).unwrap();
+                if last.checkpoint == n { last.record = chosen_record; }
+              }
+            },
+            _ => {},
+          }
+        }
+      },
+      None => {},
+    }
+  }
+
+  // バックログ (古いほうから)。今待っているページは入れない。
+  pub(package) fn backlog_entries(self, game_name: String, root: Vec[String]) -> Vec[BacklogEntry] {
+    let n = self.backlog.len();
+    if self.at_checkpoint && n > 0 { n = n - 1; }
+    let i: Uint = 0;
+    match self.backlog_limit {
+      BacklogLimit::Unlimited => {},
+      BacklogLimit::Pages(limit) => { if n > limit { i = n - limit; } },
+    }
+    let out: Vec[BacklogEntry] = Vec::new();
+    while i < n {
+      let item = self.backlog.get(i).unwrap();
+      let file = SaveFile {
+        magic = save_magic(), format = save_format(), game = game_name, root = root,
+        checkpoint_record = waiting_record(item.record),
+        record = item.run, checkpoint = item.checkpoint, history = Vec::new(),
+      };
+      out.push(BacklogEntry::new(item.record, file));
+      i = i + 1;
+    }
+    out
   }
 
   // 入力を記録する。再実行中なら記録の値を返す (記録が尽きていれば None。早送りもやめる)。
@@ -400,15 +489,22 @@ impl Journal {
     }
   }
 
-  // 今待っているチェックポイントの記録。`#select` で待っていれば選択肢の文字も入れる。
-  fn checkpoint_record(self) -> SavedCheckpointRecord {
-    match self.selection {
-      Some(selections) => {
-        let message: Option[String] = None;
-        if !self.page_text.is_empty() { message = Some(self.page_text); }
-        SavedCheckpointRecord::Selection { message = message, selections = selections }
-      },
-      None => SavedCheckpointRecord::Normal { message = self.page_text },
+  // 今待っているところの記録。チェックポイントで待っていればそのページの記録 (選択肢なら、まだ選んでいない)。
+  // 演出の終わりを待っている (`await_synced`) などページの途中なら、ここまでの本文。
+  fn checkpoint_record(self) -> CheckpointRecord {
+    let fallback = CheckpointRecord::Normal { message = self.page_text };
+    if self.at_checkpoint {
+      match self.current {
+        Some(r) => {
+          match r.log.pages.get(r.log.pages.len() - 1) {
+            Some(record) => waiting_record(record),
+            None => fallback,
+          }
+        },
+        None => fallback,
+      }
+    } else {
+      fallback
     }
   }
 
@@ -447,6 +543,16 @@ impl Journal {
       }),
       None => None,
     }
+  }
+}
+
+// そのチェックポイントで待っているところの記録 (選択肢なら、選んだ番号を外す)。
+fn waiting_record(record: CheckpointRecord) -> CheckpointRecord {
+  match record {
+    CheckpointRecord::Selection { message, selections, chosen = _ } => {
+      CheckpointRecord::Selection { message = message, selections = selections, chosen = None }
+    },
+    _ => record,
   }
 }
 
@@ -584,7 +690,7 @@ fn next_checkpoint_input[S](game: Game[S]) -> Event {
   }
 }
 
-// `>>` で待つ。進む入力で戻る。待っている間に、バックログ・既読を飛ばす・オートと、UI のイベントを扱う。
+// `>>` で待つ。進む入力で戻る。待っている間に、既読を飛ばす・オートと、UI のイベント (バックログ・セーブなどの Page) を扱う。
 pub(package) fn wait_at_checkpoint[S](game: Game[S]) {
   let waiting = TRUE;
   while waiting {
@@ -602,17 +708,13 @@ pub(package) fn wait_at_checkpoint[S](game: Game[S]) {
           game.journal.auto = FALSE;
           if advance_or_complete(game) { waiting = FALSE; }
         } else {
-          if b.is_back(input) {
-            backlog(game);
+          if b.is_skip_read(input) {
+            // 既読を飛ばすモードを始める (このページから進む)。
+            game.journal.set_skip_read(TRUE);
+            waiting = FALSE;
           } else {
-            if b.is_skip_read(input) {
-              // 既読を飛ばすモードを始める (このページから進む)。
-              game.journal.set_skip_read(TRUE);
-              waiting = FALSE;
-            } else {
-              if b.is_auto(input) {
-                game.journal.auto = TRUE;
-              }
+            if b.is_auto(input) {
+              game.journal.auto = TRUE;
             }
           }
         }
@@ -631,90 +733,6 @@ pub(package) fn await_synced[S](game: Game[S]) {
   }
 }
 
-// バックログのページ。
-struct BacklogEntry {
-  text: String,
-  record: RunRecord,
-  checkpoint: Uint,
-}
-
-// 1 つ前の scene と今の scene のページ (今のページは除く)。新しいほうから最大 `backlog_limit()` 個。
-fn backlog_pages[S](game: Game[S]) -> Vec[BacklogEntry] {
-  let all: Vec[BacklogEntry] = Vec::new();
-  match game.journal.previous {
-    Some(r) => { push_entries(all, r, r.log.pages.len()); },
-    None => {},
-  }
-  match game.journal.current {
-    Some(r) => {
-      // 最後のページは今見ているもの。
-      let n = r.log.pages.len();
-      if n > 0 { push_entries(all, r, n - 1); }
-    },
-    None => {},
-  }
-  let out: Vec[BacklogEntry] = Vec::new();
-  let start: Uint = 0;
-  if all.len() > backlog_limit() { start = all.len() - backlog_limit(); }
-  let i = start;
-  while i < all.len() {
-    out.push(all.get(i).unwrap());
-    i = i + 1;
-  }
-  out
-}
-
-fn push_entries(out: Vec[BacklogEntry], r: RunRecord, count: Uint) {
-  let i = 0;
-  while i < count {
-    out.push(BacklogEntry { text = r.log.pages.get(i).unwrap(), record = r, checkpoint = i + 1 });
-    i = i + 1;
-  }
-}
-
-
-// バックログ。前へ・次へでページを移り、再開のキーでそのページから再開する。進むで戻る。
-fn backlog[S](game: Game[S]) {
-  let pages = backlog_pages(game);
-  let n = pages.len();
-  if n != 0 {
-    let i = n - 1;
-    let open = TRUE;
-    while open {
-      let entry = pages.get(i).unwrap();
-      show_lines(game, Vec::vec("バックログ  ".concat(uint_to_string(i + 1)).concat(" / ").concat(uint_to_string(n))));
-      push_line(game, entry.text);
-      game.window.message_area().flush();
-      let input = wait_any(game);
-      let b = bindings(game);
-      if b.is_back(input) {
-        if i > 0 { i = i - 1; }
-      } else {
-        if b.is_forward(input) {
-          if i + 1 < n { i = i + 1; } else { open = FALSE; }
-        } else {
-          if b.is_advance(input) {
-            open = FALSE;
-          } else {
-            if b.is_resume(input) {
-              match game.journal.snapshot(game.name, game.window.session().root()) {
-                Some(save) => {
-                  save.record = entry.record;
-                  save.checkpoint = entry.checkpoint;
-                  save.history = Vec::new();
-                  throw_load(save);
-                }
-                None => {}
-              }
-            }
-          }
-        }
-      }
-    }
-    restore_page(game);
-  }
-}
-
 // ---- 選択 (`#select`。`docs/select.md`) ----
 
 // `#select { e0 => { .. } e1 => { .. } }` の展開先。選んだ番号 (0 から) を返す。
@@ -723,14 +741,21 @@ fn backlog[S](game: Game[S]) {
 // ロードの早送りでは選択肢を出さず、記録の番号を返す。
 [[lang="selection_wait"]]
 fn selection_wait[S](game: Game[S], selectors: dyn Selector...) -> Uint {
-  game.journal.checkpoint();
+  let all = Vec::vec(selectors...);
+  // 選択肢の文字は、早送りでも記録に入れる (バックログとセーブの見出しに使う)。
+  let descriptions: Vec[Option[String]] = Vec::new();
+  for s in all {
+    descriptions.push(s.description());
+  }
+  game.journal.checkpoint_selection(descriptions, game.window.config().dev().backlog_limit());
   game.journal.mark_read();
   // 問いの文 (`#select` の前に積んだ本文) を出す。
   game.window.message_area().flush();
-  let chosen = match game.journal.replayed_choice(selectors.len()) {
+  let chosen = match game.journal.replayed_choice(all.len()) {
     Some(v) => v,
-    None => wait_selection(game, Vec::vec(selectors...)),
+    None => wait_selection(game, all),
   };
+  game.journal.record_choice(chosen);
   // ここからは `>>` で進んだときと同じ (ボイスを止め、ページを閉じる)。
   if !game.window.config().user().voice_continues() {
     game.window.sound().buses().voice().stop_all(Duration::ms(0));
@@ -743,7 +768,7 @@ fn selection_wait[S](game: Game[S], selectors: dyn Selector...) -> Uint {
 // 選択肢を出し、どれかが押されるまで待つ。
 //
 // 待っている間も UI のイベント (メニューの Page・セーブ・ロード・設定・閉じる) は `next_game_event` が扱う。
-// 「進む」の入力と選択肢の外のクリックでは進まない。バックログは開ける (開いている間は選択肢を畳む)。
+// 「進む」の入力と選択肢の外のクリックでは進まない。
 // キーでも選べる: focus の移動 (既定は矢印と Tab) で選択肢に focus を移し、押す (Enter・Space)。
 // focus の移動は `ui::dispatch` が行い、focus の無いときは最初 (前なら最後) の選択肢から始まる。
 fn wait_selection[S](game: Game[S], selectors: Vec[dyn Selector]) -> Uint {
@@ -751,60 +776,17 @@ fn wait_selection[S](game: Game[S], selectors: Vec[dyn Selector]) -> Uint {
   game.journal.set_skip_read(FALSE);
   game.journal.auto = FALSE;
 
-  let descriptions: Vec[Option[String]] = Vec::new();
-  for s in selectors {
-    descriptions.push(s.description());
-  }
-  game.journal.selection = Some(descriptions);
-
   let window = game.window;
   let area = window.selector_area();
   let state = SelectState::new();
   area.show(window.registry(), selectors, state);
   while state.chosen().is_none() {
-    match next_game_event(game, None, runtime::timeline::mask_user()) {
-      Some(input) => {
-        if bindings(game).is_back(input) {
-          area.set_shown(window.registry(), FALSE);
-          backlog(game);
-          area.set_shown(window.registry(), TRUE);
-        }
-      },
-      None => {},
-    }
+    // ゲームの入力 (進むなど) は選択肢では使わない。
+    next_game_event(game, None, runtime::timeline::mask_user());
   }
   area.clear(window.registry());
-  game.journal.selection = None;
 
   let v = state.chosen().unwrap();
   game.journal.record_input(v);
   v
-}
-
-// ---- メッセージ欄に出す ----
-
-fn show_lines[S](game: Game[S], lines: Vec[String]) {
-  game.window.message_area().clear();
-  let i = 0;
-  while i < lines.len() {
-    push_line(game, lines.get(i).unwrap());
-    i = i + 1;
-  }
-  game.window.message_area().flush();
-}
-
-fn push_line[S](game: Game[S], line: String) {
-  content::push_instant(game, line.concat("\n"));
-}
-
-// バックログから戻ったときに、今のページを出し直す。
-fn restore_page[S](game: Game[S]) {
-  game.window.message_area().clear();
-  let page = game.journal.page;
-  let i = 0;
-  while i < page.len() {
-    content::push_instant_content(game, page.get(i).unwrap());
-    i = i + 1;
-  }
-  game.window.message_area().flush();
 }

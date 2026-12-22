@@ -41,6 +41,7 @@ impl Layers {
     let id = runtime::ui::ui_create(self.into());
     apply_id(id, self.id);
     reg.add(id, self.id, FALSE);
+    reg.set_container(id);
     push_children(id, self.children, reg);
     id
   }

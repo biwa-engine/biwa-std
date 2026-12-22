@@ -149,7 +149,7 @@ fn content_push[C: Into[Content], S](game: Game[S], content: C) {
   let c: Content = content.into();
   match c {
     Content::Text(text) => {
-      // バックログとメニューから戻ったときのために、ページの内容を覚えておく。
+      // ページの本文を覚えておく (バックログとセーブの見出しに使う)。
       game.journal.push_page(text);
       game.window.message_area().push_text(
         text.text,
@@ -167,7 +167,7 @@ fn content_push[C: Into[Content], S](game: Game[S], content: C) {
 fn content_flush_and_wait[S](game: Game[S]) {
   // チェックポイント。ロードの再実行で目的のチェックポイントより前なら、待たずに進む (早送り)。
   // 目的のチェックポイントに着いたら早送りをやめるので、このページは普通に出る。
-  let skipping = game.journal.checkpoint();
+  let skipping = game.journal.checkpoint(game.window.config().dev().backlog_limit());
   // 既読のページを飛ばすモード: 既読なら待たない。未読のページに着いたらモードを切る。
   let read = game.journal.mark_read();
   if !skipping && game.journal.is_skipping_read() {
@@ -179,7 +179,7 @@ fn content_flush_and_wait[S](game: Game[S]) {
   }
   game.window.message_area().flush();
   if !skipping {
-    // 進む入力まで待つ。待っている間のセーブ・ロード・バックログ・メニューは journal が扱う。
+    // 進む入力まで待つ。待っている間の UI のイベント (セーブ・ロード・バックログ・メニューの Page) は journal が扱う。
     journal::wait_at_checkpoint(game);
   }
   // ボイスは `>>` で止める (止めるのは std。エンジンはクリックで音を止めない)。
@@ -192,22 +192,6 @@ fn content_flush_and_wait[S](game: Game[S]) {
   // 変更がコンパイラと std に閉じるようにするための切り分けである。
   game.window.message_area().clear();
   game.journal.clear_page();
-}
-
-// 文字送りをせずに出す (メニュー・バックログ・選択肢)。
-pub(package) fn push_instant[S](game: Game[S], text: String) {
-  push_instant_content(game, TextContent::plain(text));
-}
-
-pub(package) fn push_instant_content[S](game: Game[S], c: TextContent) {
-  game.window.message_area().push_text(
-    c.text,
-    100000.0,
-    resolved_size(game.window.config(), c.size),
-    c.weight,
-    resolved_color(game.window.config(), c.color),
-    c.font,
-  );
 }
 
 // ---- 設定の解決 ----

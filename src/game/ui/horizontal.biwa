@@ -25,6 +25,7 @@ import package::game::ui::Justify;
 import package::game::ui::TextAlign;
 import package::game::ui::TextOverflow;
 import package::game::ui::UiRegistry;
+import package::game::ui::UiHandle;
 import package::game::runtime;
 
 // 子を水平に並べる Layout Element。
@@ -171,6 +172,10 @@ impl Horizontal {
   pub fn transition(self, t: UiTransition, states: UiState...) -> Self { self.extra.add_transition(t, Vec::vec(states...)); self }
   // ポインタが乗った (値が TRUE)・離れた (FALSE) ときに呼ぶ。子に乗っていても乗っていると数える。
   pub fn on_hover(self, f: fn(WindowHandle, UiEvent[Bool])) -> Self { self.extra.on_hover = Some(f); self }
+  // 見えるようになったときに呼ぶ (入っている Page・ScenePage を見せたときと、隠れていたこの要素か祖先を
+  // 見せたとき。見えている間は呼び直さない)。同じ画面の中では親が先で、Page の `on_load` より前に呼ぶ。
+  // 数が変わる中身 (バックログの一覧など) を、受け取った自分の手綱の `set_children` で組むのに使う。
+  pub fn on_load(self, f: fn(WindowHandle, UiHandle)) -> Self { self.extra.on_load = Some(f); self }
   // 押せなくする (`UiState::Disabled`)。押しても何も起こらず、hover・focus も付かない。
   pub fn disabled(self, value: Bool) -> Self { self.extra.disabled = value; self }
 
@@ -178,6 +183,7 @@ impl Horizontal {
     let id = runtime::ui::ui_create(self.into());
     apply_id(id, self.id);
     reg.add(id, self.id, TRUE);
+    reg.set_container(id);
     apply_extra(id, self.extra);
     apply_states(reg, id, self.extra);
     apply_layout_properties(
