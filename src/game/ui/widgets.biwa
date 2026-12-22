@@ -36,6 +36,7 @@ import package::game::ui::Behavior;
 import package::game::ui::WindowHandle;
 import package::game::ui::ui_event;
 import package::game::ui::apply_id;
+import package::game::ui::UiState;
 import package::game::runtime;
 
 fn set(id: UiId, prop: UiProperty) {
@@ -161,8 +162,10 @@ impl Checkbox {
     let off_look = match self.off_look { Some(l) => l, None => default_look(self.size, FALSE) };
     let id = outer(reg, runtime::ui::ui_create_box(), self.id);
     let looks = make_switch(reg, id, on_look, off_look, self.checked);
+    // 押せる外側の要素に `UiState::Checked` を付ける。
+    runtime::ui::ui_set_state(id, UiState::Checked, self.checked);
     reg.set_behavior(id, Behavior::Checkbox(CheckboxState {
-      checked = self.checked, looks = looks, id = self.id, on_change = self.on_change,
+      ui = id, checked = self.checked, looks = looks, id = self.id, on_change = self.on_change,
     }));
     id
   }
@@ -173,6 +176,7 @@ impl Checkbox: Into[UiElement] {
 }
 
 pub(package) struct CheckboxState {
+  ui: UiId,
   checked: Bool,
   looks: LookSwitch,
   id: Option[String],
@@ -182,6 +186,7 @@ pub(package) struct CheckboxState {
 pub(package) fn toggle(window: WindowHandle, s: CheckboxState) {
   s.checked = !s.checked;
   set_switch(s.looks, s.checked);
+  runtime::ui::ui_set_state(s.ui, UiState::Checked, s.checked);
   match s.on_change {
     Some(f) => { f(window, ui_event(s.id, s.checked)); },
     None => {},
@@ -237,7 +242,7 @@ impl RadioGroup {
     let off_look = match self.off_look { Some(l) => l, None => default_radio_look(self.text_size, FALSE) };
     let id = outer(reg, runtime::ui::ui_create_vertical(), self.id);
     set_font(id, self.text_font);
-    let state = RadioState { selected = self.selected, marks = Vec::new(), id = self.id, on_change = self.on_change };
+    let state = RadioState { selected = self.selected, marks = Vec::new(), rows = Vec::new(), id = self.id, on_change = self.on_change };
     let i = 0;
     while i < self.options.len() {
       let row = runtime::ui::ui_create_horizontal();
@@ -252,6 +257,9 @@ impl RadioGroup {
       push(reg, row, mark);
       push(reg, row, label);
       reg.set_behavior(row, Behavior::Radio(state, i));
+      // 選ばれている項目 (押せる行) に `UiState::Checked` を付ける。
+      if i == self.selected { runtime::ui::ui_set_state(row, UiState::Checked, TRUE); }
+      state.rows.push(row);
       push(reg, id, row);
       i = i + 1;
     }
@@ -266,6 +274,8 @@ impl RadioGroup: Into[UiElement] {
 pub(package) struct RadioState {
   selected: Uint,
   marks: Vec[LookSwitch],
+  // 項目ごとの押せる行。
+  rows: Vec[UiId],
   id: Option[String],
   on_change: Option[fn(WindowHandle, UiEvent[Uint])],
 }
@@ -274,6 +284,8 @@ pub(package) fn select_radio(window: WindowHandle, s: RadioState, index: Uint) {
   if s.selected != index {
     set_switch(s.marks.get(s.selected).unwrap(), FALSE);
     set_switch(s.marks.get(index).unwrap(), TRUE);
+    runtime::ui::ui_set_state(s.rows.get(s.selected).unwrap(), UiState::Checked, FALSE);
+    runtime::ui::ui_set_state(s.rows.get(index).unwrap(), UiState::Checked, TRUE);
     s.selected = index;
     match s.on_change {
       Some(f) => { f(window, ui_event(s.id, index)); },

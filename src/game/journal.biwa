@@ -505,7 +505,8 @@ pub(package) fn caught_save() -> SaveFile {{
 // ---- チェックポイントでの待ち (中断中の UI) ----
 //
 // 入力と意味の対応は `KeyBindings` (プレイヤーの設定) が決める。既定:
-// 進む (左クリック・Enter・Space)、既読を飛ばす (K)、オート (A)、バックログ (ホイール上・↑)。
+// 進む (左クリック・Enter・Space)、既読を飛ばす (K)、オート (A)、バックログ (ホイール上・PageUp)。
+// UI の focus (矢印・Tab で移し、Enter・Space で押す。Escape で外す) は `ui::dispatch` が先に受け取る。
 // セーブ・ロード・メニューはゲームが UI の Page で作る。
 //
 // 待ちはすべて `wait_game` を通る。押された UI の要素はここで配り (`ui::dispatch`)、ハンドラが予約した遷移もここで行う。
@@ -575,7 +576,8 @@ fn next_checkpoint_input[S](game: Game[S]) -> Event {
     if game.window.message_area().is_revealing() {
       wait_with_notify(game)
     } else {
-      wait_game(game, Some(game.window.config().user().auto_wait()), runtime::timeline::mask_user())
+      // Hover は待たない (来るたびに待ち時間が始めからになってしまう)。ランタイムが溜めておき、次の待ちで配る。
+      wait_game(game, Some(game.window.config().user().auto_wait()), runtime::timeline::mask_user() - runtime::timeline::mask_hover())
     }
   } else {
     wait_any(game)
@@ -742,7 +744,8 @@ fn selection_wait[S](game: Game[S], selectors: dyn Selector...) -> Uint {
 //
 // 待っている間も UI のイベント (メニューの Page・セーブ・ロード・設定・閉じる) は `next_game_event` が扱う。
 // 「進む」の入力と選択肢の外のクリックでは進まない。バックログは開ける (開いている間は選択肢を畳む)。
-// キーで選ぶ操作は、UI に focus の仕組みを入れるときに足す。
+// キーでも選べる: focus の移動 (既定は矢印と Tab) で選択肢に focus を移し、押す (Enter・Space)。
+// focus の移動は `ui::dispatch` が行い、focus の無いときは最初 (前なら最後) の選択肢から始まる。
 fn wait_selection[S](game: Game[S], selectors: Vec[dyn Selector]) -> Uint {
   // 既読スキップとオートは選択肢で止める。
   game.journal.set_skip_read(FALSE);
@@ -762,9 +765,9 @@ fn wait_selection[S](game: Game[S], selectors: Vec[dyn Selector]) -> Uint {
     match next_game_event(game, None, runtime::timeline::mask_user()) {
       Some(input) => {
         if bindings(game).is_back(input) {
-          area.set_shown(FALSE);
+          area.set_shown(window.registry(), FALSE);
           backlog(game);
-          area.set_shown(TRUE);
+          area.set_shown(window.registry(), TRUE);
         }
       },
       None => {},

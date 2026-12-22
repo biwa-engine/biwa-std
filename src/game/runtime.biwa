@@ -68,8 +68,10 @@ pub(package) mod fs;
 
   ;; UI Element (docs/ui-api.md)。kind の番号は engine の `api/ui.ts` が正。
   (import "biwa:engine" "sys_ui_create" (func $sys_ui_create (param i32) (result i32)))
-  (import "biwa:engine" "sys_ui_set_property" (func $sys_ui_set_property (param i32 i32 i32 i32 i32 i32 i32 i32 f32)))
-  (import "biwa:engine" "sys_ui_set_property_with_string" (func $sys_ui_set_property_with_string (param i32 i32 i32 i32 f32 i32 i32)))
+  ;; (ui, state, kind, u1, u2, u3, u4, i1, i2, f)。文字列の property は (ptr, len) を u1 / u2 に入れる (ABI 10)。
+  (import "biwa:engine" "sys_ui_set_property" (func $sys_ui_set_property (param i32 i32 i32 i32 i32 i32 i32 i32 i32 f32)))
+  ;; std が持つ状態 (focus・disabled・checked) を付け外しする (ABI 10)。
+  (import "biwa:engine" "sys_ui_set_state" (func $sys_ui_set_state (param i32 i32 i32)))
   (import "biwa:engine" "sys_ui_push_child" (func $sys_ui_push_child (param i32 i32)))
   ;; Element を子孫ごと木から外して捨てる (ABI 9)。
   (import "biwa:engine" "sys_ui_delete" (func $sys_ui_delete (param i32)))
@@ -115,6 +117,8 @@ pub(package) mod fs;
   (global $biwa.event_b (mut i32) (i32.const 0))
   (global $biwa.event_x (mut f32) (f32.const 0))
   (global $biwa.event_y (mut f32) (f32.const 0))
+  ;; 押されている修飾キー (`game::runtime::timeline` が KeyDown / KeyUp から覚える。shift 1・ctrl 2・alt 4・meta 8 の和)。
+  (global $biwa.modifiers (mut i32) (i32.const 0))
 }}
 
 

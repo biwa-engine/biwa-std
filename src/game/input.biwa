@@ -14,6 +14,7 @@ import package::game::canvas::Cx;
 import package::game::canvas::Cy;
 import package::game::ui::UiId;
 import package::game::event::Event;
+import package::game::runtime;
 
 pub enum MouseButton {
   Left,
@@ -53,10 +54,30 @@ pub enum ClickTarget {
   CanvasObject(Uint),
 }
 
+// 修飾キー (Shift・Ctrl・Alt・Meta) の組み合わせ。左右は区別しない。
+//
+// ```biwa
+// Trigger::KeyWith(InputKey::Tab, Modifiers::none().shift())
+// ```
+pub struct Modifiers {
+  bits: Uint,
+}
+
+impl Modifiers {
+  // 修飾キーを押していない。
+  pub fn none() -> Self { Self { bits = 0 } }
+  pub fn shift(self) -> Self { Self { bits = self.bits | 1 } }
+  pub fn ctrl(self) -> Self { Self { bits = self.bits | 2 } }
+  pub fn alt(self) -> Self { Self { bits = self.bits | 4 } }
+  pub fn meta(self) -> Self { Self { bits = self.bits | 8 } }
+}
+
 // 入力と意味の対応の 1 つ。
 pub enum Trigger {
-  // キーを押す (繰り返しは含めない)。
+  // キーを押す (繰り返しは含めない)。修飾キーを押していないときだけ (`KeyWith(key, Modifiers::none())` と同じ)。
   Key(InputKey),
+  // 修飾キーをちょうどその組み合わせで押しながら、キーを押す (繰り返しは含めない)。
+  KeyWith(InputKey, Modifiers),
   // ボタンを押す。
   Click(MouseButton),
   WheelUp,
@@ -66,12 +87,8 @@ pub enum Trigger {
 impl Trigger {
   pub(package) fn matches(self, input: Event) -> Bool {
     match self {
-      Trigger::Key(k) => {
-        match input {
-          Event::KeyDown { key = key, repeat = repeat } => !repeat && key.is(k),
-          _ => FALSE,
-        }
-      },
+      Trigger::Key(k) => key_matches(input, k, 0),
+      Trigger::KeyWith(k, m) => key_matches(input, k, m.bits),
       Trigger::Click(b) => {
         match input {
           Event::ClickDown { button = button, target = _t, x = _x, y = _y } => button.raw() == b.raw(),
@@ -94,6 +111,16 @@ impl Trigger {
   }
 }
 
+// キーを押した (繰り返しではない) ときで、押されている修飾キーがちょうど `modifiers` か。
+fn key_matches(input: Event, k: InputKey, modifiers: Uint) -> Bool {
+  match input {
+    Event::KeyDown { key = key, repeat = repeat } => {
+      !repeat && key.is(k) && runtime::timeline::timeline_modifiers() == modifiers
+    },
+    _ => FALSE,
+  }
+}
+
 // 入力と意味の対応。それぞれの意味に、それを起こす入力の列を持つ。
 //
 // セーブ・ロード・メニューは割り当てない。それらはゲームが UI の Page で作る (`WindowHandle::load_page`)。
@@ -110,6 +137,13 @@ pub struct KeyBindings {
   auto: Vec[Trigger],
   // バックログのページから再開する。
   resume: Vec[Trigger],
+  // UI の focus を次の要素・前の要素へ移す (木の順。端では反対の端へ回る)。
+  focus_next: Vec[Trigger],
+  focus_prev: Vec[Trigger],
+  // focus のある要素を押す (focus が無ければ、この入力は他の意味 (進むなど) に使われる)。
+  activate: Vec[Trigger],
+  // focus を外す。
+  unfocus: Vec[Trigger],
 }
 
 impl KeyBindings {
@@ -120,11 +154,18 @@ impl KeyBindings {
     advance.push(Trigger::Key(InputKey::Space));
     advance.push(Trigger::Key(InputKey::NumpadEnter));
     let back: Vec[Trigger] = Vec::vec(Trigger::WheelUp);
-    back.push(Trigger::Key(InputKey::ArrowUp));
     back.push(Trigger::Key(InputKey::PageUp));
     let forward: Vec[Trigger] = Vec::vec(Trigger::WheelDown);
-    forward.push(Trigger::Key(InputKey::ArrowDown));
     forward.push(Trigger::Key(InputKey::PageDown));
+    let focus_next: Vec[Trigger] = Vec::vec(Trigger::Key(InputKey::Tab));
+    focus_next.push(Trigger::Key(InputKey::ArrowDown));
+    focus_next.push(Trigger::Key(InputKey::ArrowRight));
+    let focus_prev: Vec[Trigger] = Vec::vec(Trigger::KeyWith(InputKey::Tab, Modifiers::none().shift()));
+    focus_prev.push(Trigger::Key(InputKey::ArrowUp));
+    focus_prev.push(Trigger::Key(InputKey::ArrowLeft));
+    let activate: Vec[Trigger] = Vec::vec(Trigger::Key(InputKey::Enter));
+    activate.push(Trigger::Key(InputKey::Space));
+    activate.push(Trigger::Key(InputKey::NumpadEnter));
     Self {
       advance = advance,
       back = back,
@@ -132,6 +173,10 @@ impl KeyBindings {
       skip_read = Vec::vec(Trigger::Key(InputKey::K)),
       auto = Vec::vec(Trigger::Key(InputKey::A)),
       resume = Vec::vec(Trigger::Key(InputKey::J)),
+      focus_next = focus_next,
+      focus_prev = focus_prev,
+      activate = activate,
+      unfocus = Vec::vec(Trigger::Key(InputKey::Escape)),
     }
   }
 
@@ -141,6 +186,10 @@ impl KeyBindings {
   pub fn with_skip_read(self, v: Vec[Trigger]) -> Self { self.skip_read = v; self }
   pub fn with_auto(self, v: Vec[Trigger]) -> Self { self.auto = v; self }
   pub fn with_resume(self, v: Vec[Trigger]) -> Self { self.resume = v; self }
+  pub fn with_focus_next(self, v: Vec[Trigger]) -> Self { self.focus_next = v; self }
+  pub fn with_focus_prev(self, v: Vec[Trigger]) -> Self { self.focus_prev = v; self }
+  pub fn with_activate(self, v: Vec[Trigger]) -> Self { self.activate = v; self }
+  pub fn with_unfocus(self, v: Vec[Trigger]) -> Self { self.unfocus = v; self }
 
   pub(package) fn is_advance(self, i: Event) -> Bool { any(self.advance, i) }
   pub(package) fn is_back(self, i: Event) -> Bool { any(self.back, i) }
@@ -148,6 +197,10 @@ impl KeyBindings {
   pub(package) fn is_skip_read(self, i: Event) -> Bool { any(self.skip_read, i) }
   pub(package) fn is_auto(self, i: Event) -> Bool { any(self.auto, i) }
   pub(package) fn is_resume(self, i: Event) -> Bool { any(self.resume, i) }
+  pub(package) fn is_focus_next(self, i: Event) -> Bool { any(self.focus_next, i) }
+  pub(package) fn is_focus_prev(self, i: Event) -> Bool { any(self.focus_prev, i) }
+  pub(package) fn is_activate(self, i: Event) -> Bool { any(self.activate, i) }
+  pub(package) fn is_unfocus(self, i: Event) -> Bool { any(self.unfocus, i) }
 }
 
 fn any(triggers: Vec[Trigger], input: Event) -> Bool {
