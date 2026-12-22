@@ -6,7 +6,7 @@
 //   先頭の `Game[S]` を直列化したもの (基点)、ドライバの続きのスタックの位置、`#-->` の行き先を取り直すための
 //   下の段の記録。
 // - scene の中では、チェックポイント (`>>` と `#select`) の数・入力 (選択の番号)・各ページの記録 (`CheckpointRecord`) を記録する。
-// - バックログ (`Backlog`) は、通ったページの記録と、そのページから再開するための scene の記録を、scene をまたいで並べたもの。
+// - バックログ (`Backlog`) は、通ったチェックポイントの記録と、そこから再開するための scene の記録を、scene をまたいで並べたもの。
 // - セーブは今の scene の記録と、今のチェックポイントの番号を書く。ロードはその scene の先頭の `Game[S]` に戻し、
 //   早送りで目的のチェックポイントまで再実行する (入力は記録の値を返す)。
 
@@ -129,7 +129,7 @@ impl SaveFile {
   pub(package) fn root(self) -> Vec[String] { self.root }
 }
 
-// バックログの 1 ページ。`run` の scene の `checkpoint` 番目のチェックポイント。
+// バックログのチェックポイント 1 つ。`run` の scene の `checkpoint` 番目。
 struct BacklogItem {
   record: CheckpointRecord,
   run: RunRecord,
@@ -157,11 +157,11 @@ pub(package) struct Journal {
   pending_load: Option[SaveFile],
   // 今のページの本文。
   page_text: String,
-  // チェックポイントで待っている (`checkpoint` の後、`clear_page` の前)。バックログの最後のページは今のページになる。
+  // チェックポイントで待っている (`checkpoint` の後、`clear_page` の前)。バックログの最後は今待っているチェックポイントになる。
   at_checkpoint: Bool,
   // バックログ (古いほうから)。scene をまたいで残す。
   backlog: Vec[BacklogItem],
-  // バックログに残す数 (`DeveloperConfig::backlog_limit`。ページを足すたびに受け取る)。
+  // バックログに残す数 (`DeveloperConfig::backlog_limit`。チェックポイントを足すたびに受け取る)。
   backlog_limit: BacklogLimit,
   // 既読: scene (`id#版`) ごとに、読んだチェックポイントの最大。プレイをまたいで `read.dat` に残す。読むまでは None。
   read: Option[Map[String, Uint]],
@@ -395,13 +395,13 @@ impl Journal {
     self.at_checkpoint = FALSE;
   }
 
-  // バックログにページを足す。上限があれば古いものを捨てる (今待っているページは数えないので、1 つ多く持つ)。
+  // バックログにチェックポイントを足す。上限があれば古いものを捨てる (今待っているものは数えないので、1 つ多く持つ)。
   fn push_backlog(self, item: BacklogItem, limit: BacklogLimit) {
     self.backlog.push(item);
     self.backlog_limit = limit;
     match limit {
       BacklogLimit::Unlimited => {},
-      BacklogLimit::Pages(n) => {
+      BacklogLimit::Checkpoints(n) => {
         if self.backlog.len() > n + 1 {
           let kept: Vec[BacklogItem] = Vec::new();
           let i = self.backlog.len() - (n + 1);
@@ -439,14 +439,14 @@ impl Journal {
     }
   }
 
-  // バックログ (古いほうから)。今待っているページは入れない。
+  // バックログ (古いほうから)。今待っているチェックポイントは入れない。
   pub(package) fn backlog_entries(self, game_name: String, root: Vec[String]) -> Vec[BacklogEntry] {
     let n = self.backlog.len();
     if self.at_checkpoint && n > 0 { n = n - 1; }
     let i: Uint = 0;
     match self.backlog_limit {
       BacklogLimit::Unlimited => {},
-      BacklogLimit::Pages(limit) => { if n > limit { i = n - limit; } },
+      BacklogLimit::Checkpoints(limit) => { if n > limit { i = n - limit; } },
     }
     let out: Vec[BacklogEntry] = Vec::new();
     while i < n {

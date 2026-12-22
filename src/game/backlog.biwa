@@ -2,7 +2,7 @@
 //
 // 見せ方はゲームが UI で作る。たとえば一覧を組む要素の `on_load` で `window.backlog().entries()` を読み、
 // `UiHandle::set_children` で行を並べ、行を押したら `window.load_scene_page(Some(entry.resume_point()))` で
-// そのページから再開する。
+// そのチェックポイントから再開する。
 //
 // ```biwa
 // Vertical::new().on_load(fn (window: WindowHandle, list: UiHandle) {
@@ -30,16 +30,16 @@ impl Backlog {
     Self { window = window }
   }
 
-  // 通ったページ。古いほうから並ぶ。今待っているページは入らない。ゲームの外では空。
+  // 通ったチェックポイント。古いほうから並ぶ。今待っているチェックポイントは入らない。ゲームの外では空。
   //
   // 残す数は `DeveloperConfig::with_backlog_limit` で決まる。ロードすると、ロードした scene の先頭から
-  // 数え直す (それより前のページはセーブに書かない)。
+  // 数え直す (それより前のチェックポイントはセーブに書かない)。
   pub fn entries(self) -> Vec[BacklogEntry] {
     self.window.session().backlog_entries()
   }
 }
 
-// バックログの 1 ページ。
+// バックログのチェックポイント 1 つ。
 pub struct BacklogEntry {
   record: CheckpointRecord,
   resume: SaveFile,
@@ -50,13 +50,13 @@ impl BacklogEntry {
     Self { record = record, resume = resume }
   }
 
-  // そのページの記録。選択肢なら、選んだ番号 (`chosen`) も入る。
+  // そのチェックポイントの記録。選択肢なら、選んだ番号 (`chosen`) も入る。
   pub fn record(self) -> CheckpointRecord {
     self.record
   }
 
-  // そのページから再開するためのセーブ。`window.load_scene_page(Some(..))` に渡すと、そのページまで戻る
-  // (ロードと同じく、その scene の先頭から早送りで再実行する)。選択肢のページなら、選ぶところに戻る。
+  // そのチェックポイントから再開するためのセーブ。`window.load_scene_page(Some(..))` に渡すと、そこまで戻る
+  // (ロードと同じく、その scene の先頭から早送りで再実行する)。選択肢なら、選ぶところに戻る。
   pub fn resume_point(self) -> SaveData {
     SaveData::new(self.resume)
   }
