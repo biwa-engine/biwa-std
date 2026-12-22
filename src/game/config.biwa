@@ -51,6 +51,17 @@ pub struct DeveloperConfig {
 
   // オートモードで、文字送りが終わってから次へ進むまでの時間。プレイヤーの設定の初期値になる。
   default_auto_wait: Duration,
+
+  // バックログ (`WindowHandle::backlog`) に残すチェックポイントの数。
+  backlog_limit: BacklogLimit,
+}
+
+// バックログに残すチェックポイントの数 (`DeveloperConfig::with_backlog_limit`)。
+pub enum BacklogLimit {
+  // すべて残す (1 回のプレイの間。ロードすると、ロードした scene のチェックポイントから数え直す)。
+  Unlimited,
+  // 新しいほうから、この数だけ残す。
+  Checkpoints(Uint),
 }
 
 pub struct UserConfig {
@@ -125,6 +136,7 @@ impl DeveloperConfig {
       bgm_ducking = Some(BgmDucking::default()),
       key_bindings = KeyBindings::standard(),
       default_auto_wait = Duration::ms(1500),
+      backlog_limit = BacklogLimit::Checkpoints(100),
     }
   }
 
@@ -143,6 +155,7 @@ impl DeveloperConfig {
       bgm_ducking = Some(BgmDucking::default()),
       key_bindings = KeyBindings::standard(),
       default_auto_wait = Duration::ms(1500),
+      backlog_limit = BacklogLimit::Checkpoints(100),
     }
   }
 
@@ -156,6 +169,16 @@ impl DeveloperConfig {
   pub fn with_auto_wait(self, d: Duration) -> Self {
     self.default_auto_wait = d;
     self
+  }
+
+  // バックログに残すチェックポイントの数を変える (既定は `BacklogLimit::Checkpoints(100)`)。
+  pub fn with_backlog_limit(self, limit: BacklogLimit) -> Self {
+    self.backlog_limit = limit;
+    self
+  }
+
+  pub(package) fn backlog_limit(self) -> BacklogLimit {
+    self.backlog_limit
   }
 
   pub(package) fn bgm_ducking(self) -> Option[BgmDucking] {

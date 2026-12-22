@@ -27,6 +27,7 @@ import package::game::input::MouseButton;
 import package::game::input::ClickTarget;
 import package::game::save::SaveData;
 import package::game::save::SaveSlots;
+import package::game::backlog::Backlog;
 import package::game::save::Session;
 import package::game::sound::SoundBuses;
 import package::game::sound::GameSound;
@@ -116,14 +117,15 @@ impl WindowHandle {
   pub(super) fn new(
     canvas: CanvasId, message_area: MessageAreaId, selector_area: SelectorAreaId, config: Config, sound: SoundBuses,
   ) -> Self {
+    let registry = UiRegistry::new();
     Self {
       canvas = CanvasHandle { ui_id = canvas.ui_id() },
       message_area = MessageAreaHandle { ui_id = message_area.ui_id() },
       selector_area = SelectorAreaHandle::new(selector_area),
       config = config,
       sound = sound,
-      registry = UiRegistry::new(),
-      nav = Navigator::new(),
+      registry = registry,
+      nav = Navigator::new(registry),
       session = Session::new(),
     }
   }
@@ -175,6 +177,11 @@ impl WindowHandle {
   // セーブのスロット。
   pub fn save_slots(self) -> SaveSlots {
     SaveSlots::new(self)
+  }
+
+  // 実行中のゲームのバックログ (通ったページ)。ゲームの外では空。
+  pub fn backlog(self) -> Backlog {
+    Backlog::new(self)
   }
 
   // `id` (`.id(..)` で付けたもの) の要素。無ければ None。同じ id が 2 つあれば、後から作った方。
@@ -452,6 +459,8 @@ struct UiExtra {
   transitions: Vec[StateTransition],
   // ポインタが乗った・離れた (`.on_hover(..)`)。
   on_hover: Option[fn(WindowHandle, UiEvent[Bool])],
+  // 見えるようになった (`.on_load(..)`)。
+  on_load: Option[fn(WindowHandle, UiHandle)],
   // 押せない (`.disabled(..)`)。
   disabled: Bool,
 }
@@ -464,7 +473,7 @@ impl UiExtra {
       corner_radius_top_left = None, corner_radius_top_right = None,
       corner_radius_bottom_right = None, corner_radius_bottom_left = None,
       opacity = None, scale = None, styles = Vec::new(), transitions = Vec::new(),
-      on_hover = None, disabled = FALSE,
+      on_hover = None, on_load = None, disabled = FALSE,
     }
   }
 
@@ -508,6 +517,7 @@ fn apply_states(reg: UiRegistry, id: UiId, e: UiExtra) {
     }
   }
   match e.on_hover { Some(f) => { reg.set_on_hover(id, f); }, None => {}, }
+  match e.on_load { Some(f) => { reg.set_on_load(id, f); }, None => {}, }
   if e.disabled { reg.set_disabled(id, TRUE); }
 }
 
@@ -947,6 +957,21 @@ impl UiHandle {
     self.reg.set_hidden(self.ui, !visible);
   }
 
+  // 子をすべて `children` に置き換える (前の子は子孫ごと消える)。子を持てる要素 (Box・Horizontal・Vertical・
+  // HorizontalGrid・Layers) だけで、それ以外では何もしない。Box も子をいくつでも持ち、文字の後に縦に並べる。
+  //
+  // 一覧のように数が変わるものを、要素の `on_load` で組むのに使う。足した子に `on_load` があれば、
+  // 見えていればこの後に呼ばれる。
+  pub fn set_children(self, children: Vec[UiElement]) {
+    if self.reg.is_container(self.ui) {
+      for old in self.reg.children_of(self.ui) {
+        self.reg.forget(old);
+        runtime::ui::ui_delete(old);
+      }
+      push_children(self.ui, children, self.reg);
+    }
+  }
+
   // 見え方を変える (`Visibility::Collapsed` なら場所も取らない)。
   pub fn set_visibility(self, value: Visibility) {
     let hidden = match value {
@@ -1038,7 +1063,7 @@ impl SelectorAreaId {
 pub trait Selector {
   // 選択肢の見た目。押したときの動きは std が外側に付けるので、押せなくてよい。
   fn as_selector_ui(self, config: SelectorUiConfig) -> UiElement;
-  // 選択肢を表す文字。セーブの記録 (`SavedCheckpointRecord::Selection`) に残る。文字で表せなければ None。
+  // 選択肢を表す文字。チェックポイントの記録 (`CheckpointRecord::Selection`) に残る。文字で表せなければ None。
   fn description(self) -> Option[String];
 }
 
@@ -1263,6 +1288,13 @@ pub(package) struct UiRegistry {
   disabled: Vec[Bool],
   // std が隠した (`visibility` を visible 以外にした) 要素。focus の移動で飛ばす。
   hidden: Vec[Bool],
+  // 見えるようになったときに呼ぶ関数 (`.on_load(..)`) と、今見えているとして呼んだか。
+  loads: Vec[Option[fn(WindowHandle, UiHandle)]],
+  loaded: Vec[Bool],
+  // 子を持てる要素 (`UiHandle::set_children`)。
+  containers: Vec[Bool],
+  // 木の根 (Window)。ここまで辿れて、途中に隠れたものが無ければ見えている。
+  root: Option[UiId],
   // id → 要素。
   by_name: Map[String, UiId],
   // ポインタが乗っている要素とその祖先 (要素から根へ。`on_hover` を呼ぶため)。
@@ -1275,7 +1307,8 @@ impl UiRegistry {
   pub(package) fn new() -> Self {
     Self {
       parents = Vec::new(), texts = Vec::new(), behaviors = Vec::new(), names = Vec::new(),
-      hovers = Vec::new(), disabled = Vec::new(), hidden = Vec::new(), by_name = Map::new(),
+      hovers = Vec::new(), disabled = Vec::new(), hidden = Vec::new(), loads = Vec::new(), loaded = Vec::new(),
+      containers = Vec::new(), root = None, by_name = Map::new(),
       hovered = Vec::new(), focused = None,
     }
   }
@@ -1291,8 +1324,58 @@ impl UiRegistry {
       self.hovers.push(None);
       self.disabled.push(FALSE);
       self.hidden.push(FALSE);
+      self.loads.push(None);
+      self.loaded.push(FALSE);
+      self.containers.push(FALSE);
     }
     raw
+  }
+
+  pub(package) fn set_on_load(self, ui: UiId, f: fn(WindowHandle, UiHandle)) {
+    self.loads.set(self.row(ui), Some(f));
+  }
+
+  pub(package) fn set_container(self, ui: UiId) {
+    self.containers.set(self.row(ui), TRUE);
+  }
+
+  pub(package) fn set_root(self, ui: UiId) {
+    self.root = Some(ui);
+  }
+
+  fn is_container(self, ui: UiId) -> Bool {
+    match self.containers.get(ui.as_raw()) { Some(b) => b, None => FALSE }
+  }
+
+  // `ui` の子 (作った順)。
+  fn children_of(self, ui: UiId) -> Vec[UiId] {
+    let out: Vec[UiId] = Vec::new();
+    let row: Uint = 0;
+    while row < self.parents.len() {
+      match self.parents.get(row).unwrap() {
+        Some(p) => { if p.as_raw() == ui.as_raw() { out.push(UiId::new(row)); } },
+        None => {},
+      }
+      row += 1;
+    }
+    out
+  }
+
+  // 見えているか: 根 (Window) まで辿れて、自分と祖先のどれも隠れていない (Page なら見せられている)。
+  fn is_shown(self, ui: UiId) -> Bool {
+    let cur: Option[UiId] = Some(ui);
+    let top = ui;
+    let shown = TRUE;
+    while cur.is_some() {
+      let c = cur.unwrap();
+      if self.is_hidden(c) { shown = FALSE; }
+      top = c;
+      cur = self.parent(c);
+    }
+    match self.root {
+      Some(r) => shown && r.as_raw() == top.as_raw(),
+      None => FALSE,
+    }
   }
 
   pub(package) fn set_on_hover(self, ui: UiId, f: fn(WindowHandle, UiEvent[Bool])) {
@@ -1306,9 +1389,16 @@ impl UiRegistry {
     if disabled && self.is_focused(ui) { self.set_focus(None); }
   }
 
-  // std が要素を隠した・見せた (`visibility`)。
+  // std が要素を隠した・見せた (`visibility`)。隠したなら、中の要素は次に見えたときにまた `on_load` を呼ぶ。
   pub(package) fn set_hidden(self, ui: UiId, hidden: Bool) {
     self.hidden.set(self.row(ui), hidden);
+    if hidden {
+      let row: Uint = 0;
+      while row < self.loaded.len() {
+        if self.loaded.get(row).unwrap() && self.is_within(UiId::new(row), ui) { self.loaded.set(row, FALSE); }
+        row += 1;
+      }
+    }
   }
 
   fn is_disabled(self, ui: UiId) -> Bool {
@@ -1389,6 +1479,9 @@ impl UiRegistry {
         self.hovers.set(row, None);
         self.disabled.set(row, FALSE);
         self.hidden.set(row, FALSE);
+        self.loads.set(row, None);
+        self.loaded.set(row, FALSE);
+        self.containers.set(row, FALSE);
       }
       row += 1;
     }
@@ -1521,6 +1614,37 @@ fn inside(x: Cx, y: Cy) -> Bool {
   let fx: Float = x.into();
   let fy: Float = y.into();
   fx >= -50.0 && fx <= 50.0 && fy >= -50.0 && fy <= 50.0
+}
+
+// 要素の `on_load` を呼ぶ: 見えていなかった要素が見えるようになったら呼ぶ (作った順。親が先)。
+// 見えなくなった要素は、次に見えたときにまた呼ぶ。`on_load` が見え方を変えたり子を足したりしたら、それも続けて扱う。
+//
+// 見え方を変えるのはすべて std (Page の遷移・`set_visible`・`set_visibility`・`set_children`) なので、
+// 遷移の後とハンドラが返った後に呼べば足りる。
+pub(package) fn fire_loads(window: WindowHandle) {
+  let reg = window.registry;
+  let again = TRUE;
+  while again {
+    again = FALSE;
+    let row: Uint = 0;
+    while row < reg.loads.len() {
+      match reg.loads.get(row).unwrap() {
+        Some(f) => {
+          let ui = UiId::new(row);
+          let shown = reg.is_shown(ui);
+          if shown && !reg.loaded.get(row).unwrap() {
+            reg.loaded.set(row, TRUE);
+            f(window, UiHandle { ui = ui, has_text = reg.has_text(ui), reg = reg });
+            again = TRUE;
+          } else {
+            if !shown { reg.loaded.set(row, FALSE); }
+          }
+        },
+        None => {},
+      }
+      row += 1;
+    }
+  }
 }
 
 // プレイヤーの操作を UI に配る。UI の要素が受け取ったら TRUE (ゲームの「進む」などには使わない)。
@@ -1783,11 +1907,13 @@ pub(package) struct Navigator {
   previous: Option[PageRef],
   // 閉じる要求が来た。`Window::show()` を抜ける。
   closing: Bool,
+  // 要素の表 (Page を見せた・隠したことを記す。要素の `on_load` のため)。
+  reg: UiRegistry,
 }
 
 impl Navigator {
-  pub(package) fn new() -> Self {
-    Self { pages = Vec::new(), scene_page = None, pending = None, shown = None, current = None, previous = None, closing = FALSE }
+  pub(package) fn new(reg: UiRegistry) -> Self {
+    Self { pages = Vec::new(), scene_page = None, pending = None, shown = None, current = None, previous = None, closing = FALSE, reg = reg }
   }
 
   pub(package) fn add_page(self, name: String, ui: UiId, on_load: Option[fn(WindowHandle)]) {
@@ -1833,7 +1959,9 @@ impl Navigator {
         Some(k) => k == i,
         None => FALSE,
       };
-      set_visibility(self.pages.get(i).unwrap().ui, visible);
+      let ui = self.pages.get(i).unwrap().ui;
+      set_visibility(ui, visible);
+      self.reg.set_hidden(ui, !visible);
       i = i + 1;
     }
     self.shown = index;
@@ -1841,7 +1969,10 @@ impl Navigator {
 
   fn show_scene_page(self, visible: Bool) {
     match self.scene_page {
-      Some(entry) => { set_visibility(entry.ui, visible); },
+      Some(entry) => {
+        set_visibility(entry.ui, visible);
+        self.reg.set_hidden(entry.ui, !visible);
+      },
       None => {},
     }
   }
@@ -1906,6 +2037,8 @@ fn settle(window: WindowHandle) {
         nav.show_scene_page(FALSE);
         nav.show_only(Some(index));
         nav.arrive(PageRef::Page(name));
+        // 中の要素の `on_load` が先、Page の `on_load` が後。
+        fire_loads(window);
         match nav.pages.get(index).unwrap().on_load {
           Some(f) => { f(window); },
           None => {},
@@ -1915,6 +2048,8 @@ fn settle(window: WindowHandle) {
         nav.show_only(None);
         nav.show_scene_page(TRUE);
         nav.arrive(PageRef::Scene);
+        // ScenePage の `on_load` はゲームを走らせて (終わるまで) 返らないので、中の要素の `on_load` を先に呼ぶ。
+        fire_loads(window);
         match nav.scene_page {
           Some(entry) => {
             match entry.on_load {
@@ -1928,6 +2063,8 @@ fn settle(window: WindowHandle) {
     }
     next = nav.take_pending();
   }
+  // ハンドラ・`on_load` が見え方を変えたかもしれない。
+  fire_loads(window);
 }
 
 // ゲームの中の遷移を行う (ゲームの中の待ちが、UI のイベントを配った後に呼ぶ)。
@@ -1947,6 +2084,7 @@ pub(package) fn settle_in_game(window: WindowHandle) -> Option[SaveData] {
         let index = nav.index_of(name);
         nav.show_only(Some(index));
         nav.arrive(PageRef::Page(name));
+        fire_loads(window);
         match nav.pages.get(index).unwrap().on_load {
           Some(f) => { f(window); },
           None => {},
@@ -1965,6 +2103,7 @@ pub(package) fn settle_in_game(window: WindowHandle) -> Option[SaveData] {
       },
     }
   }
+  fire_loads(window);
   load
 }
 

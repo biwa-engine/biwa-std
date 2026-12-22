@@ -18,6 +18,7 @@ import package::game::ui::WindowHandle;
 import package::game::journal;
 import package::game::journal::Journal;
 import package::game::journal::SaveFile;
+import package::game::backlog::BacklogEntry;
 
 // 1 つのセーブ。`WindowHandle::load_scene_page(Some(save))` でロードし、`Game::load` でゲームを作る。
 pub struct SaveData {
@@ -36,24 +37,29 @@ impl SaveData {
   // セーブしたチェックポイントの記録 (スロットの見出しに使う)。選択肢で待っていたなら、その選択肢の文字も入る。
   //
   // 見出しの見せ方 (選択肢をどう書くか・長い本文をどこで切るか) はゲームの UI が決める。
-  pub fn checkpoint_record(self) -> SavedCheckpointRecord {
+  pub fn checkpoint_record(self) -> CheckpointRecord {
     self.file.checkpoint_record()
   }
 }
 
-// セーブしたチェックポイントの記録 (`SaveData::checkpoint_record`)。
+// チェックポイント (`>>` と `#select`) の記録。セーブの見出し (`SaveData::checkpoint_record`) と
+// バックログ (`BacklogEntry::record`) で同じものを使う。
+//
+// 見せ方 (選択肢をどう書くか・長い本文をどこで切るか・言語) はゲームの UI が決める。std は固定の文字を足さない。
 [[serialize]]
-pub enum SavedCheckpointRecord {
-  // `>>` で待っていた。`message` はそのページの本文。
+pub enum CheckpointRecord {
+  // `>>`。`message` はそのチェックポイントまでの本文。
   Normal {
     message: String,
   },
-  // `#select` で待っていた。
+  // `#select`。
   Selection {
     // 選択肢の直前の本文 (問いの文)。`#select` の前が `>>` で終わっていれば無い。
     message: Option[String],
     // 選択肢ごとの文字 (`Selector::description`)。文字で表せない選択肢は None。
     selections: Vec[Option[String]],
+    // 選んだ番号 (0 から)。選択肢で待っているところのセーブでは None (バックログでは必ず Some)。
+    chosen: Option[Uint],
   },
 }
 
@@ -67,7 +73,7 @@ impl SaveSlots {
     Self { window = window }
   }
 
-  // 実行中のゲームの、今待っているページを `id` のスロットにセーブする (上書きする)。
+  // 実行中のゲームの、今待っているところを `id` のスロットにセーブする (上書きする)。
   // ゲームの外では何もしない。
   pub fn save_on_id(self, id: String) {
     match self.window.session().snapshot() {
@@ -128,6 +134,18 @@ impl Session {
 
   pub(package) fn root(self) -> Vec[String] {
     self.root
+  }
+
+  // 今のバックログ (`Backlog::entries`)。ゲームの外では空。
+  pub(package) fn backlog_entries(self) -> Vec[BacklogEntry] {
+    if self.running {
+      match self.journal {
+        Some(j) => j.backlog_entries(self.name, self.root),
+        None => Vec::new(),
+      }
+    } else {
+      Vec::new()
+    }
   }
 
   pub(package) fn snapshot(self) -> Option[SaveFile] {
