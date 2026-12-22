@@ -377,6 +377,10 @@ pub(super) enum UiProperty {
   Opacity(Float),
   // 描く大きさの倍率。要素の中央を中心に、子も含めて拡大する (レイアウトは変えない)。
   Scale(Float),
+  // 子がはみ出したときの扱い (ABI 11)。
+  Overflow(Overflow),
+  // スクロールの寄せ方 (ABI 11)。
+  ScrollAnchor(ScrollAnchor),
   Text(String),
   // フォントの候補の列。子に受け継ぐ。
   TextFont(Font),
@@ -392,6 +396,26 @@ pub enum Visibility {
   Hidden,
   // 描かず、押せず、場所も取らない (CSS の `display: none`)。
   Collapsed,
+}
+
+// 子がはみ出したときの扱い (CSS の `overflow`。`.overflow(..)`)。子に受け継がない。
+pub enum Overflow {
+  // はみ出したまま描く (既定)。
+  Visible,
+  // padding の外にはみ出した子を切る。
+  Hidden,
+  // 縦にスクロールする (横にはみ出した分は切る)。ポインタを乗せてホイールを回すとスクロールし、そのホイールはゲームに渡さない。
+  // 子は縮めない (はみ出した分はスクロールで見せる)。高さ (`height`) を決めておくこと。
+  Scroll,
+}
+
+// スクロールする要素 (`Overflow::Scroll`) が、どこを見せるか (`.scroll_anchor(..)`)。
+pub enum ScrollAnchor {
+  // 上から (既定)。
+  Start,
+  // いちばん下に寄せる。見えるようになったときと、いちばん下にいる間に中身が変わったときに、いちばん下を見せる
+  // (バックログやログのように、新しいものを下に足す一覧に使う)。
+  End,
 }
 
 // 文字の揃え (CSS の `text-align`)。子に受け継ぐ。
@@ -446,6 +470,8 @@ struct UiExtra {
   border_width: Option[UiSize],
   border_color: Option[Color],
   text_overflow: Option[TextOverflow],
+  overflow: Option[Overflow],
+  scroll_anchor: Option[ScrollAnchor],
   // すべての角 (`corner_radius`) と、角ごと (左上・右上・右下・左下)。角ごとの指定が勝つ。
   corner_radius: Option[UiSize],
   corner_radius_top_left: Option[UiSize],
@@ -469,7 +495,7 @@ impl UiExtra {
   fn new() -> Self {
     Self {
       text_align = None, line_height = None, align = None, justify = None,
-      border_width = None, border_color = None, text_overflow = None, corner_radius = None,
+      border_width = None, border_color = None, text_overflow = None, overflow = None, scroll_anchor = None, corner_radius = None,
       corner_radius_top_left = None, corner_radius_top_right = None,
       corner_radius_bottom_right = None, corner_radius_bottom_left = None,
       opacity = None, scale = None, styles = Vec::new(), transitions = Vec::new(),
@@ -579,6 +605,8 @@ fn apply_extra(id: UiId, e: UiExtra) {
   match e.border_width { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::BorderWidth(v)); }, None => {}, }
   match e.border_color { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::BorderColor(v)); }, None => {}, }
   match e.text_overflow { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::TextOverflow(v)); }, None => {}, }
+  match e.overflow { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::Overflow(v)); }, None => {}, }
+  match e.scroll_anchor { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::ScrollAnchor(v)); }, None => {}, }
   apply_corner(id, e.corner_radius, 0);
   apply_corner(id, e.corner_radius_top_left, corner_top_left());
   apply_corner(id, e.corner_radius_top_right, corner_top_right());

@@ -22,6 +22,8 @@ import package::game::ui::UiState;
 import package::game::ui::UiStyle;
 import package::game::ui::TextAlign;
 import package::game::ui::TextOverflow;
+import package::game::ui::Overflow;
+import package::game::ui::ScrollAnchor;
 import package::game::ui::UiRegistry;
 import package::game::ui::UiHandle;
 import package::game::ui::UiProperty;
@@ -142,6 +144,10 @@ impl HorizontalGrid {
 
   // はみ出した文字をどうするか (既定は `Hidden`。切るのは文字だけで、子要素は切らない)。子に受け継ぐ。
   pub fn text_overflow(self, value: TextOverflow) -> Self { self.extra.text_overflow = Some(value); self }
+  // 子がはみ出したときの扱い (既定は `Visible`)。`Scroll` なら縦にスクロールする (高さを決めておくこと)。
+  pub fn overflow(self, value: Overflow) -> Self { self.extra.overflow = Some(value); self }
+  // スクロールするとき (`Overflow::Scroll`) にどこを見せるか (既定は `Start`)。`End` なら新しいものを下に足す一覧向け。
+  pub fn scroll_anchor(self, value: ScrollAnchor) -> Self { self.extra.scroll_anchor = Some(value); self }
   // 文字の揃え (既定は左)。子に受け継ぐ。
   pub fn text_align(self, value: TextAlign) -> Self { self.extra.text_align = Some(value); self }
   // 行の高さ (文字の大きさに対する倍率。1.2 なら 1.2 倍)。子に受け継ぐ。
