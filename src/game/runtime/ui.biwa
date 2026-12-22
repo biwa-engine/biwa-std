@@ -18,6 +18,8 @@ import package::game::ui::Align;
 import package::game::ui::Justify;
 import package::game::ui::Visibility;
 import package::game::ui::TextOverflow;
+import package::game::ui::Overflow;
+import package::game::ui::ScrollAnchor;
 import package::game::ui::UiState;
 import package::game::ui::UiEasing;
 import package::game::ui::UiTransitionTarget;
@@ -279,6 +281,23 @@ fn visibility_raw(v: Visibility) -> Uint {
   }
 }
 
+// 0 = visible、1 = hidden、2 = scroll。
+fn overflow_raw(v: Overflow) -> Uint {
+  match v {
+    Overflow::Visible => 0,
+    Overflow::Hidden => 1,
+    Overflow::Scroll => 2,
+  }
+}
+
+// 0 = start、1 = end。
+fn scroll_anchor_raw(v: ScrollAnchor) -> Uint {
+  match v {
+    ScrollAnchor::Start => 0,
+    ScrollAnchor::End => 1,
+  }
+}
+
 fn text_overflow_raw(v: TextOverflow) -> Uint {
   match v {
     TextOverflow::Hidden => 0,
@@ -325,6 +344,8 @@ fn property_kind(prop: UiProperty) -> Uint {
     UiProperty::TextOverflow(_) => 27,
     UiProperty::Opacity(_) => 29,
     UiProperty::Scale(_) => 30,
+    UiProperty::Overflow(_) => 31,
+    UiProperty::ScrollAnchor(_) => 32,
     UiProperty::Text(_) => 102,
     UiProperty::TextFont(_) => 103,
     UiProperty::BackgroundImage(_) => 104,
@@ -370,6 +391,8 @@ pub(package) fn ui_set_property_in(ui: UiId, state: Uint, prop: UiProperty) {
     UiProperty::Opacity(v) => set_float(ui, state, kind, v),
     // val_f が倍率。
     UiProperty::Scale(v) => set_float(ui, state, kind, v),
+    UiProperty::Overflow(v) => set_uint(ui, state, kind, overflow_raw(v)),
+    UiProperty::ScrollAnchor(v) => set_uint(ui, state, kind, scroll_anchor_raw(v)),
     UiProperty::Text(text) => set_string(ui, state, kind, text),
     // 値は `runtime::font` の形式 (候補の列)。
     UiProperty::TextFont(font) => set_string(ui, state, kind, font_raw(font)),
