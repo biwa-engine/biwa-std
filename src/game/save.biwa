@@ -48,7 +48,7 @@ impl SaveData {
 // 見せ方 (選択肢をどう書くか・長い本文をどこで切るか・言語) はゲームの UI が決める。std は固定の文字を足さない。
 [[serialize]]
 pub enum CheckpointRecord {
-  // `>>` のページ。`message` はそのページの本文。
+  // `>>`。`message` はそのチェックポイントまでの本文。
   Normal {
     message: String,
   },
@@ -73,7 +73,7 @@ impl SaveSlots {
     Self { window = window }
   }
 
-  // 実行中のゲームの、今待っているページを `id` のスロットにセーブする (上書きする)。
+  // 実行中のゲームの、今待っているところを `id` のスロットにセーブする (上書きする)。
   // ゲームの外では何もしない。
   pub fn save_on_id(self, id: String) {
     match self.window.session().snapshot() {

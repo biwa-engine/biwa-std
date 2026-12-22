@@ -127,7 +127,7 @@ fn key_matches(input: Event, k: InputKey, modifiers: Uint) -> Bool {
 pub struct KeyBindings {
   // 進む (文字送りや演出の途中なら、まずそれを畳む)。
   advance: Vec[Trigger],
-  // 既読のページを飛ばす。
+  // 既読のチェックポイントを飛ばす。
   skip_read: Vec[Trigger],
   // オートモードの切り替え。
   auto: Vec[Trigger],
