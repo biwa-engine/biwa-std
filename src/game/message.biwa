@@ -177,6 +177,8 @@ fn content_flush_and_wait[S](game: Game[S]) {
       game.journal.set_skip_read(FALSE);
     }
   }
+  // 予約した転換 (`Game::transition_canvas`) を描いてから本文を出す。
+  journal::commit_transition(game);
   game.window.message_area().flush();
   if !skipping {
     // 進む入力まで待つ。待っている間の UI のイベント (セーブ・ロード・バックログ・メニューの Page) は journal が扱う。

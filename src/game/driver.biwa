@@ -14,6 +14,8 @@ import package::option::Option::Some;
 import package::option::Option::None;
 import package::collections::Vec;
 import package::time::Duration;
+import package::game::timeline::TimelineSync;
+import package::game::canvas::CanvasTransition;
 import package::game::Game;
 import package::game::ui::WindowHandle;
 import package::game::save::SaveData;
@@ -151,6 +153,7 @@ pub(package) fn run[S: Serialize && Deserialize](game: Game[S], root: Scene[S]) 
     if outcome == 1 {
       clear_window_outputs(window);
     }
+    cancel_canvas_transition(window);
   }
 }
 
@@ -265,6 +268,7 @@ fn run_leaf[S: Serialize && Deserialize](stack: Vec[Frame[S]], root: Scene[S], l
       let save = journal::caught_save();
       game.journal.finish_replay();
       clear_scene_outputs(game);
+      cancel_canvas_transition(game.window);
       restore(stack, root, game, save)
     }
   }
@@ -347,6 +351,7 @@ fn restore_stack[S: Serialize && Deserialize](stack: Vec[Frame[S]], root: Scene[
             let outcome = call_leaf(leaf.unwrap().body, g);
             g.journal.finish_replay();
             clear_scene_outputs(g);
+            cancel_canvas_transition(g.window);
             if outcome == 1 {
               target = Some(caught_scene());
             }
@@ -435,6 +440,13 @@ fn warn(message: String) {
 fn clear_scene_outputs[S](game: Game[S]) {
   clear_window_outputs(game.window);
   game.bgm = BgmState::new();
+}
+
+// 写し取ったまま描いていない転換 (`Game::transition_canvas`) を捨てる (ロードやゲームの終わりで、予約が消えるとき)。
+// 時間 0 のクロスフェードを始めれば、すぐ終わって写しも消える。
+fn cancel_canvas_transition(window: WindowHandle) {
+  runtime::canvas::canvas_transition_add(window.canvas(), CanvasTransition::Crossfade(Duration::ms(0)));
+  runtime::timeline::timeline_fire(TimelineSync::Free);
 }
 
 fn clear_window_outputs(window: WindowHandle) {

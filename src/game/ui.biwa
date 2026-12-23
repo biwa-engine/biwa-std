@@ -254,10 +254,24 @@ impl CanvasHandle {
     self.ui_id
   }
   
+  // 画像を置く。
   pub fn show(
     self, image: Image, layer: Uint, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
   ) -> CanvasObject {
-    CanvasObject::create(image, self, layer, x, y, w, h, alpha)
+    CanvasObject::create(image, self, 0, layer, x, y, w, h, alpha)
+  }
+
+  // 単色の面を置く (暗転の黒・フラッシュの白など)。
+  pub fn fill(
+    self, color: Color, layer: Uint, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
+  ) -> CanvasObject {
+    CanvasObject::create_color(color, self, 0, layer, x, y, w, h, alpha)
+  }
+
+  // グループ (オブジェクトの入れ物) を置く。中身は `CanvasObject::show` / `fill` / `group` で置き、
+  // グループの位置・回転・拡大・不透明度が中身にも掛かる (画面の揺れ・立ち絵の部品をまとめて動かす)。
+  pub fn group(self, layer: Uint, x: Cx, y: Cy) -> CanvasObject {
+    CanvasObject::create_group(self, 0, layer, x, y)
   }
 }
 

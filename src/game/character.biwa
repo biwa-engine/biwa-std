@@ -112,7 +112,7 @@ impl[P] Character[P] {
     match self.current_visual {
       Some(old) => {
         let fresh = CanvasObject::create(
-          visual, old.canvas(), old.layer(), old.x(), old.y(), old.w(), old.h(), old.alpha());
+          visual, old.canvas(), old.parent(), old.layer(), old.x(), old.y(), old.w(), old.h(), old.alpha());
         old.delete(Duration::ms(0));
         self.current_visual = Some(fresh);
         self.default_visual = visual;
@@ -429,9 +429,10 @@ impl[P, V, D] CharacterParamChain[P, V, D] {
     self
   }
 
-  pub fn sleep_then(self, duration: Duration) -> Self {
+  // 何もしない時間を置く (`ObjectParamChain::nothing_then`)。
+  pub fn nothing_then(self, duration: Duration) -> Self {
     match self.inner {
-      Some(inner) => { inner.sleep_then(duration); },
+      Some(inner) => { inner.nothing_then(duration); },
       None => {},
     }
     self
