@@ -7,7 +7,7 @@
 
 import package::game::color::Color;
 import package::game::ui::Size;
-import package::game::content::ContentSpeed;
+import package::game::message::ContentSpeed;
 import package::option::Option;
 import package::option::Option::Some;
 import package::game::sound::VolumeConfig;

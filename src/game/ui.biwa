@@ -273,33 +273,33 @@ impl MessageAreaHandle {
   // テキストを 1 つ積む。まだ描画されない。
   //
   // 引数はすべて**解決済みの絶対値**である。設定を読んで
-  // ここに渡す形にするのは `std::game::content` の仕事で、
+  // ここに渡す形にするのは `std::game::message` の仕事で、
   // ここは設定を知らない。
   //
   // `font` が None なら MessageArea (とその祖先) の `text_font` を受け継ぐ。
   pub(super) fn push_text(
     self, text: String, speed: Float, size: Size, weight: TextWeight, color: Color, font: Option[Font],
   ) {
-    runtime::content::content_push_text(self.ui_id, text, speed, size, weight, color, font);
+    runtime::message::message_push_text(self.ui_id, text, speed, size, weight, color, font);
   }
 
   // 積まれたものをまとめて出し始める。
   pub(super) fn flush(self) {
-    runtime::content::content_flush(self.ui_id);
+    runtime::message::message_flush(self.ui_id);
   }
 
   // 枠を空にする。呼ぶ時機を決めるのは std であってエンジンではない。
   pub(super) fn clear(self) {
-    runtime::content::content_clear(self.ui_id);
+    runtime::message::message_clear(self.ui_id);
   }
 
   // 文字送りを完了させる。途中だったら TRUE。
   pub(super) fn reveal_all(self) -> Bool {
-    runtime::content::content_reveal_all(self.ui_id)
+    runtime::message::message_reveal_all(self.ui_id)
   }
 
   pub(super) fn is_revealing(self) -> Bool {
-    runtime::content::content_is_revealing(self.ui_id)
+    runtime::message::message_is_revealing(self.ui_id)
   }
 
   // fn set_talker_name(self, name: String);

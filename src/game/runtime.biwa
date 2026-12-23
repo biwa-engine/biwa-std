@@ -1,4 +1,4 @@
-pub(super) mod content;
+pub(super) mod message;
 pub(super) mod canvas;
 pub(super) mod ui;
 pub(super) mod font;
@@ -43,10 +43,10 @@ pub(package) mod fs;
 // 完了までブロックするか積んで即座に返るかはエンジンの都合である。
 [[native(arch="wasm")]]
 {{
-  ;; Content SubSystem。第一引数は出力先の MessageArea の ui_id。
-  (import "biwa:engine" "sys_content_push_text" (func $sys_content_push_text (param i32 i32 i32 f32 i32 f32 i32 i32 i32 i32 i32 i32 i32)))
-  (import "biwa:engine" "sys_content_flush" (func $sys_content_flush (param i32)))
-  (import "biwa:engine" "sys_content_clear" (func $sys_content_clear (param i32)))
+  ;; Message SubSystem。第一引数は出力先の MessageArea の ui_id。
+  (import "biwa:engine" "sys_message_push_text" (func $sys_message_push_text (param i32 i32 i32 f32 i32 f32 i32 i32 i32 i32 i32 i32 i32)))
+  (import "biwa:engine" "sys_message_flush" (func $sys_message_flush (param i32)))
+  (import "biwa:engine" "sys_message_clear" (func $sys_message_clear (param i32)))
   
   ;; Timeline。演出 (canvas と音) の発火と待ち、エンジン時計の上の sleep、クリック待ち。
   (import "biwa:engine" "sys_timeline_fire" (func $sys_timeline_fire (param i32)))
@@ -54,8 +54,8 @@ pub(package) mod fs;
   (import "biwa:engine" "sys_timeline_wait_event" (func $sys_timeline_wait_event (param i32 i32) (result i32 i32 i32 f32 f32)))
   (import "biwa:engine" "sys_timeline_complete_synced" (func $sys_timeline_complete_synced (result i32)))
   (import "biwa:engine" "sys_timeline_has_synced" (func $sys_timeline_has_synced (result i32)))
-  (import "biwa:engine" "sys_content_reveal_all" (func $sys_content_reveal_all (param i32) (result i32)))
-  (import "biwa:engine" "sys_content_is_revealing" (func $sys_content_is_revealing (param i32) (result i32)))
+  (import "biwa:engine" "sys_message_reveal_all" (func $sys_message_reveal_all (param i32) (result i32)))
+  (import "biwa:engine" "sys_message_is_revealing" (func $sys_message_is_revealing (param i32) (result i32)))
   (import "biwa:engine" "sys_timeline_set_skip" (func $sys_timeline_set_skip (param i32)))
 
   ;; Canvas API。第一引数は出力先の Canvas の ui_id。
