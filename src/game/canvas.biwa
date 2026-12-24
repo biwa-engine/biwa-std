@@ -67,6 +67,13 @@ pub struct Oy {
   value: Float,
 }
 
+// 同じ親 (canvas の直下、またはグループ) の中での前後。大きいほど手前で、同じ値なら後に置いたものが手前。
+// 比べるのは兄弟の間だけで、グループの中身はグループの前後の位置にまとめて描かれる
+// (CSS の z-index と同じ。全体で固定の重なりの段ではない)。負でもよい。
+pub struct ZIndex {
+  value: Int,
+}
+
 impl Cx {
   pub fn cx(value: Float) -> Self { Self { value = value } }
 }
@@ -147,6 +154,12 @@ impl Oy: Into[Float] {
   }
 }
 
+impl ZIndex {
+  pub fn z_index(value: Int) -> Self { Self { value = value } }
+
+  pub(super) fn as_raw(self) -> Int { self.value }
+}
+
 // アニメーションできるパラメータ。
 //
 // - `X` / `Y`: 位置。canvas の中央 (グループの中ではグループの位置) が原点で、右・上が正。canvas の範囲が -50..50 の単位。
@@ -223,17 +236,54 @@ impl CanvasAnimation {
   pub(super) fn delay(self) -> Duration { self.delay }
 }
 
-// 始めたアニメーションの名前。止めるのに使う。
+// runtime に積んだアニメーション 1 つの番号 (vm が採番)。中身を取り出すのは `mod runtime` だけである。
+pub(package) struct CanvasAnimationId {
+  value: Uint,
+}
+
+impl CanvasAnimationId {
+  pub(super) fn new(value: Uint) -> Self { Self { value = value } }
+
+  pub(super) fn as_raw(self) -> Uint { self.value }
+}
+
+// 始めたアニメーションへのハンドル。止めるのに使う。
+//
+// 1 回の `animate_with` / `animate_free_with` で始めたもの全部を指す (まとめて始めたものは、まとめて止めたいことが多い)。
+// 1 つずつ止めたいときは `split`、別々に始めたものを一緒に止めたいときは `join`。
 pub struct CanvasAnimationHandle {
-  handle: Uint,
+  ids: Vec[CanvasAnimationId],
 }
 
 impl CanvasAnimationHandle {
-  pub(super) fn new(handle: Uint) -> Self { Self { handle = handle } }
+  pub(super) fn new(ids: Vec[CanvasAnimationId]) -> Self { Self { ids = ids } }
 
-  // すぐ止める。Replace なら今の値が残り、Add / Multiply なら寄与が消える。終わったものを止めてもよい。
+  // 全部すぐ止める。Replace なら今の値が残り、Add / Multiply なら寄与が消える。終わったものを止めてもよい。
   pub fn stop(self) {
-    runtime::canvas::canvas_animation_detach(self.handle);
+    for id in self.ids {
+      runtime::canvas::canvas_animation_detach(id);
+    }
+  }
+
+  // 1 つずつのハンドルに分ける (始めたときの引数の順)。
+  pub fn split(self) -> Vec[CanvasAnimationHandle] {
+    let parts: Vec[CanvasAnimationHandle] = Vec::new();
+    for id in self.ids {
+      parts.push(CanvasAnimationHandle::new(Vec::vec(id)));
+    }
+    parts
+  }
+
+  // `other` の指すものも合わせて指すハンドル。
+  pub fn join(self, other: CanvasAnimationHandle) -> CanvasAnimationHandle {
+    let ids: Vec[CanvasAnimationId] = Vec::new();
+    for id in self.ids {
+      ids.push(id);
+    }
+    for id in other.ids {
+      ids.push(id);
+    }
+    CanvasAnimationHandle::new(ids)
   }
 }
 
@@ -280,6 +330,18 @@ pub(super) type CanvasObjectThetaTransition = Transition[Theta, Theta];
 
 // --- canvas 上のオブジェクト -----------------------------------------------
 
+// canvas のオブジェクトの id (UI Element と同じ空間で vm が採番)。素の `Uint` と取り違えないよう包んである。
+// 中身を取り出すのはエンジンとの境界 (`mod runtime`) だけである。
+pub(package) struct CanvasObjectId {
+  value: Uint,
+}
+
+impl CanvasObjectId {
+  pub(super) fn new(value: Uint) -> Self { Self { value = value } }
+
+  pub(super) fn as_raw(self) -> Uint { self.value }
+}
+
 // エンジンに置かれたオブジェクトへのハンドル。常に canvas 上に実在する
 // (作るときに `create_object` syscall を呼ぶ)。無いことを表すなら外側で `Option` を使う。
 //
@@ -291,12 +353,12 @@ pub(super) type CanvasObjectThetaTransition = Transition[Theta, Theta];
 //   立ち絵の差し替え (`Character::change_visual`) ではこれを使う。
 //   チェーンが `animate()` 系で発火するときに書き込む。
 pub struct CanvasObject {
-  id: Uint,
+  id: CanvasObjectId,
   // 置いた先の Canvas。差し替え (`Character::change_visual`) で同じ所に出し直すのに使う。
   canvas: CanvasHandle,
-  // 入っているグループの id (0 なら canvas の直下)。
-  parent: Uint,
-  layer: Uint,
+  // 入っているグループ (`None` なら canvas の直下)。
+  parent: Option[CanvasObjectId],
+  z_index: ZIndex,
   x: Cx,
   y: Cy,
   w: Cw,
@@ -307,31 +369,29 @@ pub struct CanvasObject {
 
 impl CanvasObject {
   pub(super) fn create(
-    image: Image, canvas: CanvasHandle, parent: Uint, layer: Uint, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
+    image: Image, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
   ) -> Self {
     let id = runtime::canvas::canvas_object_create(
-      canvas, parent, image.path(), layer, x, y, w, h, alpha, Theta::theta(0.0));
-    CanvasObject::made(id, canvas, parent, layer, x, y, w, h, alpha)
+      canvas, parent, image.path(), z_index, x, y, w, h, alpha, Theta::theta(0.0));
+    CanvasObject::made(id, canvas, parent, z_index, x, y, w, h, alpha)
   }
 
   pub(super) fn create_color(
-    color: Color, canvas: CanvasHandle, parent: Uint, layer: Uint, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
+    color: Color, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
   ) -> Self {
-    let id = runtime::canvas::canvas_color_create(canvas, parent, color, layer, x, y, w, h, alpha);
-    CanvasObject::made(id, canvas, parent, layer, x, y, w, h, alpha)
+    let id = runtime::canvas::canvas_color_create(canvas, parent, color, z_index, x, y, w, h, alpha);
+    CanvasObject::made(id, canvas, parent, z_index, x, y, w, h, alpha)
   }
 
-  pub(super) fn create_group(canvas: CanvasHandle, parent: Uint, layer: Uint, x: Cx, y: Cy) -> Self {
-    let id = runtime::canvas::canvas_group_create(canvas, parent, layer, x, y);
-    CanvasObject::made(id, canvas, parent, layer, x, y, Cw::Auto, Ch::Auto, Alpha::opaque())
-  }
-
-  fn made(id: Uint, canvas: CanvasHandle, parent: Uint, layer: Uint, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha) -> Self {
+  fn made(
+    id: CanvasObjectId, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex,
+    x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
+  ) -> Self {
     Self {
       id = id,
       canvas = canvas,
       parent = parent,
-      layer = layer,
+      z_index = z_index,
       x = x,
       y = y,
       w = w,
@@ -343,25 +403,7 @@ impl CanvasObject {
 
   pub(super) fn canvas(self) -> CanvasHandle { self.canvas }
 
-  pub(super) fn parent(self) -> Uint { self.parent }
-
-  // ---- グループの中身 ----
-  //
-  // このオブジェクトがグループ (`CanvasHandle::group`) なら、その中に置く。位置はグループの位置からの相対で、
-  // グループの回転・拡大・不透明度が中身にも掛かる。グループでなければ runtime がエラーにする。
-  // `layer` はグループの中での前後。
-
-  pub fn show(self, image: Image, layer: Uint, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha) -> CanvasObject {
-    CanvasObject::create(image, self.canvas, self.id, layer, x, y, w, h, alpha)
-  }
-
-  pub fn fill(self, color: Color, layer: Uint, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha) -> CanvasObject {
-    CanvasObject::create_color(color, self.canvas, self.id, layer, x, y, w, h, alpha)
-  }
-
-  pub fn group(self, layer: Uint, x: Cx, y: Cy) -> CanvasObject {
-    CanvasObject::create_group(self.canvas, self.id, layer, x, y)
-  }
+  pub(super) fn parent(self) -> Option[CanvasObjectId] { self.parent }
 
   // 下に描いてあるものとの合わせ方を変える。
   pub fn set_blend(self, blend: Blend) -> Self {
@@ -373,26 +415,26 @@ impl CanvasObject {
 
   // アニメーションを一斉に始める。物語の進行に結びつける (presentations。「進む」で畳まれ、
   // `pause_story_until_presentations_end` に待たれる)。ずっと続くもの (`Lasting::Forever`) は待たれない。
-  // 返すハンドルは `animations` と同じ順。
-  pub fn animate_with(self, animations: CanvasAnimation...) -> Vec[CanvasAnimationHandle] {
-    let handles = self.attach_all(Vec::vec(animations...));
+  // 返すハンドルは始めたもの全部を指す (`split` で分けると `animations` と同じ順)。
+  pub fn animate_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
+    let handle = CanvasObject::attach_all(self.id, Vec::vec(animations...));
     runtime::timeline::timeline_fire(TimelineSync::Sync);
-    handles
+    handle
   }
 
   // 物語の進行とは無関係に始める版 (「進む」では畳まれず、待たれもしない)。
-  pub fn animate_free_with(self, animations: CanvasAnimation...) -> Vec[CanvasAnimationHandle] {
-    let handles = self.attach_all(Vec::vec(animations...));
+  pub fn animate_free_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
+    let handle = CanvasObject::attach_all(self.id, Vec::vec(animations...));
     runtime::timeline::timeline_fire(TimelineSync::Free);
-    handles
+    handle
   }
 
-  fn attach_all(self, animations: Vec[CanvasAnimation]) -> Vec[CanvasAnimationHandle] {
-    let handles: Vec[CanvasAnimationHandle] = Vec::new();
+  fn attach_all(id: CanvasObjectId, animations: Vec[CanvasAnimation]) -> CanvasAnimationHandle {
+    let ids: Vec[CanvasAnimationId] = Vec::new();
     for a in animations {
-      handles.push(CanvasAnimationHandle::new(runtime::canvas::canvas_animation_attach(self.id, a, FALSE)));
+      ids.push(runtime::canvas::canvas_animation_attach(id, a, FALSE));
     }
-    handles
+    CanvasAnimationHandle::new(ids)
   }
 
   // 軸 (anchor) をすぐ変える (`CanvasParam::AnchorX` / `AnchorY`)。中央が 0、端が ±50。
@@ -405,7 +447,7 @@ impl CanvasObject {
     self
   }
 
-  pub(super) fn layer(self) -> Uint { self.layer }
+  pub(super) fn z_index(self) -> ZIndex { self.z_index }
 
   pub(super) fn x(self) -> Cx { self.x }
 
@@ -454,6 +496,78 @@ impl CanvasObject {
   pub fn theta_then(self) -> ObjectParamThetaChain {
     ObjectParamThetaChain::new(self)
   }
+}
+
+// --- グループ -----------------------------------------------------------------
+
+// グループ (オブジェクトの入れ物)。`CanvasHandle::group` / `CanvasGroup::group` で置く。
+//
+// 中身は `show` / `fill` / `group` で置く。位置はグループの位置からの相対で、グループの回転・拡大・不透明度が中身にも掛かる
+// (画面の揺れ・立ち絵の部品をまとめて動かす)。グループの軸はグループの位置そのもの。
+// 中身はグループの前後の位置 (兄弟の中での `ZIndex`) にまとめて描かれ、中身どうしの前後は中身の `ZIndex` で決まる。
+// 大きさを持たないので、`w` / `h` / 軸のアニメーションは効かない。
+pub struct CanvasGroup {
+  object: CanvasObject,
+}
+
+impl CanvasGroup {
+  pub(super) fn create(canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: Cx, y: Cy) -> Self {
+    let id = runtime::canvas::canvas_group_create(canvas, parent, z_index, x, y);
+    CanvasGroup { object = CanvasObject::made(id, canvas, parent, z_index, x, y, Cw::Auto, Ch::Auto, Alpha::opaque()) }
+  }
+
+  // ---- 中身 ----
+
+  // 画像を置く。
+  pub fn show(self, image: Image, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha) -> CanvasObject {
+    CanvasObject::create(image, self.object.canvas, Some(self.object.id), z_index, x, y, w, h, alpha)
+  }
+
+  // 単色の面を置く。
+  pub fn fill(self, color: Color, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha) -> CanvasObject {
+    CanvasObject::create_color(color, self.object.canvas, Some(self.object.id), z_index, x, y, w, h, alpha)
+  }
+
+  // グループを入れ子にする。
+  pub fn group(self, z_index: ZIndex, x: Cx, y: Cy) -> CanvasGroup {
+    CanvasGroup::create(self.object.canvas, Some(self.object.id), z_index, x, y)
+  }
+
+  // ---- グループそのものを動かす (`CanvasObject` と同じ) ----
+
+  // 下に描いてあるものとの合わせ方を変える。normal の中身はこれを受け継ぐ。
+  pub fn set_blend(self, blend: Blend) -> Self {
+    self.object.set_blend(blend);
+    self
+  }
+
+  pub fn animate_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
+    let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
+    runtime::timeline::timeline_fire(TimelineSync::Sync);
+    handle
+  }
+
+  pub fn animate_free_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
+    let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
+    runtime::timeline::timeline_fire(TimelineSync::Free);
+    handle
+  }
+
+  // 中身ごと消す。
+  pub fn delete(self, after: Duration) {
+    self.object.delete(after);
+  }
+
+  // チェーンの入口。`animate()` 系はグループを指す `CanvasObject` を返す。
+  pub fn and(self) -> ObjectBatchChain { self.object.and() }
+
+  pub fn x_then(self) -> ObjectParamXChain { self.object.x_then() }
+
+  pub fn y_then(self) -> ObjectParamYChain { self.object.y_then() }
+
+  pub fn alpha_then(self) -> ObjectParamAlphaChain { self.object.alpha_then() }
+
+  pub fn theta_then(self) -> ObjectParamThetaChain { self.object.theta_then() }
 }
 
 // --- 1 つのパラメータを連続して動かすチェーン -------------------------------

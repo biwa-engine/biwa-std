@@ -37,6 +37,8 @@ import package::game::color::Color;
 import package::game::color::Alpha;
 import package::game::image::Image;
 import package::game::canvas::CanvasObject;
+import package::game::canvas::CanvasGroup;
+import package::game::canvas::ZIndex;
 import package::game::canvas::Cx;
 import package::game::canvas::Cy;
 import package::game::canvas::Cw;
@@ -256,22 +258,22 @@ impl CanvasHandle {
   
   // 画像を置く。
   pub fn show(
-    self, image: Image, layer: Uint, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
+    self, image: Image, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
   ) -> CanvasObject {
-    CanvasObject::create(image, self, 0, layer, x, y, w, h, alpha)
+    CanvasObject::create(image, self, None, z_index, x, y, w, h, alpha)
   }
 
   // 単色の面を置く (暗転の黒・フラッシュの白など)。
   pub fn fill(
-    self, color: Color, layer: Uint, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
+    self, color: Color, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
   ) -> CanvasObject {
-    CanvasObject::create_color(color, self, 0, layer, x, y, w, h, alpha)
+    CanvasObject::create_color(color, self, None, z_index, x, y, w, h, alpha)
   }
 
-  // グループ (オブジェクトの入れ物) を置く。中身は `CanvasObject::show` / `fill` / `group` で置き、
+  // グループ (オブジェクトの入れ物) を置く。中身は `CanvasGroup::show` / `fill` / `group` で置き、
   // グループの位置・回転・拡大・不透明度が中身にも掛かる (画面の揺れ・立ち絵の部品をまとめて動かす)。
-  pub fn group(self, layer: Uint, x: Cx, y: Cy) -> CanvasObject {
-    CanvasObject::create_group(self, 0, layer, x, y)
+  pub fn group(self, z_index: ZIndex, x: Cx, y: Cy) -> CanvasGroup {
+    CanvasGroup::create(self, None, z_index, x, y)
   }
 }
 
