@@ -57,6 +57,16 @@ pub struct Theta {
   value: Float,
 }
 
+// canvas object 上の x 座標。
+pub struct Ox {
+  value: Float,
+}
+
+// canvas object 上の y 座標。
+pub struct Oy {
+  value: Float,
+}
+
 impl Cx {
   pub fn cx(value: Float) -> Self { Self { value = value } }
 }
@@ -112,6 +122,26 @@ impl Theta {
 }
 
 impl Theta: Into[Float] {
+  fn into(self) -> Float {
+    self.value
+  }
+}
+
+impl Ox {
+  pub fn ox(value: Float) -> Self { Self { value = value } }
+}
+
+impl Ox: Into[Float] {
+  fn into(self) -> Float {
+    self.value
+  }
+}
+
+impl Oy {
+  pub fn oy(value: Float) -> Self { Self { value = value } }
+}
+
+impl Oy: Into[Float] {
   fn into(self) -> Float {
     self.value
   }
@@ -366,11 +396,11 @@ impl CanvasObject {
   }
 
   // 軸 (anchor) をすぐ変える (`CanvasParam::AnchorX` / `AnchorY`)。中央が 0、端が ±50。
-  pub fn set_anchor(self, x: Float, y: Float) -> Self {
+  pub fn set_anchor(self, x: Ox, y: Oy) -> Self {
     runtime::canvas::canvas_animation_attach(self.id,
-      CanvasAnimation::new(CanvasParam::AnchorX, Composite::Replace, Expr::num(x), Lasting::For(Duration::ms(0))), TRUE);
+      CanvasAnimation::new(CanvasParam::AnchorX, Composite::Replace, Expr::num(x.into()), Lasting::For(Duration::ms(0))), TRUE);
     runtime::canvas::canvas_animation_attach(self.id,
-      CanvasAnimation::new(CanvasParam::AnchorY, Composite::Replace, Expr::num(y), Lasting::For(Duration::ms(0))), TRUE);
+      CanvasAnimation::new(CanvasParam::AnchorY, Composite::Replace, Expr::num(y.into()), Lasting::For(Duration::ms(0))), TRUE);
     runtime::timeline::timeline_fire(TimelineSync::Free);
     self
   }
