@@ -1,8 +1,11 @@
 // アニメーションの式。
 //
-// パラメータを時間でどう動かすかを、数式の木として組む (`docs/media-object-model.md`)。
+// パラメータを時間でどう動かすかを数式で書く (`docs/media-object-model.md`)。
 // 式は値として runtime に渡り、runtime が毎フレーム評価する (wasm は毎フレーム呼ばれない)。
 // 使う場所は canvas のアニメーション (`CanvasAnimation`)。
+//
+// 組んでいる間の式は木である。runtime の取り決め (命令の番号や積み方) は `game::runtime::animation` だけが知っていて、
+// 渡すときに初めて木をほどく。
 //
 // 変数は 3 つ:
 //
@@ -10,36 +13,40 @@
 // - `Expr::progress()`: 進み具合 (0〜1)。時間を決めたアニメーションでは `time / 時間`、ずっと続くものでは 0。
 // - `Expr::start_value()`: 始まった瞬間のそのパラメータの値 (replace では下の値、add / multiply では replace の結果)。
 //
-// Biwa にはまだ演算子 (`+` `*`) を自前の型に結びつける仕組みが無いので、メソッドで組む:
+// 演算子にあたるもの (`add` `sub` `mul` `div` `rem` `neg`) はメソッド、それ以外の関数 (`sin` `ease_out` など) は
+// 数式と同じく関数の形で書く:
 //
 // ```biwa
-// // 2.5 * sin(2π t / 500)
-// Expr::num(2.5).mul(Expr::time().div(Expr::num(500.0)).mul(Expr::tau()).sin())
+// // 2 sin(2π t / 2000)
+// Expr::num(2.0).mul(Expr::sin(Expr::tau().mul(Expr::time()).div(Expr::num(2000.0))))
 // // start_value から 20 へ、ease out で
-// Expr::mix(Expr::start_value(), Expr::num(20.0), Expr::progress().ease_out())
+// Expr::mix(Expr::start_value(), Expr::num(20.0), Expr::ease_out(Expr::progress()))
 // ```
+//
+// TODO: `std::ops` に `Add` などの演算子の trait が揃ったら、メソッドの代わりに `+` `*` で書けるようにする
+// (`Expr::num(2.0) * Expr::sin(Expr::tau() * Expr::time() / Expr::num(2000.0))`)。
 
-import package::collections::Vec;
-
-// 式。中身は後置記法 (スタック機械の命令の列) で、runtime にはこの順に 1 つずつ渡す。
+// 式。
 pub struct Expr {
-  ops: Vec[ExprOp],
+  node: ExprNode,
 }
 
-// 式の命令。番号は `game::runtime::canvas` だけが知っている。
-pub(package) enum ExprOp {
+// 式の木の節。中身は `game::runtime::animation` が読む。
+pub(package) enum ExprNode {
   Const(Float),
+  Var(ExprVar),
+  Unary(UnaryOp, Expr),
+  Binary(BinaryOp, Expr, Expr),
+  Ternary(TernaryOp, Expr, Expr, Expr),
+}
+
+pub(package) enum ExprVar {
   Time,
   Progress,
   StartValue,
-  Add,
-  Sub,
-  Mul,
-  Div,
-  Pow,
-  Modulo,
-  Min,
-  Max,
+}
+
+pub(package) enum UnaryOp {
   Neg,
   Abs,
   Sin,
@@ -48,8 +55,6 @@ pub(package) enum ExprOp {
   Ln,
   Sqrt,
   Floor,
-  Clamp,
-  Mix,
   EaseIn,
   EaseOut,
   EaseInOut,
@@ -59,105 +64,107 @@ pub(package) enum ExprOp {
   SawWave,
 }
 
+pub(package) enum BinaryOp {
+  Add,
+  Sub,
+  Mul,
+  Div,
+  Pow,
+  Rem,
+  Min,
+  Max,
+}
+
+pub(package) enum TernaryOp {
+  Clamp,
+  Mix,
+}
+
 impl Expr {
-  fn leaf(op: ExprOp) -> Expr {
-    let ops: Vec[ExprOp] = Vec::new();
-    ops.push(op);
-    Expr { ops = ops }
-  }
+  fn unary(op: UnaryOp, x: Expr) -> Expr { Expr { node = ExprNode::Unary(op, x) } }
 
-  // `parts` の命令を順につなぎ、最後に `op` を置く。
-  fn node(parts: Vec[Expr], op: ExprOp) -> Expr {
-    let ops: Vec[ExprOp] = Vec::new();
-    for part in parts {
-      for o in part.ops {
-        ops.push(o);
-      }
-    }
-    ops.push(op);
-    Expr { ops = ops }
-  }
+  fn binary(op: BinaryOp, a: Expr, b: Expr) -> Expr { Expr { node = ExprNode::Binary(op, a, b) } }
 
-  fn unary(self, op: ExprOp) -> Expr { Expr::node(Vec::vec(self), op) }
+  fn ternary(op: TernaryOp, a: Expr, b: Expr, c: Expr) -> Expr { Expr { node = ExprNode::Ternary(op, a, b, c) } }
 
-  fn binary(self, rhs: Expr, op: ExprOp) -> Expr { Expr::node(Vec::vec(self, rhs), op) }
+  fn var(v: ExprVar) -> Expr { Expr { node = ExprNode::Var(v) } }
 
-  pub(package) fn ops(self) -> Vec[ExprOp] { self.ops }
+  pub(package) fn node(self) -> ExprNode { self.node }
 
   // ---- 値と変数 ----
 
-  pub fn num(value: Float) -> Expr { Expr::leaf(ExprOp::Const(value)) }
+  pub fn num(value: Float) -> Expr { Expr { node = ExprNode::Const(value) } }
 
   // 円周率の 2 倍 (1 周の角度 [rad])。
   pub fn tau() -> Expr { Expr::num(6.283185307179586) }
 
   // アニメーションが始まってからの時間 [ms]。
-  pub fn time() -> Expr { Expr::leaf(ExprOp::Time) }
+  pub fn time() -> Expr { Expr::var(ExprVar::Time) }
 
   // 進み具合 (0〜1)。ずっと続くアニメーションでは 0。
-  pub fn progress() -> Expr { Expr::leaf(ExprOp::Progress) }
+  pub fn progress() -> Expr { Expr::var(ExprVar::Progress) }
 
   // 始まった瞬間のそのパラメータの値。
-  pub fn start_value() -> Expr { Expr::leaf(ExprOp::StartValue) }
+  pub fn start_value() -> Expr { Expr::var(ExprVar::StartValue) }
 
-  // ---- 四則と比べる ----
+  // ---- 演算子 (いずれ `+` `-` `*` `/` `%` と単項の `-` にする) ----
 
-  pub fn add(self, rhs: Expr) -> Expr { self.binary(rhs, ExprOp::Add) }
+  pub fn add(self, rhs: Expr) -> Expr { Expr::binary(BinaryOp::Add, self, rhs) }
 
-  pub fn sub(self, rhs: Expr) -> Expr { self.binary(rhs, ExprOp::Sub) }
+  pub fn sub(self, rhs: Expr) -> Expr { Expr::binary(BinaryOp::Sub, self, rhs) }
 
-  pub fn mul(self, rhs: Expr) -> Expr { self.binary(rhs, ExprOp::Mul) }
+  pub fn mul(self, rhs: Expr) -> Expr { Expr::binary(BinaryOp::Mul, self, rhs) }
 
-  pub fn div(self, rhs: Expr) -> Expr { self.binary(rhs, ExprOp::Div) }
+  pub fn div(self, rhs: Expr) -> Expr { Expr::binary(BinaryOp::Div, self, rhs) }
 
-  pub fn pow(self, rhs: Expr) -> Expr { self.binary(rhs, ExprOp::Pow) }
+  // 余り。床除算の余りなので、`rhs` が正なら結果は負にならない (周期の中の位置に使える)。
+  pub fn rem(self, rhs: Expr) -> Expr { Expr::binary(BinaryOp::Rem, self, rhs) }
 
-  // 床除算の余り (負にならない)。
-  pub fn modulo(self, rhs: Expr) -> Expr { self.binary(rhs, ExprOp::Modulo) }
-
-  pub fn min(self, rhs: Expr) -> Expr { self.binary(rhs, ExprOp::Min) }
-
-  pub fn max(self, rhs: Expr) -> Expr { self.binary(rhs, ExprOp::Max) }
-
-  // `lo` 以上 `hi` 以下に収める。
-  pub fn clamp(self, lo: Expr, hi: Expr) -> Expr { Expr::node(Vec::vec(self, lo, hi), ExprOp::Clamp) }
-
-  // `a + (b - a) t`。
-  pub fn mix(a: Expr, b: Expr, t: Expr) -> Expr { Expr::node(Vec::vec(a, b, t), ExprOp::Mix) }
+  pub fn neg(self) -> Expr { Expr::unary(UnaryOp::Neg, self) }
 
   // ---- 関数 ----
 
-  pub fn neg(self) -> Expr { self.unary(ExprOp::Neg) }
+  pub fn pow(base: Expr, exponent: Expr) -> Expr { Expr::binary(BinaryOp::Pow, base, exponent) }
 
-  pub fn abs(self) -> Expr { self.unary(ExprOp::Abs) }
+  pub fn min(a: Expr, b: Expr) -> Expr { Expr::binary(BinaryOp::Min, a, b) }
+
+  pub fn max(a: Expr, b: Expr) -> Expr { Expr::binary(BinaryOp::Max, a, b) }
+
+  // `lo` 以上 `hi` 以下に収める。
+  pub fn clamp(x: Expr, lo: Expr, hi: Expr) -> Expr { Expr::ternary(TernaryOp::Clamp, x, lo, hi) }
+
+  // `a + (b - a) t`。
+  pub fn mix(a: Expr, b: Expr, t: Expr) -> Expr { Expr::ternary(TernaryOp::Mix, a, b, t) }
+
+  pub fn abs(x: Expr) -> Expr { Expr::unary(UnaryOp::Abs, x) }
 
   // 引数は rad。
-  pub fn sin(self) -> Expr { self.unary(ExprOp::Sin) }
+  pub fn sin(x: Expr) -> Expr { Expr::unary(UnaryOp::Sin, x) }
 
-  pub fn cos(self) -> Expr { self.unary(ExprOp::Cos) }
+  pub fn cos(x: Expr) -> Expr { Expr::unary(UnaryOp::Cos, x) }
 
-  pub fn exp(self) -> Expr { self.unary(ExprOp::Exp) }
+  pub fn exp(x: Expr) -> Expr { Expr::unary(UnaryOp::Exp, x) }
 
   // 自然対数。
-  pub fn ln(self) -> Expr { self.unary(ExprOp::Ln) }
+  pub fn ln(x: Expr) -> Expr { Expr::unary(UnaryOp::Ln, x) }
 
-  pub fn sqrt(self) -> Expr { self.unary(ExprOp::Sqrt) }
+  pub fn sqrt(x: Expr) -> Expr { Expr::unary(UnaryOp::Sqrt, x) }
 
-  pub fn floor(self) -> Expr { self.unary(ExprOp::Floor) }
+  pub fn floor(x: Expr) -> Expr { Expr::unary(UnaryOp::Floor, x) }
 
   // 0〜1 の進み具合を曲げる (CSS と同じ意味: ease in はゆっくり始まり、ease out はゆっくり終わる)。
-  pub fn ease_in(self) -> Expr { self.unary(ExprOp::EaseIn) }
+  pub fn ease_in(t: Expr) -> Expr { Expr::unary(UnaryOp::EaseIn, t) }
 
-  pub fn ease_out(self) -> Expr { self.unary(ExprOp::EaseOut) }
+  pub fn ease_out(t: Expr) -> Expr { Expr::unary(UnaryOp::EaseOut, t) }
 
-  pub fn ease_in_out(self) -> Expr { self.unary(ExprOp::EaseInOut) }
+  pub fn ease_in_out(t: Expr) -> Expr { Expr::unary(UnaryOp::EaseInOut, t) }
 
-  pub fn ease_out_in(self) -> Expr { self.unary(ExprOp::EaseOutIn) }
+  pub fn ease_out_in(t: Expr) -> Expr { Expr::unary(UnaryOp::EaseOutIn, t) }
 
   // 周期 1 の波 (引数は周期の何回分か。どれも 0 で 0)。三角波は -1〜1、矩形波は 1 と -1、のこぎり波は 0〜1。
-  pub fn triangle_wave(self) -> Expr { self.unary(ExprOp::TriangleWave) }
+  pub fn triangle_wave(x: Expr) -> Expr { Expr::unary(UnaryOp::TriangleWave, x) }
 
-  pub fn square_wave(self) -> Expr { self.unary(ExprOp::SquareWave) }
+  pub fn square_wave(x: Expr) -> Expr { Expr::unary(UnaryOp::SquareWave, x) }
 
-  pub fn saw_wave(self) -> Expr { self.unary(ExprOp::SawWave) }
+  pub fn saw_wave(x: Expr) -> Expr { Expr::unary(UnaryOp::SawWave, x) }
 }

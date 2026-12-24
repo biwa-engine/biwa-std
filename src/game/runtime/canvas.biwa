@@ -26,7 +26,7 @@ import package::game::canvas::CanvasAnimation;
 import package::game::canvas::CanvasTransition;
 import package::game::canvas::WipeDirection;
 import package::game::animation::Expr;
-import package::game::animation::ExprOp;
+import package::game::runtime::animation::submit_expression;
 import package::game::color::Alpha;
 import package::game::color::Color;
 import package::game::timeline::Transition;
@@ -177,21 +177,6 @@ pub(package) fn canvas_clear(canvas: UiId) {
 
 // ---- アニメーション ----
 
-// 式を作り始め、その番号を返す。
-[[native(arch="wasm")]]
-fn sys_canvas_animation_create_expression() -> Uint {{
-  call $sys_canvas_animation_create_expression
-}}
-
-// 式に命令を 1 つ積む (後置記法)。`value` は定数の命令だけが使う。
-[[native(arch="wasm")]]
-fn sys_canvas_animation_push_expression(expr: Uint, op: Uint, value: Float) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  call $sys_canvas_animation_push_expression
-}}
-
 // 式をアニメーションにしてオブジェクトのパラメータに積み、ハンドルを返す (次の発火で始まる)。式はここで使い切る。
 // `duration` が負ならずっと続く。`flags`: 1 は発火したときに、2 は始まったときに、そのパラメータで走っているものを止める。
 [[native(arch="wasm")]]
@@ -246,58 +231,6 @@ impl Composite {
   }
 }
 
-impl ExprOp {
-  fn as_raw(self) -> Uint {
-    match self {
-      ExprOp::Const(_) => 0,
-      ExprOp::Time => 1,
-      ExprOp::Progress => 2,
-      ExprOp::StartValue => 3,
-      ExprOp::Add => 10,
-      ExprOp::Sub => 11,
-      ExprOp::Mul => 12,
-      ExprOp::Div => 13,
-      ExprOp::Pow => 14,
-      ExprOp::Modulo => 15,
-      ExprOp::Min => 16,
-      ExprOp::Max => 17,
-      ExprOp::Neg => 20,
-      ExprOp::Abs => 21,
-      ExprOp::Sin => 22,
-      ExprOp::Cos => 23,
-      ExprOp::Exp => 24,
-      ExprOp::Ln => 25,
-      ExprOp::Sqrt => 26,
-      ExprOp::Floor => 27,
-      ExprOp::Clamp => 30,
-      ExprOp::Mix => 31,
-      ExprOp::EaseIn => 40,
-      ExprOp::EaseOut => 41,
-      ExprOp::EaseInOut => 42,
-      ExprOp::EaseOutIn => 43,
-      ExprOp::TriangleWave => 50,
-      ExprOp::SquareWave => 51,
-      ExprOp::SawWave => 52,
-    }
-  }
-
-  fn value(self) -> Float {
-    match self {
-      ExprOp::Const(v) => v,
-      _ => 0.0,
-    }
-  }
-}
-
-// 式を runtime に渡し、その番号を返す。
-fn submit_expression(expr: Expr) -> Uint {
-  let e = sys_canvas_animation_create_expression();
-  for op in expr.ops() {
-    sys_canvas_animation_push_expression(e, op.as_raw(), op.value());
-  }
-  e
-}
-
 fn attach_raw(id: Uint, param: CanvasParam, composite: Composite, expr: Expr, after: Duration, lasting: Lasting, flags: Uint) -> Uint {
   let e = submit_expression(expr);
   let duration: Int = match lasting {
@@ -347,29 +280,29 @@ fn add_transition_as[V, D](
       attach_raw(id, param, Composite::Replace, Expr::mix(start, amount, p), after, Lasting::For(once.duration()), base_flags);
     },
     Transition::EaseIn(once) => {
-      attach_raw(id, param, Composite::Replace, Expr::mix(start, amount, p.ease_in()), after, Lasting::For(once.duration()), base_flags);
+      attach_raw(id, param, Composite::Replace, Expr::mix(start, amount, Expr::ease_in(p)), after, Lasting::For(once.duration()), base_flags);
     },
     Transition::EaseOut(once) => {
-      attach_raw(id, param, Composite::Replace, Expr::mix(start, amount, p.ease_out()), after, Lasting::For(once.duration()), base_flags);
+      attach_raw(id, param, Composite::Replace, Expr::mix(start, amount, Expr::ease_out(p)), after, Lasting::For(once.duration()), base_flags);
     },
     Transition::EaseInOut(once) => {
-      attach_raw(id, param, Composite::Replace, Expr::mix(start, amount, p.ease_in_out()), after, Lasting::For(once.duration()), base_flags);
+      attach_raw(id, param, Composite::Replace, Expr::mix(start, amount, Expr::ease_in_out(p)), after, Lasting::For(once.duration()), base_flags);
     },
     Transition::EaseOutIn(once) => {
-      attach_raw(id, param, Composite::Replace, Expr::mix(start, amount, p.ease_out_in()), after, Lasting::For(once.duration()), base_flags);
+      attach_raw(id, param, Composite::Replace, Expr::mix(start, amount, Expr::ease_out_in(p)), after, Lasting::For(once.duration()), base_flags);
     },
     Transition::Sin(lo) => {
-      let wave = ratio(lo.period()).mul(Expr::tau()).sin();
+      let wave = Expr::sin(Expr::tau().mul(ratio(lo.period())));
       attach_raw(id, param, Composite::Add, amount.mul(wave), after, lasting_of(transition), base_flags);
     },
     Transition::Triangle(lo) => {
-      attach_raw(id, param, Composite::Add, amount.mul(ratio(lo.period()).triangle_wave()), after, lasting_of(transition), base_flags);
+      attach_raw(id, param, Composite::Add, amount.mul(Expr::triangle_wave(ratio(lo.period()))), after, lasting_of(transition), base_flags);
     },
     Transition::Square(lo) => {
-      attach_raw(id, param, Composite::Add, amount.mul(ratio(lo.period()).square_wave()), after, lasting_of(transition), base_flags);
+      attach_raw(id, param, Composite::Add, amount.mul(Expr::square_wave(ratio(lo.period()))), after, lasting_of(transition), base_flags);
     },
     Transition::Saw(lo) => {
-      attach_raw(id, param, Composite::Add, amount.mul(ratio(lo.period()).saw_wave()), after, lasting_of(transition), base_flags);
+      attach_raw(id, param, Composite::Add, amount.mul(Expr::saw_wave(ratio(lo.period()))), after, lasting_of(transition), base_flags);
     },
   }
 }
