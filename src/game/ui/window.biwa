@@ -15,13 +15,21 @@ import package::game::font::Font;
 import package::game::sound::SoundBuses;
 import package::game::runtime;
 
-/// ウィンドウ。UI の root となる Element。子は Page と、ゲームの画面 (ScenePage) 1 つ。
+/// ウィンドウ。UI の根になる要素で、子は Page と、ゲームの画面 (ScenePage) 1 つ。
 ///
-/// ゲーム側の `fn main()` (エントリポイント) がこれを組み立てて `show()` する。`show()` はイベントを待ち続け、
-/// ウィンドウを閉じる要求が来たら返る (`main` が返るとゲームが終わる)。
+/// ゲームの `fn main()` がこれを組み立てて `show()` する。`show()` はイベントを待ち続け、ウィンドウを閉じる要求が来たら返る
+/// (`main` が返るとゲームが終わる)。
 ///
 /// 最初は `pages` の先頭の Page を見せる (タイトル画面など)。Page を 1 つも渡さなければ、ScenePage を見せて
-/// その `on_load` を `None` で呼ぶ (すぐにゲームを始める)。`on_load` が返ると `show()` も返る。
+/// その `on_load` を `None` で呼ぶ (すぐにゲームを始める)。その場合は `on_load` が返ると `show()` も返る。
+///
+/// The window. The root element of the UI; its children are Pages and one game screen (ScenePage).
+///
+/// The game's `fn main()` builds it and calls `show()`. `show()` keeps waiting for events and returns when the window is
+/// asked to close (the game ends when `main` returns).
+///
+/// It first shows the first Page of `pages` (a title screen, for example). With no Pages, it shows the ScenePage and calls
+/// its `on_load` with `None` (starting the game at once); then `show()` returns when `on_load` returns.
 [[lang="ui_window"]]
 pub struct Window {
     pages: Vec[Page],
@@ -37,15 +45,22 @@ pub struct Window {
 }
 
 impl Window {
-    /// Window を組み立てる。まだ syscall は発行しない。
+    /// Window を組み立てる。画面に出すのは `show()`。
     ///
     /// - `scene_page`: ゲームの画面。その Canvas / MessageArea が scene の出力先になる。
-    /// - `pages`: Page (可変長引数)。先頭が最初に見える。
+    /// - `pages`: Page の列。先頭が最初に見える。
+    ///
+    /// Builds a Window. `show()` puts it on screen.
+    ///
+    /// - `scene_page`: the game screen. Its Canvas / MessageArea receive the output of scenes.
+    /// - `pages`: the Pages. The first one is shown first.
     pub fn new(scene_page: ScenePage, pages: Page...) -> Self {
         Self { pages = Vec::vec(pages...), id = None, scene_page = scene_page, config = Config::default(), sound = None, text_font = None }
     }
 
     /// ゲームの設定 (文字の速さ・大きさ・色など)。省くと `Config::default()`。
+    ///
+    /// The game settings (text speed, size, colors, ..). If omitted, `Config::default()`.
     pub fn config(self, value: Config) -> Self {
         self.config = value;
         self
@@ -53,28 +68,38 @@ impl Window {
 
     /// 音のバスの木。`fn main()` で `SoundBuses::standard()` を作り、その下に自前のバスを足してから渡す。
     /// 省くと `show()` が `SoundBuses::standard()` を作る (多くのゲームは書かなくてよい)。
+    ///
+    /// The tree of sound buses. Make `SoundBuses::standard()` in `fn main()`, add your own buses under it, and pass it.
+    /// If omitted, `show()` makes `SoundBuses::standard()` (most games do not need to write this).
     pub fn sound(self, value: SoundBuses) -> Self {
         self.sound = Some(value);
         self
     }
 
-    /// ウィンドウ全体のフォント。すべての Element と Message Window の文字が受け継ぐ
-    /// (Element の `text_font` や Content API の `fonted` で部分ごとに変えられる)。省くとエンジンの既定 (sans-serif)。
+    /// ウィンドウ全体のフォント。すべての要素と MessageArea の文字が受け継ぐ
+    /// (要素の `text_font` や `message::fonted` で部分ごとに変えられる)。省くとエンジンの既定 (sans-serif)。
+    ///
+    /// The font of the whole window, inherited by the text of every element and of the MessageArea
+    /// (change it in parts with an element's `text_font` or `message::fonted`). If omitted, the engine default (sans-serif).
     pub fn text_font(self, value: Font) -> Self {
         self.text_font = Some(value);
         self
     }
 
-    /// すべての Element が持てる任意の識別子。
+    /// 要素に id を付ける。`WindowHandle::get_element_by_id` で引いたり、イベントで押された要素を見分けたりするのに使う。
+    ///
+    /// Gives the element an id, used to look it up with `WindowHandle::get_element_by_id` and to tell which element received an event.
     pub fn id(self, value: String) -> Self {
         self.id = Some(value);
         self
     }
 
-    /// 木を辿って syscall を発行して画面に出し、イベントを待ち続ける。閉じる要求が来たら返る。
     //
     // ランタイムから見た木は Window → Layers → [ScenePage, Page...] で、ScenePage がいちばん奥にある。
     // どれも隠した状態で作り、見せるのは std の遷移である。
+    /// ウィンドウを画面に出し、イベントを待ち続ける。ウィンドウを閉じる要求が来たら返る。
+    ///
+    /// Puts the window on screen and keeps waiting for events. Returns when the window is asked to close.
     pub fn show(self) {
         // 音の木は Window の寿命のもので、出力にはここで (省かれていれば作って) 繋がっている。
         // プレイヤーの音量の設定とダッキングの設定を反映する。

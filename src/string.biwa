@@ -1,3 +1,7 @@
+//! 文字列 (`String`) と、値を文字列にする `ToString`。
+//!
+//! Strings (`String`) and `ToString`, which converts values into strings.
+
 import package::ops::Eq;
 import package::collections::Vec;
 import package::option::Option::Some;
@@ -16,14 +20,22 @@ import package::bytes::scratch_alloc;
 import package::bytes::scratch_release;
 import package::bytes::utf8_char_count;
 
-/// 文字列。中身は UTF-8 で、すべて wasm の側にある (ホストは中身を持たない)。
+/// 文字列。中身は UTF-8 で、書き換えられない。
 ///
+/// `len()` と添字は**コードポイント単位**である (`Vec` の要素数・何番目と同じ考え方)。
+/// `len()` は文字列の長さによらず一定の時間で返る。
+///
+/// A string. Its contents are UTF-8 and immutable.
+///
+/// `len()` and indices count **code points** (in the same sense as the length and
+/// positions of a `Vec`). `len()` takes constant time regardless of the length.
+//
+// 中身はすべて wasm の側にある (ホストは中身を持たない)。
 // - **静的な文字列** (リテラル): 線形メモリの静的プール `[0, __biwa_static_end)` の上の `(off, byte_len)` を指す。
 //   コピーしない。同じ内容のリテラルはコンパイラが 1 つにまとめるので、`off` は内容ごとに決まる ID にもなる。
 // - **動的な文字列** (連結や数値の変換で作ったもの): WasmGC のバイト列 `(array (mut i8))` に持つ。
 //
-/// `len()` と添字は**コードポイント単位**である (`Vec` の「要素数・何番目」と同じ意味論)。
-/// コードポイント数 `char_len` を持つので `len()` は O(1)。
+// コードポイント数 `char_len` を持つので `len()` は O(1)。
 //
 // syscall に渡すときは線形メモリ上の `(ptr, byte_len)` にする (`host_ptr` / `host_len`)。
 // 静的な文字列はそのまま、動的な文字列はスクラッチ領域に写してから渡す。
@@ -47,16 +59,23 @@ fn string_static(off: Uint, byte_len: Uint, char_len: Uint) -> String {
 }
 
 impl String {
-    /// コードポイント数。
+    /// 長さ (コードポイントの数) を返す。
+    ///
+    /// Returns the length, in code points.
     pub fn len(self) -> Uint {
         self.char_len
     }
 
+    /// 空文字列なら `TRUE` を返す。
+    ///
+    /// Returns `TRUE` if the string is empty.
     pub fn is_empty(self) -> Bool {
         self.byte_len == 0
     }
 
-    /// つないだ文字列を新しく作る。
+    /// `self` の後ろに `other` をつないだ文字列を新しく作る。`self` と `other` は変わらない。
+    ///
+    /// Makes a new string of `self` followed by `other`. Neither `self` nor `other` changes.
     //
     // ループの中で繰り返しつなぐと全体で O(n²) になる。必要になったら伸びるバッファ (`StringBuilder`) を足す。
     pub fn concat(self, other: Self) -> Self {
@@ -169,13 +188,25 @@ fn code_at(codes: Vec[Int], i: Uint) -> Int {
     }
 }
 
-/// 文字列にする (`std::fmt::Display` とは別の trait)。
+/// 値を文字列にする。
 ///
-/// `impl[T: Display] T: ToString` のような impl はまだ書けないので、型ごとに実装する。
-/// 自分の型なら `fmt::format("{}", self)` で書ける。
+/// `std::fmt::Display` とは別の trait で、型ごとに実装する
+/// (`Display` を実装した型すべてに自動で実装することは、まだできない)。
+/// 自分の型に実装するときは、`std::fmt::format("{}", self)` を返せばよい。
 ///
-/// Converts a value to a `String`. Implemented by hand for each type (there are no blanket impls yet).
+/// `Int`・`Uint`・`Float` は 10 進で、`Bool` は `TRUE` / `FALSE` で書く。
+///
+/// Converts a value to a `String`.
+///
+/// This is a trait separate from `std::fmt::Display` and is implemented for each type
+/// (it cannot yet be implemented automatically for every type that implements `Display`).
+/// To implement it for your own type, return `std::fmt::format("{}", self)`.
+///
+/// `Int`, `Uint` and `Float` are written in decimal, and `Bool` as `TRUE` / `FALSE`.
 pub trait ToString {
+    /// `self` を文字列にする。
+    ///
+    /// Converts `self` into a string.
     fn to_string(self) -> String;
 }
 

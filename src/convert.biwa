@@ -1,7 +1,29 @@
+//! 型の間の変換を表す trait。
+//!
+//! Traits for converting between types.
+
+/// `T` の値から `Self` を作る変換。
+///
+/// A conversion that makes a `Self` from a value of `T`.
 pub trait From[T] {
+    /// `value` を `Self` に変換する。
+    ///
+    /// Converts `value` into `Self`.
     fn from(value: T) -> Self;
 }
 
+/// `Self` を `T` に変える変換。
+///
+/// 引数に `impl Into[T]` 相当の型 (`A: Into[T]`) を取ると、呼ぶ側は `T` そのものに加えて
+/// `T` に変換できる値も渡せる。std の多くの関数がこの形で引数を取る。
+///
+/// A conversion that turns `Self` into a `T`.
+///
+/// A function taking an argument of type `A: Into[T]` accepts not only a `T` but any
+/// value that converts into `T`. Many functions in std take their arguments this way.
 pub trait Into[T] {
+    /// `self` を `T` に変換する。
+    ///
+    /// Converts `self` into `T`.
     fn into(self) -> T;
 }

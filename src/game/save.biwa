@@ -1,11 +1,28 @@
-//! セーブデータとセーブのスロット (`docs/save-data.md`)。
+//! セーブデータとセーブのスロット。
 //!
-//! セーブ・ロードの画面はゲームが UI の Page で作り、そのハンドラからここを使う。
+//! セーブ・ロードの画面はゲームが UI の Page で作り、そのハンドラからここを使う。セーブの単位はチェックポイント
+//! (`>>` と `#select`) で、ロードするとセーブした scene の先頭から早送りで再実行してそこへ戻る。
+//! そのため scene の流れ (チェックポイントの並び) は、ゲームの状態 `S` とプレイヤーの選択だけで決まるように書く
+//! (設定や時刻で変えない)。
 //!
 //! ```biwa
 //! fn on_slot_click(window: WindowHandle, ev: UiEvent[NoValue]) {
-//!   let id = ev.element().id().unwrap();
-//!   window.save_slots().save_on_id(id);
+//!     let id = ev.element().id().unwrap();
+//!     window.save_slots().save_on_id(id);
+//! }
+//! ```
+//!
+//! Save data and save slots.
+//!
+//! The game builds its save and load screens as UI Pages and uses this module from their handlers. Saves are made at
+//! checkpoints (`>>` and `#select`); loading reruns the saved scene from its beginning, fast-forwarding, to return there.
+//! So write scenes so that their flow (the sequence of checkpoints) depends only on the game state `S` and the player's choices
+//! (not on settings or the time).
+//!
+//! ```biwa
+//! fn on_slot_click(window: WindowHandle, ev: UiEvent[NoValue]) {
+//!     let id = ev.element().id().unwrap();
+//!     window.save_slots().save_on_id(id);
 //! }
 //! ```
 
@@ -21,6 +38,8 @@ import package::game::journal::SaveFile;
 import package::game::backlog::BacklogEntry;
 
 /// 1 つのセーブ。`WindowHandle::load_scene_page(Some(save))` でロードし、`Game::load` でゲームを作る。
+///
+/// One save. Load it with `WindowHandle::load_scene_page(Some(save))` and make a game from it with `Game::load`.
 pub struct SaveData {
     file: SaveFile,
 }
@@ -37,6 +56,10 @@ impl SaveData {
     /// セーブしたチェックポイントの記録 (スロットの見出しに使う)。選択肢で待っていたなら、その選択肢の文字も入る。
     ///
     /// 見出しの見せ方 (選択肢をどう書くか・長い本文をどこで切るか) はゲームの UI が決める。
+    ///
+    /// Returns the record of the saved checkpoint (for slot headings). If it was waiting at a choice, the choices' text is included.
+    ///
+    /// How the heading is presented (how to write choices, where to cut long text) is up to the game's UI.
     pub fn checkpoint_record(self) -> CheckpointRecord {
         self.file.checkpoint_record()
     }
@@ -46,24 +69,47 @@ impl SaveData {
 /// バックログ (`BacklogEntry::record`) で同じものを使う。
 ///
 /// 見せ方 (選択肢をどう書くか・長い本文をどこで切るか・言語) はゲームの UI が決める。std は固定の文字を足さない。
+///
+/// The record of a checkpoint (`>>` or `#select`). Save headings (`SaveData::checkpoint_record`) and the backlog
+/// (`BacklogEntry::record`) use the same type.
+///
+/// How it is presented (how to write choices, where to cut long text, the language) is up to the game's UI. std adds no fixed text.
 [[serialize]]
 pub enum CheckpointRecord {
-    /// `>>`。`message` はそのチェックポイントまでの本文。
+    /// `>>` のチェックポイント。
+    ///
+    /// A `>>` checkpoint.
     Normal {
+        /// そのチェックポイントまでの本文 (素の文字列。色などの装飾は落ちる)。
+        ///
+        /// The text up to the checkpoint (a plain string; decorations such as colors are dropped).
         message: String,
     },
-    /// `#select`。
+    /// `#select` のチェックポイント。
+    ///
+    /// A `#select` checkpoint.
     Selection {
         // 選択肢の直前の本文 (問いの文)。`#select` の前が `>>` で終わっていれば無い。
+        /// 直前の本文 (問いの文)。無ければ `None`。
+        ///
+        /// The text just before (the question), or `None` if there is none.
         message: Option[String],
         // 選択肢ごとの文字 (`Selector::description`)。文字で表せない選択肢は None。
+        /// 選択肢ごとの文字 (`Selector::description`)。文字で表せない選択肢は `None`。
+        ///
+        /// The text of each choice (`Selector::description`); `None` for choices that cannot be expressed as text.
         selections: Vec[Option[String]],
         // 選んだ番号 (0 から)。選択肢で待っているところのセーブでは None (バックログでは必ず Some)。
+        /// 選んだ選択肢の番号 (0 から)。選択肢で待っているところのセーブでは `None`、バックログではいつも `Some`。
+        ///
+        /// The index of the chosen choice (from 0). `None` in a save made while waiting at the choice; always `Some` in the backlog.
         chosen: Option[Uint],
     },
 }
 
 /// セーブのスロット。スロットは id (任意の文字列) で区別し、それぞれファイル 1 つになる。
+///
+/// The save slots. Each slot is identified by an id (any string) and is one file.
 pub struct SaveSlots {
     window: WindowHandle,
 }
@@ -75,6 +121,9 @@ impl SaveSlots {
 
     /// 実行中のゲームの、今待っているところを `id` のスロットにセーブする (上書きする)。
     /// ゲームの外では何もしない。
+    ///
+    /// Saves the running game, where it is waiting now, to the slot `id` (overwriting it).
+    /// Does nothing outside a game.
     pub fn save_on_id(self, id: String) {
         match self.window.session().snapshot() {
             Some(file) => { journal::write_save(id, file); },
@@ -82,7 +131,9 @@ impl SaveSlots {
         }
     }
 
-    /// `id` のスロットのセーブ。無い・読めないなら None。
+    /// スロット `id` のセーブを返す。無い・読めないなら `None`。
+    ///
+    /// Returns the save in the slot `id`, or `None` if there is none or it cannot be read.
     pub fn get_by_id(self, id: String) -> Option[SaveData] {
         match journal::read_save(id) {
             Some(file) => Some(SaveData::new(file)),

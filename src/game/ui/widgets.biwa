@@ -134,6 +134,15 @@ fn scaled(size: UiSize, k: Float) -> UiSize {
 
 // --- Checkbox -----------------------------------------------------------------
 
+/// チェックボックス。値は `Bool` で、押すと切り替わる。
+///
+/// 値が変わると `on_change` を呼ぶ。`ev.element().value()` が変わった後の値、`ev.element().id()` が `id` で付けた id である。
+/// オン・オフの見た目は `on_look` / `off_look` で渡せる (省くと円で、オフは明るい灰色、オンは青)。
+///
+/// A checkbox. Its value is a `Bool`, toggled by clicking.
+///
+/// When the value changes, it calls `on_change`; `ev.element().value()` is the new value and `ev.element().id()` the id given with `id`.
+/// The on / off looks can be given with `on_look` / `off_look` (by default a circle: light gray when off, blue when on).
 pub struct Checkbox {
     checked: Bool,
     id: Option[String],
@@ -144,17 +153,32 @@ pub struct Checkbox {
 }
 
 impl Checkbox {
+    /// 最初の値が `checked` のチェックボックスを作る。
+    ///
+    /// Makes a checkbox whose initial value is `checked`.
     pub fn new(checked: Bool) -> Self {
         Self { checked = checked, id = None, size = UiSize::Vh(3.0), on_look = None, off_look = None, on_change = None }
     }
 
+    /// 要素に id を付ける。`WindowHandle::get_element_by_id` で引いたり、イベントで押された要素を見分けたりするのに使う。
+    ///
+    /// Gives the element an id, used to look it up with `WindowHandle::get_element_by_id` and to tell which element received an event.
     pub fn id(self, value: String) -> Self { self.id = Some(value); self }
     /// 既定の見た目 (円) の直径 (`on_look` / `off_look` を渡したときは使わない)。
+    ///
+    /// The diameter of the default look (a circle). Not used when `on_look` / `off_look` are given.
     pub fn size(self, value: UiSize) -> Self { self.size = value; self }
     /// オンのときの見た目 (Box・Image など)。
+    ///
+    /// The look when on (a Box, an Image, ..).
     pub fn on_look(self, value: UiElement) -> Self { self.on_look = Some(value); self }
-    /// オフのときの見た目。
+    /// オフのときの見た目 (Box・Image など)。
+    ///
+    /// The look when off (a Box, an Image, ..).
     pub fn off_look(self, value: UiElement) -> Self { self.off_look = Some(value); self }
+    /// 値が変わったときに呼ぶ関数。`ev.element().value()` が変わった後の値。
+    ///
+    /// The function called when the value changes. `ev.element().value()` is the new value.
     pub fn on_change(self, f: fn(WindowHandle, UiEvent[Bool])) -> Self { self.on_change = Some(f); self }
 
     pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
@@ -203,6 +227,16 @@ fn set_font(id: UiId, font: Option[Font]) {
 
 // --- RadioGroup ---------------------------------------------------------------
 
+/// ラジオボタンの組。項目 (印と文字) を縦に並べ、1 つだけ選べる。値は選んだ項目の番号 (`Uint`。0 から)。
+///
+/// 値が変わると `on_change` を呼ぶ。`ev.element().value()` が変わった後の値、`ev.element().id()` が `id` で付けた id である。
+/// 印の見た目は `on_look` / `off_look` で渡せる (省くと明るい円で、選ばれていれば中に青い円が入る)。
+///
+/// A group of radio buttons. It stacks the items (a mark and text) vertically, and exactly one can be selected. Its value is
+/// the index of the selected item (`Uint`, from 0).
+///
+/// When the value changes, it calls `on_change`; `ev.element().value()` is the new value and `ev.element().id()` the id given with `id`.
+/// The looks of the marks can be given with `on_look` / `off_look` (by default a light circle, with a blue circle inside when selected).
 pub struct RadioGroup {
     options: Vec[String],
     selected: Uint,
@@ -217,6 +251,8 @@ pub struct RadioGroup {
 
 impl RadioGroup {
     /// `options` の項目を縦に並べる (印と文字)。`selected` は最初に選ばれている項目の番号 (0 から)。
+    ///
+    /// Lays out the items `options` vertically (a mark and text each). `selected` is the index of the item selected at first (from 0).
     pub fn new(options: Vec[String], selected: Uint) -> Self {
         Self {
             options = options, selected = selected, id = None,
@@ -225,16 +261,33 @@ impl RadioGroup {
         }
     }
 
+    /// 要素に id を付ける。`WindowHandle::get_element_by_id` で引いたり、イベントで押された要素を見分けたりするのに使う。
+    ///
+    /// Gives the element an id, used to look it up with `WindowHandle::get_element_by_id` and to tell which element received an event.
     pub fn id(self, value: String) -> Self { self.id = Some(value); self }
     /// 項目の文字の大きさ。既定の印の大きさもこれになる。
+    ///
+    /// The text size of the items. The default marks take this size too.
     pub fn text_size(self, value: UiSize) -> Self { self.text_size = value; self }
+    /// 項目の文字の色。
+    ///
+    /// The text color of the items.
     pub fn text_color(self, value: Color) -> Self { self.text_color = value; self }
     /// 項目の文字のフォント。省くと親のもの。
+    ///
+    /// The font of the items' text. If omitted, the parent's.
     pub fn text_font(self, value: Font) -> Self { self.text_font = Some(value); self }
     /// 選ばれている項目の印 (Box・Image など)。項目ごとに作られる。
+    ///
+    /// The mark of the selected item (a Box, an Image, ..), made for each item.
     pub fn on_look(self, value: UiElement) -> Self { self.on_look = Some(value); self }
-    /// 選ばれていない項目の印。
+    /// 選ばれていない項目の印 (Box・Image など)。
+    ///
+    /// The mark of items that are not selected (a Box, an Image, ..).
     pub fn off_look(self, value: UiElement) -> Self { self.off_look = Some(value); self }
+    /// 選ぶ項目が変わったときに呼ぶ関数。`ev.element().value()` が選んだ項目の番号。
+    ///
+    /// The function called when the selection changes. `ev.element().value()` is the index of the selected item.
     pub fn on_change(self, f: fn(WindowHandle, UiEvent[Uint])) -> Self { self.on_change = Some(f); self }
 
     pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
@@ -301,6 +354,15 @@ pub(package) fn select_radio(window: WindowHandle, s: RadioState, index: Uint) {
 // 押した目盛りとその中の座標 (押している間はその目盛りをつかみ、外の座標も来る) から、全体の中の位置を求める。
 // 値は `min` から `max` を `steps` 等分したものになる。
 
+/// スライダー。値は `min`〜`max` の `Float` で、帯を押したところ・押したまま動かしたところの値になる。
+///
+/// 値が変わると `on_change` を呼ぶ。`ev.element().value()` が変わった後の値、`ev.element().id()` が `id` で付けた id である。
+/// つまみの見た目を `knob` で渡せる。
+///
+/// A slider. Its value is a `Float` from `min` to `max`, set to where the bar is clicked or dragged.
+///
+/// When the value changes, it calls `on_change`; `ev.element().value()` is the new value and `ev.element().id()` the id given with `id`.
+/// A look for the knob can be given with `knob`.
 pub struct Slider {
     min: Float,
     max: Float,
@@ -318,6 +380,9 @@ pub struct Slider {
 }
 
 impl Slider {
+    /// `min`〜`max` の値を取り、最初の値が `value` のスライダーを作る。
+    ///
+    /// Makes a slider taking values from `min` to `max`, with the initial value `value`.
     pub fn new(min: Float, max: Float, value: Float) -> Self {
         Self {
             min = min, max = max, value = value, steps = 20, id = None,
@@ -327,19 +392,42 @@ impl Slider {
         }
     }
 
+    /// 要素に id を付ける。`WindowHandle::get_element_by_id` で引いたり、イベントで押された要素を見分けたりするのに使う。
+    ///
+    /// Gives the element an id, used to look it up with `WindowHandle::get_element_by_id` and to tell which element received an event.
     pub fn id(self, value: String) -> Self { self.id = Some(value); self }
     /// 値の刻みの数 (1 以上)。値は `min` から `max` をこの数で等分したものになる。
+    ///
+    /// The number of steps (1 or more). The value is one of the points dividing `min` to `max` into this many equal parts.
     pub fn steps(self, value: Uint) -> Self { self.steps = value; self }
-    /// 帯の幅と高さ (つまみは帯の高さからはみ出してよい)。
+    /// 帯の幅。
+    ///
+    /// The width of the bar.
     pub fn width(self, value: UiSize) -> Self { self.width = value; self }
+    /// 帯の高さ。つまみは帯の高さからはみ出してよい。
+    ///
+    /// The height of the bar. The knob may extend beyond it.
     pub fn height(self, value: UiSize) -> Self { self.height = value; self }
-    /// 塗った部分 (min から今の値まで) と空の部分の色。
+    /// 帯の塗った部分 (`min` から今の値まで) の色。
+    ///
+    /// The color of the filled part of the bar (from `min` to the current value).
     pub fn fill_color(self, value: Color) -> Self { self.fill_color = value; self }
+    /// 帯の空の部分 (今の値から `max` まで) の色。
+    ///
+    /// The color of the empty part of the bar (from the current value to `max`).
     pub fn empty_color(self, value: Color) -> Self { self.empty_color = value; self }
     /// 帯の角丸の半径。
+    ///
+    /// The radius of the bar's rounded corners.
     pub fn corner_radius(self, value: UiSize) -> Self { self.corner_radius = Some(value); self }
     /// つまみの見た目 (Box・Image など) と、その幅。つまみは今の値の位置に中心を合わせ、帯の縦の中央に置く。省くとつまみは無い。
+    ///
+    /// The look of the knob (a Box, an Image, ..) and its width. The knob is centered at the position of the current value and
+    /// vertically at the middle of the bar. If omitted, there is no knob.
     pub fn knob(self, look: UiElement, width: UiSize) -> Self { self.knob = Some(look); self.knob_width = width; self }
+    /// 値が変わったときに呼ぶ関数。`ev.element().value()` が変わった後の値。
+    ///
+    /// The function called when the value changes. `ev.element().value()` is the new value.
     pub fn on_change(self, f: fn(WindowHandle, UiEvent[Float])) -> Self { self.on_change = Some(f); self }
 
     pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
@@ -483,6 +571,16 @@ pub(package) fn slide(window: WindowHandle, s: SliderState, index: Uint, x: Cx) 
 // `-` のボタン・値・`+` のボタンを横に並べる。ボタンの見た目は `minus_look` / `plus_look` で渡せる。
 // (キーボードで数字を入れるのは、文字の入力 (IME) を足した後)
 
+/// 整数の入力。`-` のボタン・値・`+` のボタンを横に並べ、ボタンで `step` ずつ変わる。値は `min`〜`max` の `Int`。
+///
+/// 値が変わると `on_change` を呼ぶ。`ev.element().value()` が変わった後の値、`ev.element().id()` が `id` で付けた id である。
+/// ボタンの見た目は `minus_look` / `plus_look` で渡せる。
+///
+/// An integer input. It lays out a `-` button, the value and a `+` button horizontally; the buttons change the value by `step`.
+/// Its value is an `Int` from `min` to `max`.
+///
+/// When the value changes, it calls `on_change`; `ev.element().value()` is the new value and `ev.element().id()` the id given with `id`.
+/// The looks of the buttons can be given with `minus_look` / `plus_look`.
 pub struct NumberInput {
     value: Int,
     min: Int,
@@ -500,7 +598,9 @@ pub struct NumberInput {
 }
 
 impl NumberInput {
-    /// `min`〜`max` の整数。`-` / `+` で `step` (既定 1) ずつ変わる。
+    /// 最初の値が `value` で、`min`〜`max` の整数を取る入力を作る。`-` / `+` で `step` (既定 1) ずつ変わる。
+    ///
+    /// Makes an input taking integers from `min` to `max`, with the initial value `value`. `-` / `+` change it by `step` (1 by default).
     pub fn new(value: Int, min: Int, max: Int) -> Self {
         Self {
             value = value, min = min, max = max, step = 1, id = None,
@@ -509,20 +609,45 @@ impl NumberInput {
         }
     }
 
+    /// 要素に id を付ける。`WindowHandle::get_element_by_id` で引いたり、イベントで押された要素を見分けたりするのに使う。
+    ///
+    /// Gives the element an id, used to look it up with `WindowHandle::get_element_by_id` and to tell which element received an event.
     pub fn id(self, value: String) -> Self { self.id = Some(value); self }
+    /// `-` / `+` で変わる量 (既定 1)。
+    ///
+    /// How much `-` / `+` change the value (1 by default).
     pub fn step(self, value: Int) -> Self { self.step = value; self }
-    /// 値の文字の大きさと色 (既定のボタンの文字にも使う)。
+    /// 値の文字の大きさ。既定のボタンの文字にも使う。
+    ///
+    /// The text size of the value, also used for the text of the default buttons.
     pub fn text_size(self, value: UiSize) -> Self { self.text_size = value; self }
+    /// 値の文字の色。既定のボタンの文字にも使う。
+    ///
+    /// The text color of the value, also used for the text of the default buttons.
     pub fn text_color(self, value: Color) -> Self { self.text_color = value; self }
     /// 値と既定のボタンの文字のフォント。省くと親のもの。
+    ///
+    /// The font of the value and of the default buttons' text. If omitted, the parent's.
     pub fn text_font(self, value: Font) -> Self { self.text_font = Some(value); self }
     /// 既定のボタンの背景の色。
+    ///
+    /// The background color of the default buttons.
     pub fn button_color(self, value: Color) -> Self { self.button_color = value; self }
     /// 値の欄の幅 (桁が変わっても並びが動かないように)。省くと値の文字の幅。
+    ///
+    /// The width of the value field (so the layout does not shift when the number of digits changes). If omitted, the width of the value's text.
     pub fn value_width(self, value: UiSize) -> Self { self.value_width = Some(value); self }
-    /// `-` / `+` のボタンの見た目 (Box・Image など)。
+    /// `-` のボタンの見た目 (Box・Image など)。
+    ///
+    /// The look of the `-` button (a Box, an Image, ..).
     pub fn minus_look(self, value: UiElement) -> Self { self.minus_look = Some(value); self }
+    /// `+` のボタンの見た目 (Box・Image など)。
+    ///
+    /// The look of the `+` button (a Box, an Image, ..).
     pub fn plus_look(self, value: UiElement) -> Self { self.plus_look = Some(value); self }
+    /// 値が変わったときに呼ぶ関数。`ev.element().value()` が変わった後の値。
+    ///
+    /// The function called when the value changes. `ev.element().value()` is the new value.
     pub fn on_change(self, f: fn(WindowHandle, UiEvent[Int])) -> Self { self.on_change = Some(f); self }
 
     pub(super) fn materialize(self, reg: UiRegistry) -> UiId {

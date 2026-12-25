@@ -1,4 +1,4 @@
-//! バックログ (`docs/save-data.md`)。
+//! バックログ: ゲームの中で通ったチェックポイントの一覧。
 //!
 //! 見せ方はゲームが UI で作る。たとえば一覧を組む要素の `on_load` で `window.backlog().entries()` を読み、
 //! `UiHandle::set_children` で行を並べ、行を押したら `window.load_scene_page(Some(entry.resume_point()))` で
@@ -6,11 +6,27 @@
 //!
 //! ```biwa
 //! Vertical::new().on_load(fn (window: WindowHandle, list: UiHandle) {
-//!   let rows: Vec[UiElement] = Vec::new();
-//!   for entry in window.backlog().entries() {
-//!     rows.push(backlog_row(entry));
-//!   }
-//!   list.set_children(rows);
+//!     let rows: Vec[UiElement] = Vec::new();
+//!     for entry in window.backlog().entries() {
+//!         rows.push(backlog_row(entry));
+//!     }
+//!     list.set_children(rows);
+//! })
+//! ```
+//!
+//! The backlog: the list of checkpoints passed in the game.
+//!
+//! The game builds its presentation with the UI. For example, read `window.backlog().entries()` in the `on_load` of the
+//! element that holds the list, lay out rows with `UiHandle::set_children`, and when a row is clicked, resume from that
+//! checkpoint with `window.load_scene_page(Some(entry.resume_point()))`.
+//!
+//! ```biwa
+//! Vertical::new().on_load(fn (window: WindowHandle, list: UiHandle) {
+//!     let rows: Vec[UiElement] = Vec::new();
+//!     for entry in window.backlog().entries() {
+//!         rows.push(backlog_row(entry));
+//!     }
+//!     list.set_children(rows);
 //! })
 //! ```
 
@@ -21,6 +37,8 @@ import package::game::save::SaveData;
 import package::game::journal::SaveFile;
 
 /// 実行中のゲームのバックログ (`WindowHandle::backlog`)。
+///
+/// The backlog of the running game (`WindowHandle::backlog`).
 pub struct Backlog {
     window: WindowHandle,
 }
@@ -34,12 +52,20 @@ impl Backlog {
     ///
     /// 残す数は `DeveloperConfig::with_backlog_limit` で決まる。ロードすると、ロードした scene の先頭から
     /// 数え直す (それより前のチェックポイントはセーブに書かない)。
+    ///
+    /// Returns the checkpoints passed so far, oldest first. The checkpoint currently waited at is not included.
+    /// Empty outside a game.
+    ///
+    /// How many are kept is set with `DeveloperConfig::with_backlog_limit`. After a load, counting starts again from the
+    /// beginning of the loaded scene (earlier checkpoints are not written to saves).
     pub fn entries(self) -> Vec[BacklogEntry] {
         self.window.session().backlog_entries()
     }
 }
 
 /// バックログのチェックポイント 1 つ。
+///
+/// One checkpoint in the backlog.
 pub struct BacklogEntry {
     record: CheckpointRecord,
     resume: SaveFile,
@@ -51,12 +77,17 @@ impl BacklogEntry {
     }
 
     /// そのチェックポイントの記録。選択肢なら、選んだ番号 (`chosen`) も入る。
+    ///
+    /// Returns the record of the checkpoint. For a choice, it includes the chosen index (`chosen`).
     pub fn record(self) -> CheckpointRecord {
         self.record
     }
 
     /// そのチェックポイントから再開するためのセーブ。`window.load_scene_page(Some(..))` に渡すと、そこまで戻る
     /// (ロードと同じく、その scene の先頭から早送りで再実行する)。選択肢なら、選ぶところに戻る。
+    ///
+    /// Returns a save that resumes from this checkpoint. Passing it to `window.load_scene_page(Some(..))` goes back there
+    /// (like a load, it reruns the scene from its beginning, fast-forwarding). For a choice, it goes back to making the choice.
     pub fn resume_point(self) -> SaveData {
         SaveData::new(self.resume)
     }

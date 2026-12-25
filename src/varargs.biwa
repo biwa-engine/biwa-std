@@ -5,19 +5,46 @@
 //!
 //! ```biwa
 //! fn sum(values: Int...) -> Int {
-//!   let total = 0;
-//!   for v in values { total += v; }
-//!   total
+//!     let total = 0;
+//!     for v in values { total += v; }
+//!     total
 //! }
 //!
-//! sum(1, 2, 3);      // 呼ぶ側でコンパイラが列を作る
-//! sum(xs...);        // 既にある列 (`VarArgs[Int]` や `Vec[Int]`) を展開して渡す
+//! sum(1, 2, 3);   // 6
+//! sum();          // 0 個でもよい
+//! sum(xs...);     // 既にある列 (`VarArgs[Int]` や `Vec[Int]`) を展開して渡す
 //! ```
 //!
-//! 呼ぶ側の書き方は `docs/varargs.md`。
+//! - 可変長の部分の実引数は、どれも要素の型 `T` でなければならない (`sum(1, 2.0)` はエラー)。
+//!   型の違う値を混ぜるには `dyn Display...` のように trait object を要素にする。
+//! - 展開 `xs...` は可変長の部分の全部を表し、普通の値と混ぜられない (`sum(1, xs...)` はエラー)。
+//!   `VarArgs` はそのまま渡り、`Vec` などほかの `Iterable` は写してから渡る。
+//! - 可変長の関数は値にしても可変長の関数型 (`fn(Int...) -> Int`) になり、`g(1, 2, 3)` と呼べる。
 //!
-//! Variadic arguments. `fn f(xs: T...)` receives `xs` as a read-only `VarArgs[T]`.
-//! The caller writes the values one by one (`f(1, 2, 3)`), or spreads a list (`f(xs...)`).
+//! Variadic arguments.
+//!
+//! Putting `...` after the type of the last parameter makes it variadic. Inside the
+//! function, that parameter is a `VarArgs[T]`: a read-only sequence of `T`.
+//!
+//! ```biwa
+//! fn sum(values: Int...) -> Int {
+//!     let total = 0;
+//!     for v in values { total += v; }
+//!     total
+//! }
+//!
+//! sum(1, 2, 3);   // 6
+//! sum();          // zero arguments are fine
+//! sum(xs...);     // spread an existing sequence (`VarArgs[Int]`, `Vec[Int]`, ..)
+//! ```
+//!
+//! - Every argument in the variadic part must have the element type `T` (`sum(1, 2.0)` is an
+//!   error). To mix types, make the element a trait object, as in `dyn Display...`.
+//! - A spread `xs...` stands for the whole variadic part and cannot be mixed with plain values
+//!   (`sum(1, xs...)` is an error). A `VarArgs` is passed as is; other `Iterable`s such as `Vec`
+//!   are copied first.
+//! - A variadic function used as a value has a variadic function type (`fn(Int...) -> Int`)
+//!   and can be called as `g(1, 2, 3)`.
 
 import package::collections::Array;
 import package::collections::Vec;
@@ -25,28 +52,40 @@ import package::option::Option;
 import package::iter::Iterator;
 import package::iter::Iterable;
 
-/// 可変長引数の列。呼ぶ側でコンパイラが作る。利用者が直接作る手段は無い
-/// (要るなら `fn args[T](xs: T...) -> VarArgs[T] { xs }` のように可変長の関数を挟む)。
+/// 可変長引数の列。呼ぶ側でコンパイラが作る。`for v in values { .. }` で先頭から回せる。
 ///
-/// 中身は読むだけである。展開 `xs...` で同じ列が別の関数に渡ることがあるため。
+/// 利用者が直接作る手段は無い (要るなら `fn args[T](xs: T...) -> VarArgs[T] { xs }` のように
+/// 可変長の関数を挟む)。中身は読むだけである。展開 `xs...` で同じ列が別の関数に渡ることがあるため。
 ///
-/// The list of variadic arguments, built by the compiler at the call site. Read-only.
+/// The sequence of variadic arguments, built by the compiler at the call site.
+/// `for v in values { .. }` loops over it from the front.
+///
+/// Users cannot create one directly (if needed, go through a variadic function such as
+/// `fn args[T](xs: T...) -> VarArgs[T] { xs }`). It is read-only, because a spread `xs...`
+/// may pass the same sequence on to another function.
 [[lang="varargs"]]
 pub struct VarArgs[T] {
     buf: Array[T],
 }
 
 impl[T] VarArgs[T] {
-    /// 要素の数。
+    /// 要素の数を返す。
+    ///
+    /// Returns the number of elements.
     pub fn len(self) -> Uint {
         self.buf.len()
     }
 
+    /// 要素が 1 つも無ければ `TRUE` を返す。
+    ///
+    /// Returns `TRUE` if there are no elements.
     pub fn is_empty(self) -> Bool {
         self.buf.len() == 0
     }
 
-    /// `index` 番目の要素。範囲外なら None。
+    /// `index` 番目 (0 から数える) の要素を返す。範囲外なら `None` を返す。
+    ///
+    /// Returns the element at `index` (counting from 0), or `None` if it is out of range.
     pub fn get(self, index: Uint) -> Option[T] {
         self.buf.get(index)
     }
@@ -68,9 +107,9 @@ pub(package) fn copy_array[T](buf: Array[T], len: Uint) -> Array[T] {
     }
 }
 
-/// `for v in values { .. }` で先頭から順に回す。
+/// `VarArgs` の要素を先頭から順に返すイテレータ。`for v in values { .. }` が使う。
 ///
-/// Iterates over the variadic arguments from the front.
+/// An iterator over a `VarArgs`, from the front. Used by `for v in values { .. }`.
 pub struct VarArgsIterator[T] {
     args: VarArgs[T],
     index: Uint,
@@ -102,15 +141,15 @@ impl[T] VarArgsIterator[T]: Iterable {
     }
 }
 
-/// 呼ぶ側の可変長の部分 (`f(1, 2, 3)` の `1, 2, 3`) の展開先。
-/// コンパイラが `array.new_fixed` で作った列を包む。利用者が直接呼ぶものではない。
+// 呼ぶ側の可変長の部分 (`f(1, 2, 3)` の `1, 2, 3`) の展開先。
+// コンパイラが `array.new_fixed` で作った列を包む。利用者が直接呼ぶものではない。
 [[lang="va_from_array"]]
 fn va_from_array[T](buf: Array[T]) -> VarArgs[T] {
     VarArgs { buf = buf }
 }
 
-/// `VarArgs` でない列の展開 `f(xs...)` (`xs` が `Vec[T]` など) の展開先。回して写す。
-/// 利用者が直接呼ぶものではない。
+// `VarArgs` でない列の展開 `f(xs...)` (`xs` が `Vec[T]` など) の展開先。回して写す。
+// 利用者が直接呼ぶものではない。
 [[lang="va_from_iterable"]]
 fn va_from_iterable[C: Iterable](c: C) -> VarArgs[C::Iter::Item] {
     let items: Vec[C::Iter::Item] = Vec::new();

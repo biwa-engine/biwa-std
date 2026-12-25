@@ -15,20 +15,32 @@ import package::game::ui::UiId;
 import package::game::ui::UiRegistry;
 import package::game::runtime;
 
-/// scene の `#select` の選択肢を並べる Element (`docs/select.md`)。子は持てない (std が選択肢を積む)。
+/// scene の `#select` の選択肢を並べる要素。子は持てない (std が選択肢を置く)。
 ///
-/// `MessageArea` と同じく `new()` の時点で UI Element を作り、ScenePage には ID を渡す
-/// (`ScenePage::new(canvas, message_area, selector_area, ..)`)。実体は ScenePage の子孫として自分で配置する。
-///
-/// 選択肢は縦に並ぶ。それぞれの見た目は `Selector::as_selector_ui` が作り、
-/// `String` / `Int` の選択肢は `item_ui` に渡した関数があればそれで作る (無ければ std の既定の見た目)。
+/// ScenePage には `selector_area_id()` を渡し、実体はこの要素として ScenePage の子孫に配置する。
+/// 選択肢は縦に並ぶ。それぞれの見た目は `Selector::as_selector_ui` が作り、`String` / `Int` の選択肢は
+/// `item_ui` に渡した関数があればそれで作る (無ければ std の既定の見た目)。
 ///
 /// ```biwa
 /// let selectors = SelectorArea::new()
-///   .item_ui(fn(text: String) -> UiElement { Box::new().text(text).into() })
-///   .width(vw(60.0));
+///     .item_ui(fn(text: String) -> UiElement { Box::new().text(text).into() })
+///     .width(vw(60.0));
 /// ScenePage::new(canvas.canvas_id(), message_area.message_area_id(), selectors.selector_area_id(),
-///   canvas.into(), selectors.into(), message_area.into())
+///     canvas.into(), selectors.into(), message_area.into())
+/// ```
+///
+/// The element that lays out the choices of `#select` in scenes. It cannot have children (std puts the choices in).
+///
+/// Pass `selector_area_id()` to the ScenePage, and place this element among the ScenePage's descendants.
+/// The choices are stacked vertically. `Selector::as_selector_ui` makes the look of each; for `String` / `Int` choices,
+/// the function given to `item_ui` makes it if there is one (otherwise std's default look).
+///
+/// ```biwa
+/// let selectors = SelectorArea::new()
+///     .item_ui(fn(text: String) -> UiElement { Box::new().text(text).into() })
+///     .width(vw(60.0));
+/// ScenePage::new(canvas.canvas_id(), message_area.message_area_id(), selectors.selector_area_id(),
+///     canvas.into(), selectors.into(), message_area.into())
 /// ```
 pub struct SelectorArea {
     ui_id: UiId,
@@ -49,7 +61,9 @@ pub struct SelectorArea {
 }
 
 impl SelectorArea {
-    /// この時点で UI Element (縦に並べる Box) を作る (`selector_area_id()` のため)。
+    /// SelectorArea を作る。
+    ///
+    /// Makes a SelectorArea.
     pub fn new() -> Self {
         Self {
             ui_id = runtime::ui::ui_create_vertical(),
@@ -69,80 +83,122 @@ impl SelectorArea {
         }
     }
 
-    /// ScenePage に選択肢の出力先として渡す ID。実体は別に ScenePage の子孫として配置する。
+    /// ScenePage に選択肢の出力先として渡す ID を返す。実体 (この SelectorArea) は別に ScenePage の子孫として配置する。
+    ///
+    /// Returns the ID to pass to the ScenePage as the output of choices. Place the element itself (this SelectorArea) among the ScenePage's descendants separately.
     pub fn selector_area_id(self) -> SelectorAreaId {
         SelectorAreaId::new(self.ui_id, self.config)
     }
 
     /// 文字の選択肢 (`String` / `Int`) の見た目を作る関数。渡さなければ std の既定の見た目。
     /// 押したときの動きは std が外側に付けるので、この関数の作る要素は押せなくてよい。
+    ///
+    /// The function that makes the look of text choices (`String` / `Int`). If not given, std's default look.
+    /// std adds the click action around it, so the element this function makes need not be clickable.
     pub fn item_ui(self, f: fn(String) -> UiElement) -> Self {
         self.config.set_handler(f);
         self
     }
 
-    /// すべての Element が持てる任意の識別子。
+    /// 要素に id を付ける。`WindowHandle::get_element_by_id` で引いたり、イベントで押された要素を見分けたりするのに使う。
+    ///
+    /// Gives the element an id, used to look it up with `WindowHandle::get_element_by_id` and to tell which element received an event.
     pub fn id(self, value: String) -> Self {
         self.id = Some(value);
         self
     }
 
+    /// 幅。省くと中身に合わせる。
+    ///
+    /// The width. If omitted, it fits the contents.
     pub fn width(self, value: UiSize) -> Self {
         self.width = Some(value);
         self
     }
 
+    /// 高さ。省くと中身に合わせる。
+    ///
+    /// The height. If omitted, it fits the contents.
     pub fn height(self, value: UiSize) -> Self {
         self.height = Some(value);
         self
     }
 
+    /// 左の外側の余白 (CSS の margin)。
+    ///
+    /// The outer space on the left (CSS margin).
     pub fn margin_left(self, value: UiSize) -> Self {
         self.margin_left = Some(value);
         self
     }
 
+    /// 右の外側の余白 (CSS の margin)。
+    ///
+    /// The outer space on the right (CSS margin).
     pub fn margin_right(self, value: UiSize) -> Self {
         self.margin_right = Some(value);
         self
     }
 
+    /// 上の外側の余白 (CSS の margin)。
+    ///
+    /// The outer space on the top (CSS margin).
     pub fn margin_top(self, value: UiSize) -> Self {
         self.margin_top = Some(value);
         self
     }
 
+    /// 下の外側の余白 (CSS の margin)。
+    ///
+    /// The outer space on the bottom (CSS margin).
     pub fn margin_bottom(self, value: UiSize) -> Self {
         self.margin_bottom = Some(value);
         self
     }
 
+    /// 左の内側の余白 (CSS の padding)。枠線と中身の間を空ける。
+    ///
+    /// The inner space on the left (CSS padding), between the border and the contents.
     pub fn padding_left(self, value: UiSize) -> Self {
         self.padding_left = Some(value);
         self
     }
 
+    /// 右の内側の余白 (CSS の padding)。枠線と中身の間を空ける。
+    ///
+    /// The inner space on the right (CSS padding), between the border and the contents.
     pub fn padding_right(self, value: UiSize) -> Self {
         self.padding_right = Some(value);
         self
     }
 
+    /// 上の内側の余白 (CSS の padding)。枠線と中身の間を空ける。
+    ///
+    /// The inner space on the top (CSS padding), between the border and the contents.
     pub fn padding_top(self, value: UiSize) -> Self {
         self.padding_top = Some(value);
         self
     }
 
+    /// 下の内側の余白 (CSS の padding)。枠線と中身の間を空ける。
+    ///
+    /// The inner space on the bottom (CSS padding), between the border and the contents.
     pub fn padding_bottom(self, value: UiSize) -> Self {
         self.padding_bottom = Some(value);
         self
     }
 
+    /// 背景の色。`background_image` とは排他で、後に呼んだ方が勝つ。
+    ///
+    /// The background color. Exclusive with `background_image`; the later call wins.
     pub fn background_color(self, value: Color) -> Self {
         self.background = Some(Background::Color(value));
         self
     }
 
-    /// `background_color` とは排他 (どちらか後に呼んだ方が勝つ)。
+    /// 背景の画像 (パッケージの `assets/` からの相対パス)。`background_color` とは排他で、後に呼んだ方が勝つ。
+    ///
+    /// The background image (a path relative to the package's `assets/`). Exclusive with `background_color`; the later call wins.
     pub fn background_image(self, value: String) -> Self {
         self.background = Some(Background::Image(value));
         self

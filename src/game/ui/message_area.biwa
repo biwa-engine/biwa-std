@@ -16,11 +16,15 @@ import package::game::ui::UiId;
 import package::game::ui::UiRegistry;
 import package::game::runtime;
 
-/// Content API (ノベル表現) の出力先になる Element。子は持てない。
+/// scene の本文の出力先になる要素。子は持てない。
 ///
-/// scene の生テキストや `$` の埋め込み式はここに出る。`MessageAreaHandle` がこの ui_id を持つ。
+/// scene の地の文や `$` の埋め込み式の文字はここに出る。ScenePage には `message_area_id()` を渡し、
+/// 実体はこの要素として ScenePage の子孫に配置する。
 ///
-/// `Canvas` と同じく、`MessageArea::new()` の時点で UI Element を作る (`message_area_id()` のため)。
+/// The element that receives the text of scenes. It cannot have children.
+///
+/// The prose of scenes and the text of `$` embedded expressions appear here. Pass `message_area_id()` to the ScenePage,
+/// and place this element among the ScenePage's descendants.
 pub struct MessageArea {
     ui_id: UiId,
     id: Option[String],
@@ -40,7 +44,9 @@ pub struct MessageArea {
 }
 
 impl MessageArea {
-    /// この時点で UI Element を作る (`message_area_id()` のため)。どこにも繋がらず、property もまだ無い。
+    /// MessageArea を作る。
+    ///
+    /// Makes a MessageArea.
     pub fn new() -> Self {
         Self {
             ui_id = runtime::ui::ui_create_message_area(),
@@ -60,80 +66,122 @@ impl MessageArea {
         }
     }
 
-    /// ScenePage に出力先として渡す ID。実体は別に ScenePage の子孫として配置する。
+    /// ScenePage に出力先として渡す ID を返す。実体 (この MessageArea) は別に ScenePage の子孫として配置する。
+    ///
+    /// Returns the ID to pass to the ScenePage as the output. Place the element itself (this MessageArea) among the ScenePage's descendants separately.
     pub fn message_area_id(self) -> MessageAreaId {
         MessageAreaId::new(self.ui_id)
     }
 
-    /// すべての Element が持てる任意の識別子。
+    /// 要素に id を付ける。`WindowHandle::get_element_by_id` で引いたり、イベントで押された要素を見分けたりするのに使う。
+    ///
+    /// Gives the element an id, used to look it up with `WindowHandle::get_element_by_id` and to tell which element received an event.
     pub fn id(self, value: String) -> Self {
         self.id = Some(value);
         self
     }
 
+    /// 幅。省くと中身に合わせる。
+    ///
+    /// The width. If omitted, it fits the contents.
     pub fn width(self, value: UiSize) -> Self {
         self.width = Some(value);
         self
     }
 
+    /// 高さ。省くと中身に合わせる。
+    ///
+    /// The height. If omitted, it fits the contents.
     pub fn height(self, value: UiSize) -> Self {
         self.height = Some(value);
         self
     }
 
+    /// 左の外側の余白 (CSS の margin)。
+    ///
+    /// The outer space on the left (CSS margin).
     pub fn margin_left(self, value: UiSize) -> Self {
         self.margin_left = Some(value);
         self
     }
 
+    /// 右の外側の余白 (CSS の margin)。
+    ///
+    /// The outer space on the right (CSS margin).
     pub fn margin_right(self, value: UiSize) -> Self {
         self.margin_right = Some(value);
         self
     }
 
+    /// 上の外側の余白 (CSS の margin)。
+    ///
+    /// The outer space on the top (CSS margin).
     pub fn margin_top(self, value: UiSize) -> Self {
         self.margin_top = Some(value);
         self
     }
 
+    /// 下の外側の余白 (CSS の margin)。
+    ///
+    /// The outer space on the bottom (CSS margin).
     pub fn margin_bottom(self, value: UiSize) -> Self {
         self.margin_bottom = Some(value);
         self
     }
 
+    /// 左の内側の余白 (CSS の padding)。枠線と中身の間を空ける。
+    ///
+    /// The inner space on the left (CSS padding), between the border and the contents.
     pub fn padding_left(self, value: UiSize) -> Self {
         self.padding_left = Some(value);
         self
     }
 
+    /// 右の内側の余白 (CSS の padding)。枠線と中身の間を空ける。
+    ///
+    /// The inner space on the right (CSS padding), between the border and the contents.
     pub fn padding_right(self, value: UiSize) -> Self {
         self.padding_right = Some(value);
         self
     }
 
+    /// 上の内側の余白 (CSS の padding)。枠線と中身の間を空ける。
+    ///
+    /// The inner space on the top (CSS padding), between the border and the contents.
     pub fn padding_top(self, value: UiSize) -> Self {
         self.padding_top = Some(value);
         self
     }
 
+    /// 下の内側の余白 (CSS の padding)。枠線と中身の間を空ける。
+    ///
+    /// The inner space on the bottom (CSS padding), between the border and the contents.
     pub fn padding_bottom(self, value: UiSize) -> Self {
         self.padding_bottom = Some(value);
         self
     }
 
+    /// 背景の色。`background_image` とは排他で、後に呼んだ方が勝つ。
+    ///
+    /// The background color. Exclusive with `background_image`; the later call wins.
     pub fn background_color(self, value: Color) -> Self {
         self.background = Some(Background::Color(value));
         self
     }
 
-    /// `background_color` とは排他 (どちらか後に呼んだ方が勝つ)。
+    /// 背景の画像 (パッケージの `assets/` からの相対パス)。`background_color` とは排他で、後に呼んだ方が勝つ。
+    ///
+    /// The background image (a path relative to the package's `assets/`). Exclusive with `background_color`; the later call wins.
     pub fn background_image(self, value: String) -> Self {
         self.background = Some(Background::Image(value));
         self
     }
 
     /// 本文のフォント (候補の列)。省くと親のもの (Window まで無ければエンジンの既定の sans-serif)。
-    /// Content API の `fonted` を付けた部分はそちらが勝つ。
+    /// `message::fonted` を付けた部分はそちらが勝つ。
+    ///
+    /// The font of the text (a list of candidates). If omitted, the parent's (the engine's default sans-serif if no ancestor up to the Window sets one).
+    /// Parts marked with `message::fonted` use that font instead.
     pub fn text_font(self, value: Font) -> Self {
         self.text_font = Some(value);
         self

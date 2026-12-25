@@ -1,15 +1,28 @@
 //! イテレータ。
 //!
-//! `for x in e { .. }` は、`e` が `Iterable` であることを要求し、
-//! 次と同じ意味になる (コンパイラが lang item の呼び出しに展開する)。
+//! `for x in e { .. }` は `e` が `Iterable` であることを要求し、次と同じ意味になる。
 //!
 //! ```biwa
-//! let iter = iterator_from_iterable(e);   // e.iter()
+//! let iter = e.iter();
 //! while TRUE {
-//!   match iterator_next(iter) {          // iter.next()
-//!     Some(x) => { .. }
-//!     None => { break; }
-//!   }
+//!     match iter.next() {
+//!         Option::Some(x) => { .. }
+//!         Option::None => { break; }
+//!     }
+//! }
+//! ```
+//!
+//! Iterators.
+//!
+//! `for x in e { .. }` requires `e` to be `Iterable` and means the following.
+//!
+//! ```biwa
+//! let iter = e.iter();
+//! while TRUE {
+//!     match iter.next() {
+//!         Option::Some(x) => { .. }
+//!         Option::None => { break; }
+//!     }
 //! }
 //! ```
 //
@@ -19,14 +32,22 @@
 //
 // Iterators. The element type is an associated type because the iterator
 // decides it, unlike `Into[T]` whose target is chosen by the caller.
+//
+// for はコンパイラが lang item (下の iterator_from_iterable / iterator_next) の呼び出しに展開する。
 
 import package::option::Option;
 
-/// 要素を 1 つずつ返す。尽きたら `None`。
+/// 要素を 1 つずつ返すもの。尽きたら `None` を返す。
 ///
-/// Yields elements one by one, then `None`.
+/// Something that yields elements one by one, then `None` when exhausted.
 pub trait Iterator {
+    /// 要素の型。
+    ///
+    /// The type of the elements.
     type Item;
+    /// 次の要素を返す。尽きていたら `None` を返す。
+    ///
+    /// Returns the next element, or `None` if there are no more.
     fn next(self) -> Option[Self::Item];
 }
 
@@ -34,11 +55,17 @@ pub trait Iterator {
 ///
 /// Something `for` can loop over: it makes an iterator.
 pub trait Iterable {
+    /// `iter` が返すイテレータの型。
+    ///
+    /// The type of the iterator `iter` returns.
     type Iter: Iterator;
+    /// 要素を先頭から返すイテレータを作る。
+    ///
+    /// Makes an iterator over the elements, from the first.
     fn iter(self) -> Self::Iter;
 }
 
-/// `for` の展開先。利用者が直接呼ぶものではない。
+// `for` の展開先。利用者が直接呼ぶものではない。
 [[lang="iterator_from_iterable"]]
 fn iterator_from_iterable[I: Iterable](iterable: I) -> I::Iter {
     iterable.iter()

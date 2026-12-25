@@ -1,10 +1,19 @@
 //! 演算子に結びつく trait。
+//!
+//! Traits tied to operators.
 
-/// 値が等しいか。参照ではなく**中身で**比べる。
+/// 2 つの値が等しいかを比べる。参照ではなく**中身で**比べる。
 ///
 /// `Map` のキーの比較などに使う。
+///
+/// Compares two values for equality, by their **contents** rather than by reference.
+///
+/// Used for comparing the keys of a `Map`, among others.
 // TODO: `==` をこの trait に結びつける (今の `==` はプリミティブにしか使えない)。
 pub trait Eq {
+    /// `self` と `other` が等しければ `TRUE` を返す。
+    ///
+    /// Returns `TRUE` if `self` and `other` are equal.
     fn eq(self, other: Self) -> Bool;
 }
 

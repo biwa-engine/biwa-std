@@ -1,3 +1,52 @@
+//! UI: ウィンドウ・Page・ボタンなどの画面の要素。
+//!
+//! ゲームの `fn main()` で、要素を組み合わせた木を作り、`Window::show()` で画面に出す。
+//!
+//! - `Window` が根で、その子は `Page` (タイトル・設定・セーブなどの画面) と、ゲームの画面 `ScenePage` 1 つ。
+//! - Page の中身は `Box`・`Horizontal`・`Vertical`・`HorizontalGrid`・`Layers`・`UiImage`・`Link` や、
+//!   入力の要素 (`Checkbox`・`RadioGroup`・`Slider`・`NumberInput`) を組み合わせて作る。
+//!   どれも `.width(vw(30.0)).text("...")` のようにメソッドをつないで設定し、`.into()` で `UiElement` にする。
+//! - ScenePage には scene の出力先の `Canvas`・`MessageArea`・`SelectorArea` を置く。
+//! - `on_click` などのハンドラは `WindowHandle` を受け取り、それを通して Page を替える (`load_page`)・
+//!   ゲームを始める (`load_scene_page`)・要素を書き換える (`get_element_by_id`) などをする。
+//! - 大きさは `vw(..)` (ウィンドウの幅に対する %)・`vh(..)` (高さに対する %)・`percent(..)` (親に対する %) で表す。
+//! - 要素の見た目は状態 (`UiState`: hover・押している・focus など) ごとに `style` で変えられ、`transition` で変わり方を決められる。
+//!
+//! ```biwa
+//! fn main() {
+//!     let title = Page::new("title",
+//!         Box::new().text("はじめる").on_click(fn(window: WindowHandle, ev: UiEvent[NoValue]) {
+//!             window.load_scene_page(None);
+//!         }).into());
+//!     Window::new(scene_page, title).show();
+//! }
+//! ```
+//!
+//! UI: the elements of the screen, such as the window, Pages and buttons.
+//!
+//! In the game's `fn main()`, build a tree of elements and put it on screen with `Window::show()`.
+//!
+//! - `Window` is the root; its children are `Page`s (title, settings, save screens, ..) and one game screen, the `ScenePage`.
+//! - Build the contents of a Page by combining `Box`, `Horizontal`, `Vertical`, `HorizontalGrid`, `Layers`, `UiImage`, `Link`
+//!   and input elements (`Checkbox`, `RadioGroup`, `Slider`, `NumberInput`). Configure each by chaining methods, as in
+//!   `.width(vw(30.0)).text("...")`, and turn it into a `UiElement` with `.into()`.
+//! - Put the outputs of scenes, `Canvas`, `MessageArea` and `SelectorArea`, in the ScenePage.
+//! - Handlers such as `on_click` receive a `WindowHandle`, through which they switch Pages (`load_page`), start the game
+//!   (`load_scene_page`), change elements (`get_element_by_id`) and so on.
+//! - Sizes are given with `vw(..)` (% of the window width), `vh(..)` (% of its height) and `percent(..)` (% of the parent).
+//! - The look of an element can change per state (`UiState`: hover, pressed, focus, ..) with `style`, and `transition`
+//!   sets how it changes.
+//!
+//! ```biwa
+//! fn main() {
+//!     let title = Page::new("title",
+//!         Box::new().text("Start").on_click(fn(window: WindowHandle, ev: UiEvent[NoValue]) {
+//!             window.load_scene_page(None);
+//!         }).into());
+//!     Window::new(scene_page, title).show();
+//! }
+//! ```
+
 mod box;
 mod canvas;
 mod horizontal;
@@ -85,17 +134,22 @@ import widgets::NumberState;
 // (2 回目以降のプレイでは、Window の寿命のものだけが引き継がれる。memo の音の仕様 D30)。
 // 型引数 `S` を持たないのもこのためである。
 
-/// `WindowHandle` は、Window (= アプリケーション全体) の寿命を持つ値の束である。
-/// `Window::show()` が作り、UI のハンドラ (`on_click`・`on_load` など) に渡す。
-/// ゲーム (`Game[S]`) はプレイの間これを持ち続け、Window への副作用の経路にする
-/// (scene からは `game.window` として使われる)。
+/// Window (アプリケーション全体) の寿命を持つ値の束。UI のハンドラとゲームから、Window を操作する入口になる。
 ///
-/// これは `docs/ui-api.md` の UI Element `Window` とは別物である。
+/// `Window::show()` が作り、UI のハンドラ (`on_click`・`on_load` など) に渡す。ゲーム (`Game[S]`) はプレイの間これを持ち続ける。
+/// 設定 (`config`) と音のバス (`sound`) もここにあり、プレイをまたいで続く。
 ///
-/// **共有の意味**: struct は参照なので、`Game` が持つ `WindowHandle` と、そこから取り出した
-/// struct を書き換えれば、同じ Window を指す他の持ち主からも変わって見える
-/// (Biwa には mutability の区別が無いので、参照の共有は mutable な参照の共有である。
-/// `docs/biwa-lang-type-system.md`)。
+/// struct は参照なので、受け取ったものと、そこから取り出した値 (`config()` など) を書き換えれば、同じ Window を指すほかの持ち主からも
+/// 変わって見える。受け取ったものをそのまま渡して使う。
+///
+/// A bundle of values that live as long as the Window (the whole application). It is the entry point for UI handlers and
+/// the game to operate the Window.
+///
+/// `Window::show()` creates it and passes it to UI handlers (`on_click`, `on_load`, ..). A game (`Game[S]`) keeps it during
+/// play. The settings (`config`) and sound buses (`sound`) are here too and last across plays.
+///
+/// Structs are references, so changing the received value, or values taken from it (`config()`, ..), is visible to every
+/// other holder of the same Window. Pass on the received value as is.
 pub struct WindowHandle {
     /// Canvas API の出力先 (Window の ScenePage の Canvas)。
     canvas: CanvasHandle,
@@ -134,10 +188,14 @@ impl WindowHandle {
         }
     }
 
-    /// その名前の Page を見せる (`Page::new` の名前)。今のハンドラが返ってから行う (予約する)。
+    /// 名前 `name` (`Page::new` の名前) の Page を見せる。今のハンドラが返ってから切り替える。
     ///
-    /// ゲームの実行中は、ゲームの画面 (ScenePage) の手前に重ねて見せ、ゲームは待ちのまま続く。
-    /// その名前の Page が無ければ止める。
+    /// ゲームの実行中は、ゲームの画面 (ScenePage) の手前に重ねて見せ、ゲームは待ったまま続く。その名前の Page が無ければ panic する。
+    ///
+    /// Shows the Page named `name` (the name given to `Page::new`). It switches after the current handler returns.
+    ///
+    /// While a game is running, the Page is shown in front of the game screen (the ScenePage), and the game keeps waiting.
+    /// Panics if there is no Page of that name.
     pub fn load_page(self, name: String) {
         self.nav.pending = Some(Navigation::Page(name));
     }
@@ -146,23 +204,42 @@ impl WindowHandle {
     ///
     /// - ゲームの外: ScenePage を見せ、その `on_load` を `save` と一緒に呼ぶ (そこでゲームを始める)。
     /// - ゲームの実行中: `None` なら、重ねていた Page を隠してゲームの画面に戻る。`Some(save)` ならそのセーブをロードする。
+    ///
+    /// Shows the game screen (the ScenePage). It switches after the current handler returns.
+    ///
+    /// - Outside a game: shows the ScenePage and calls its `on_load` with `save` (which starts the game).
+    /// - While a game is running: `None` hides the Pages shown in front and returns to the game screen; `Some(save)` loads that save.
     pub fn load_scene_page(self, save: Option[SaveData]) {
         self.nav.pending = Some(Navigation::Scene(save));
     }
 
-    /// 今見せている画面の 1 つ前に見せていた画面。初めの画面 (`Window::show()` が最初に見せたもの) なら None。
+    /// 今見せている画面の 1 つ前に見せていた画面を返す。初めの画面 (`Window::show()` が最初に見せたもの) なら `None`。
     ///
-    /// `on_load` の中で呼べば、どこから来たかが分かる。ゲームの手前に重ねた Page (メニューなど) を
-    /// 開くと前は `PageRef::Scene` になり、そこから戻ったり、ゲームが終わって重ねていた Page が
-    /// 隠れたりすれば、ゲームの画面に移ったと数える。
+    /// `on_load` の中で呼べば、どこから来たかが分かる。ゲームの手前に重ねた Page (メニューなど) を開くと前は `PageRef::Scene` になり、
+    /// そこから戻ったり、ゲームが終わって重ねていた Page が隠れたりすれば、ゲームの画面に移ったと数える。
     ///
     /// ```biwa
     /// // タイトル側の Page を行き来する間は BGM を流し続ける
     /// Page::new("main", ..).on_load(fn (window: WindowHandle) {
-    ///   match window.previous_page() {
-    ///     Some(PageRef::Page(_)) => {},
-    ///     _ => { /* ゲームから戻った・起動した: BGM を流し始める */ },
-    ///   }
+    ///     match window.previous_page() {
+    ///         Some(PageRef::Page(_)) => {},
+    ///         _ => { /* ゲームから戻った・起動した: BGM を流し始める */ },
+    ///     }
+    /// })
+    /// ```
+    ///
+    /// Returns the screen shown before the current one, or `None` for the first screen (the one `Window::show()` showed first).
+    ///
+    /// Called in `on_load`, it tells where you came from. Opening a Page in front of the game (a menu, ..) makes the previous screen
+    /// `PageRef::Scene`; returning from it, or the Pages in front being hidden when the game ends, counts as moving to the game screen.
+    ///
+    /// ```biwa
+    /// // Keep the BGM playing while moving between title-side Pages
+    /// Page::new("main", ..).on_load(fn (window: WindowHandle) {
+    ///     match window.previous_page() {
+    ///         Some(PageRef::Page(_)) => {},
+    ///         _ => { /* back from the game, or just started: start the BGM */ },
+    ///     }
     /// })
     /// ```
     pub fn previous_page(self) -> Option[PageRef] {
@@ -171,6 +248,9 @@ impl WindowHandle {
 
     /// 実行中のゲームをやめる。`Game::exec` から返り、ScenePage の `on_load` の続きが走る。
     /// ゲームの外では何もしない。
+    ///
+    /// Quits the running game: `Game::exec` returns and the rest of the ScenePage's `on_load` runs.
+    /// Does nothing outside a game.
     pub fn quit_game(self) {
         if self.session.is_running() {
             self.nav.pending = None;
@@ -178,17 +258,27 @@ impl WindowHandle {
         }
     }
 
-    /// セーブのスロット。
+    /// セーブのスロットを返す。セーブ画面・ロード画面のハンドラから使う。
+    ///
+    /// Returns the save slots, used from the handlers of save and load screens.
     pub fn save_slots(self) -> SaveSlots {
         SaveSlots::new(self)
     }
 
-    /// 実行中のゲームのバックログ (通ったページ)。ゲームの外では空。
+    /// 実行中のゲームのバックログ (通ったチェックポイントの一覧) を返す。ゲームの外では空。
+    ///
+    /// Returns the backlog of the running game (the list of checkpoints passed). Empty outside a game.
     pub fn backlog(self) -> Backlog {
         Backlog::new(self)
     }
 
     /// `id` (`.id(..)` で付けたもの) の要素。無ければ None。同じ id が 2 つあれば、後から作った方。
+    ///
+    /// ```biwa
+    /// window.get_element_by_id("score").inspect(fn(e: UiHandle) { e.set_text("100"); });
+    /// ```
+    ///
+    /// Returns the element with the id `id` (given with `.id(..)`), or `None`. If two elements share the id, the one created later.
     ///
     /// ```biwa
     /// window.get_element_by_id("score").inspect(fn(e: UiHandle) { e.set_text("100"); });
@@ -233,12 +323,16 @@ impl WindowHandle {
         self.selector_area
     }
 
-    /// 返るのは Window が持つものそのもの (コピーではない) なので、書き換えれば Window の側にも効く。
+    /// ゲームの設定を返す。返るのは Window が持つものそのもの (コピーではない) なので、書き換えれば Window の側にも効く。
+    ///
+    /// Returns the game settings. It is the Window's own value (not a copy), so changes take effect on the Window.
     pub fn config(self) -> Config {
         self.config
     }
 
     /// 音のバスの木と音量の設定。返るのは Window が持つものそのもの (設定画面のハンドラから音量を変えられる)。
+    ///
+    /// Returns the sound buses and volume settings. It is the Window's own value (so a settings screen handler can change volumes).
     pub fn sound(self) -> GameSound {
         GameSound::new(self.sound, self.config)
     }
@@ -247,8 +341,9 @@ impl WindowHandle {
     // fn height(self) -> Uint;
 }
 
-/// Canvas API の出力先。UI Element `Canvas` の ui_id を持つだけの薄い struct。
-/// 描画の API を持ち、`WindowHandle` の中にある。
+/// 背景や立ち絵を置く Canvas。`Game::canvas` が返す。座標と動かし方は `std::game::canvas` を見ること。
+///
+/// The Canvas to put backgrounds and character sprites on, returned by `Game::canvas`. See `std::game::canvas` for coordinates and animation.
 pub struct CanvasHandle {
     ui_id: UiId,
 }
@@ -258,22 +353,47 @@ impl CanvasHandle {
         self.ui_id
     }
 
-    /// 画像を置く。
+    /// 画像 `image` を Canvas に置き、置いた物体を返す。
+    ///
+    /// - `z_index`: 重なりの順。大きいほど手前。
+    /// - `x` / `y`: 位置 (Canvas の中央が 0、端が ±50)。物体の軸 (既定は中央) をここに置く。
+    /// - `w` / `h`: 大きさ (100 が Canvas の幅・高さ)。片方を `Auto` にすると画像の縦横比を保つ。
+    /// - `alpha`: 不透明度。透明で置いておき、後でアニメーションで現すこともできる。
+    ///
+    /// ```biwa
+    /// #let bg = g.canvas().show(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), Cw::Auto, ch(100.0), Alpha::opaque())
+    /// ```
+    ///
+    /// Puts the image `image` on the Canvas and returns the object.
+    ///
+    /// - `z_index`: the stacking order; larger is in front.
+    /// - `x` / `y`: the position (0 at the center of the Canvas, ±50 at the edges). The object's anchor (the center by default) is placed here.
+    /// - `w` / `h`: the size (100 is the width / height of the Canvas). Making one of them `Auto` keeps the image's aspect ratio.
+    /// - `alpha`: the opacity. You can put it transparent and reveal it later with an animation.
+    ///
+    /// ```biwa
+    /// #let bg = g.canvas().show(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), Cw::Auto, ch(100.0), Alpha::opaque())
+    /// ```
     pub fn show(
         self, image: Image, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
     ) -> CanvasObject {
         CanvasObject::create(image, self, None, z_index, x, y, w, h, alpha)
     }
 
-    /// 単色の面を置く (暗転の黒・フラッシュの白など)。
+    /// 単色 `color` の面を Canvas に置き、置いた物体を返す (暗転の黒、フラッシュの白など)。ほかの引数は `show` と同じ。
+    ///
+    /// Puts a rectangle of the solid color `color` on the Canvas and returns the object (black for a fade-out, white for a flash, ..). The other arguments are the same as for `show`.
     pub fn fill(
         self, color: Color, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
     ) -> CanvasObject {
         CanvasObject::create_color(color, self, None, z_index, x, y, w, h, alpha)
     }
 
-    /// グループ (オブジェクトの入れ物) を置く。中身は `CanvasGroup::show` / `fill` / `group` で置き、
-    /// グループの位置・回転・拡大・不透明度が中身にも掛かる (画面の揺れ・立ち絵の部品をまとめて動かす)。
+    /// グループ (物体の入れ物) を Canvas に置く。中身は `CanvasGroup::show` / `fill` / `group` で置き、
+    /// グループの位置・回転・拡大・不透明度が中身にも掛かる (画面全体を揺らす、立ち絵の部品をまとめて動かすなど)。
+    ///
+    /// Puts a group (a container of objects) on the Canvas. Put its contents with `CanvasGroup::show` / `fill` / `group`; the group's
+    /// position, rotation, scale and opacity apply to them too (to shake the whole screen, move the parts of a sprite together, ..).
     pub fn group(self, z_index: ZIndex, x: Cx, y: Cy) -> CanvasGroup {
         CanvasGroup::create(self, None, z_index, x, y)
     }
@@ -324,10 +444,18 @@ impl MessageAreaHandle {
     // fn set_talker_image(self, image: Image);
 }
 
-/// All of these `Float` value must be positive.
+/// 文字の大きさなど、ウィンドウを基準にした大きさ。値は正でなければならない。
+///
+/// A size relative to the window, such as a text size. The value must be positive.
 pub enum Size {
-    Vw(Float), // 100.0 means 100 % of viewport width.
-    Vh(Float), // 100.0 means 100 % of viewport height.
+    /// ウィンドウの幅に対する割合 (100.0 が幅いっぱい)。
+    ///
+    /// A fraction of the window width (100.0 is the full width).
+    Vw(Float),
+    /// ウィンドウの高さに対する割合 (100.0 が高さいっぱい)。
+    ///
+    /// A fraction of the window height (100.0 is the full height).
+    Vh(Float),
 
     // vw, vh との相互変換が難しいため保留
     // エンジン側に処理させる必要があるかもしれない
@@ -407,47 +535,90 @@ pub(super) enum UiProperty {
     Id(String),
 }
 
-/// 見えるか (`visibility`)。子に受け継ぐ。
+/// 要素の見え方。子に受け継ぐ。
+///
+/// How an element is shown. Inherited by children.
 pub enum Visibility {
+    /// 見える。
+    ///
+    /// Visible.
     Visible,
     /// 描かず、押せない。場所は占める。
+    ///
+    /// Not drawn and not clickable, but still takes up its space.
     Hidden,
     /// 描かず、押せず、場所も取らない (CSS の `display: none`)。
+    ///
+    /// Not drawn, not clickable, and takes up no space (CSS `display: none`).
     Collapsed,
 }
 
 /// 子がはみ出したときの扱い (CSS の `overflow`。`.overflow(..)`)。子に受け継がない。
+///
+/// How overflowing children are handled (CSS `overflow`; `.overflow(..)`). Not inherited by children.
 pub enum Overflow {
     /// はみ出したまま描く (既定)。
+    ///
+    /// Draws overflowing children as they are (the default).
     Visible,
     /// padding の外にはみ出した子を切る。
+    ///
+    /// Clips children that overflow outside the padding.
     Hidden,
     /// 縦にスクロールする (横にはみ出した分は切る)。ポインタを乗せてホイールを回すとスクロールし、そのホイールはゲームに渡さない。
     /// 子は縮めない (はみ出した分はスクロールで見せる)。高さ (`height`) を決めておくこと。
+    ///
+    /// Scrolls vertically (clipping what overflows horizontally). Turning the wheel over it scrolls, and that wheel input is not
+    /// passed to the game. Children are not shrunk (what overflows is shown by scrolling). Give it a height (`height`).
     Scroll,
 }
 
 /// スクロールする要素 (`Overflow::Scroll`) が、どこを見せるか (`.scroll_anchor(..)`)。
+///
+/// Which part a scrolling element (`Overflow::Scroll`) shows (`.scroll_anchor(..)`).
 pub enum ScrollAnchor {
     /// 上から (既定)。
+    ///
+    /// From the top (the default).
     Start,
     /// いちばん下に寄せる。見えるようになったときと、いちばん下にいる間に中身が変わったときに、いちばん下を見せる
     /// (バックログやログのように、新しいものを下に足す一覧に使う)。
+    ///
+    /// Sticks to the bottom: shows the bottom when it becomes visible and when the contents change while it is at the bottom
+    /// (for lists that add new items at the bottom, such as a backlog or a log).
     End,
 }
 
 /// 文字の揃え (CSS の `text-align`)。子に受け継ぐ。
+///
+/// The alignment of text (CSS `text-align`). Inherited by children.
 pub enum TextAlign {
+    /// 左に揃える。
+    ///
+    /// Aligns to the left.
     Left,
+    /// 中央に揃える。
+    ///
+    /// Centers.
     Center,
+    /// 右に揃える。
+    ///
+    /// Aligns to the right.
     Right,
 }
 
 /// はみ出した文字をどうするか (CSS の `text-overflow` にあたる。その要素の文字だけで、子要素には関わらない)。子に受け継ぐ。
+///
+/// What to do with text that overflows (like CSS `text-overflow`; it concerns only the element's own text, not child elements).
+/// Inherited by children.
 pub enum TextOverflow {
     /// 箱の外にはみ出した文字を切る (既定)。
+    ///
+    /// Clips text that overflows the box (the default).
     Hidden,
     /// 切らずに描く。
+    ///
+    /// Draws it without clipping.
     Visible,
 }
 
@@ -458,23 +629,56 @@ fn corner_bottom_right() -> Uint { 4 }
 fn corner_bottom_left() -> Uint { 8 }
 
 /// 子の交差軸の揃え (CSS の `align-items`)。Horizontal なら縦、Vertical なら横の揃え。既定は `Stretch`。
+///
+/// The alignment of children on the cross axis (CSS `align-items`): vertical for a Horizontal, horizontal for a Vertical.
+/// `Stretch` by default.
 pub enum Align {
+    /// 交差軸の始め (上・左) に寄せる。
+    ///
+    /// Aligns to the start of the cross axis (top / left).
     Start,
+    /// 交差軸の中央に揃える。
+    ///
+    /// Centers on the cross axis.
     Center,
+    /// 交差軸の終わり (下・右) に寄せる。
+    ///
+    /// Aligns to the end of the cross axis (bottom / right).
     End,
+    /// 交差軸いっぱいに伸ばす (既定)。
+    ///
+    /// Stretches to fill the cross axis (the default).
     Stretch,
 }
 
 /// 子の主軸の並べ方 (CSS の `justify-content`)。Horizontal なら横、Vertical なら縦の並べ方。既定は `Start`。
+///
+/// How children are distributed on the main axis (CSS `justify-content`): horizontal for a Horizontal, vertical for a Vertical.
+/// `Start` by default.
 pub enum Justify {
+    /// 主軸の始め (左・上) に寄せる (既定)。
+    ///
+    /// Packs at the start of the main axis (left / top; the default).
     Start,
+    /// 主軸の中央に寄せる。
+    ///
+    /// Packs at the center of the main axis.
     Center,
+    /// 主軸の終わり (右・下) に寄せる。
+    ///
+    /// Packs at the end of the main axis (right / bottom).
     End,
     /// 両端に寄せ、間を等しく空ける。
+    ///
+    /// Puts the first and last at the ends and spaces the rest equally.
     SpaceBetween,
     /// 子の両側に等しく空ける (端は間の半分)。
+    ///
+    /// Puts equal space on both sides of each child (the ends get half the gap).
     SpaceAround,
     /// 端も間も等しく空ける。
+    ///
+    /// Spaces the ends and the gaps equally.
     SpaceEvenly,
 }
 
@@ -636,75 +840,182 @@ fn apply_corner(id: UiId, radius: Option[UiSize], corners: Uint) {
     match radius { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::CornerRadius(v, corners)); }, None => {} }
 }
 
-// --- 状態と遷移 (`docs/ui-state.md`) --------------------------------------------
+// --- 状態と遷移 --------------------------------------------------------------
 //
-// 要素は状態を持つ。見た目は状態ごとの値 (`.style(..)`) をランタイムが当てる (ゲームが待っていなくても効く)。
-// - `Hover`: ポインタが乗っている (要素か、その子孫に)。タッチでは付かない。
-// - `Active`: 押している (ボタンを押してから離すまで)。
-// - `Focus`: キーボードで選んでいる (std の focus の移動。マウスで押すと外れる)。
-// - `Disabled`: 押せない (`.disabled(TRUE)`)。hover・active・focus は付かず、focus の移動でも飛ばす。
-// - `Checked`: チェックボックス・ラジオボタンの項目が選ばれている。
-//
-// 状態が重なったときは、要素の状態をすべて含む指定のうち、含む状態が多いものを使う。
-// 数が同じなら Disabled > Active > Focus > Hover > Checked の順に強い。
+// 見た目は状態ごとの値 (`.style(..)`) をランタイムが当てる (ゲームが待っていなくても効く)。
 
-/// 要素の状態。
+/// 要素の状態。状態ごとの見た目を `.style(..)` で設定する。
+///
+/// 状態が重なったときは、要素の状態をすべて含む指定のうち、含む状態が多いものを使う。
+/// 数が同じなら `Disabled` > `Active` > `Focus` > `Hover` > `Checked` の順に強い。
+///
+/// The state of an element. Set the look per state with `.style(..)`.
+///
+/// When states overlap, among the styles whose states all apply, the one with the most states is used.
+/// With equal numbers, `Disabled` > `Active` > `Focus` > `Hover` > `Checked`.
 pub enum UiState {
+    /// ポインタが乗っている (要素か、その子孫に)。タッチでは付かない。
+    ///
+    /// The pointer is over it (or over a descendant). Not set by touch.
     Hover,
+    /// 押している (ボタンを押してから離すまで)。
+    ///
+    /// Being pressed (from pressing the button until releasing it).
     Active,
+    /// キーボードで選んでいる (矢印キーや Tab で focus を移す。マウスで押すと外れる)。
+    ///
+    /// Selected with the keyboard (focus moves with the arrow keys and Tab; clicking with the mouse removes it).
     Focus,
+    /// 押せない (`.disabled(TRUE)`)。hover・active・focus は付かず、focus の移動でも飛ばす。
+    ///
+    /// Disabled (`.disabled(TRUE)`). Never hover, active or focus, and skipped when moving focus.
     Disabled,
+    /// チェックボックス・ラジオボタンの項目が選ばれている。
+    ///
+    /// A checkbox or radio item is selected.
     Checked,
 }
 
 /// 状態ごとに変えられる property の束 (`.style(..)`)。名前と値は要素の同じ名前のメソッドと同じ。
+///
+/// A set of properties that change per state (`.style(..)`). The names and values are the same as the element methods of the same name.
 pub struct UiStyle {
     props: Vec[UiProperty],
 }
 
 impl UiStyle {
+    /// 空の UiStyle を作る。
+    ///
+    /// Makes an empty UiStyle.
     pub fn new() -> Self { Self { props = Vec::new() } }
 
     fn with(self, p: UiProperty) -> Self { self.props.push(p); self }
 
+    /// この状態での幅。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The width in this state. Same as the element method of the same name.
     pub fn width(self, value: UiSize) -> Self { self.with(UiProperty::Width(value)) }
+    /// この状態での高さ。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The height in this state. Same as the element method of the same name.
     pub fn height(self, value: UiSize) -> Self { self.with(UiProperty::Height(value)) }
+    /// この状態での左の外側の余白。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The outer space on the left in this state. Same as the element method of the same name.
     pub fn margin_left(self, value: UiSize) -> Self { self.with(UiProperty::MarginLeft(value)) }
+    /// この状態での右の外側の余白。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The outer space on the right in this state. Same as the element method of the same name.
     pub fn margin_right(self, value: UiSize) -> Self { self.with(UiProperty::MarginRight(value)) }
+    /// この状態での上の外側の余白。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The outer space on the top in this state. Same as the element method of the same name.
     pub fn margin_top(self, value: UiSize) -> Self { self.with(UiProperty::MarginTop(value)) }
+    /// この状態での下の外側の余白。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The outer space on the bottom in this state. Same as the element method of the same name.
     pub fn margin_bottom(self, value: UiSize) -> Self { self.with(UiProperty::MarginBottom(value)) }
+    /// この状態での左の内側の余白。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The inner space on the left in this state. Same as the element method of the same name.
     pub fn padding_left(self, value: UiSize) -> Self { self.with(UiProperty::PaddingLeft(value)) }
+    /// この状態での右の内側の余白。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The inner space on the right in this state. Same as the element method of the same name.
     pub fn padding_right(self, value: UiSize) -> Self { self.with(UiProperty::PaddingRight(value)) }
+    /// この状態での上の内側の余白。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The inner space on the top in this state. Same as the element method of the same name.
     pub fn padding_top(self, value: UiSize) -> Self { self.with(UiProperty::PaddingTop(value)) }
+    /// この状態での下の内側の余白。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The inner space on the bottom in this state. Same as the element method of the same name.
     pub fn padding_bottom(self, value: UiSize) -> Self { self.with(UiProperty::PaddingBottom(value)) }
+    /// この状態での背景の色。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The background color in this state. Same as the element method of the same name.
     pub fn background_color(self, value: Color) -> Self { self.with(UiProperty::BackgroundColor(value)) }
+    /// この状態での背景の画像。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The background image in this state. Same as the element method of the same name.
     pub fn background_image(self, value: String) -> Self { self.with(UiProperty::BackgroundImage(value)) }
-    /// 文字を変える (文字を持てる要素だけ)。
+    /// この状態での文字。文字を持てる要素だけに効く。
+    ///
+    /// The text in this state. Only affects elements that can hold text.
     pub fn text(self, value: String) -> Self { self.with(UiProperty::Text(value)) }
+    /// この状態でのフォント。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The font in this state. Same as the element method of the same name.
     pub fn text_font(self, value: Font) -> Self { self.with(UiProperty::TextFont(value)) }
+    /// この状態での文字の大きさ。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The text size in this state. Same as the element method of the same name.
     pub fn text_size(self, value: UiSize) -> Self { self.with(UiProperty::TextSize(value)) }
+    /// この状態での文字の太さ。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The font weight in this state. Same as the element method of the same name.
     pub fn text_weight(self, value: Uint) -> Self { self.with(UiProperty::TextWeight(value)) }
+    /// この状態での文字の色。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The text color in this state. Same as the element method of the same name.
     pub fn text_color(self, value: Color) -> Self { self.with(UiProperty::TextColor(value)) }
+    /// この状態での文字の揃え。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The text alignment in this state. Same as the element method of the same name.
     pub fn text_align(self, value: TextAlign) -> Self { self.with(UiProperty::TextAlign(value)) }
+    /// この状態での行の高さ。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The line height in this state. Same as the element method of the same name.
     pub fn line_height(self, value: Float) -> Self { self.with(UiProperty::LineHeight(value)) }
+    /// この状態での枠線の太さ。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The border width in this state. Same as the element method of the same name.
     pub fn border_width(self, value: UiSize) -> Self { self.with(UiProperty::BorderWidth(value)) }
+    /// この状態での枠線の色。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The border color in this state. Same as the element method of the same name.
     pub fn border_color(self, value: Color) -> Self { self.with(UiProperty::BorderColor(value)) }
-    /// すべての角の角丸の半径。
+    /// この状態でのすべての角の角丸の半径。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The radius of all rounded corners in this state. Same as the element method of the same name.
     pub fn corner_radius(self, value: UiSize) -> Self { self.with(UiProperty::CornerRadius(value, 0)) }
+    /// この状態での不透明度。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The opacity in this state. Same as the element method of the same name.
     pub fn opacity(self, value: Float) -> Self { self.with(UiProperty::Opacity(value)) }
+    /// この状態での描く大きさの倍率。要素の同じ名前のメソッドと同じ。
+    ///
+    /// The drawing scale in this state. Same as the element method of the same name.
     pub fn scale(self, value: Float) -> Self { self.with(UiProperty::Scale(value)) }
-    /// `UiImage` の画像を変える。
+    /// この状態での `UiImage` の画像。
+    ///
+    /// The image of a `UiImage` in this state.
     pub fn image(self, value: String) -> Self { self.with(UiProperty::Image(value)) }
 }
 
 /// 値の変わり方 (時間に対する進み方)。
+///
+/// How a value changes over time.
 pub enum UiEasing {
+    /// 一定の速さで変わる。
+    ///
+    /// Changes at a constant speed.
     Linear,
     /// ゆっくり始まり、速く終わる。
+    ///
+    /// Starts slowly and ends fast.
     EaseIn,
     /// 速く始まり、ゆっくり終わる。
+    ///
+    /// Starts fast and ends slowly.
     EaseOut,
+    /// ゆっくり始まり、ゆっくり終わる。
+    ///
+    /// Starts and ends slowly.
     EaseInOut,
+    /// 速く始まり、途中でゆっくりになり、速く終わる。
+    ///
+    /// Starts fast, slows down in the middle and ends fast.
     EaseOutIn,
 }
 
@@ -738,12 +1049,18 @@ impl UiTransitionTarget {
     }
 }
 
-/// 遷移 (`.transition(..)`)。値が変わったとき、対象の property を `easing` で `duration` かけて変える。
+/// 状態が変わったときの、見た目の変わり方 (`.transition(..)`)。対象の property を `easing` で `duration` かけて変える。
 ///
 /// 使われるのは、移った先の状態の遷移である (CSS と同じ)。`.transition(t)` (状態なし) はふつうの状態へ戻るとき、
-/// `.transition(t, UiState::Hover)` は hover になったときに使う。
-/// 補間できるのは色と大きさ・数 (幅・余白・文字の大きさと太さ・枠・角丸・行の高さ・不透明度・拡大)。
-/// 単位の違う大きさどうしと、他の property はすぐに変わる。
+/// `.transition(t, UiState::Hover)` は hover になったときに使う。補間できるのは色と大きさ・数
+/// (幅・余白・文字の大きさと太さ・枠・角丸・行の高さ・不透明度・拡大) で、単位の違う大きさどうしと、ほかの property はすぐに変わる。
+///
+/// How the look changes when the state changes (`.transition(..)`): the target properties change with `easing` over `duration`.
+///
+/// The transition of the state being entered is used (as in CSS). `.transition(t)` (no state) is used when returning to the
+/// normal state, and `.transition(t, UiState::Hover)` when becoming hovered. Colors, sizes and numbers can be interpolated
+/// (width, margins, text size and weight, border, corner radius, line height, opacity, scale); sizes in different units and
+/// other properties change at once.
 pub struct UiTransition {
     easing: UiEasing,
     duration: Duration,
@@ -752,47 +1069,112 @@ pub struct UiTransition {
 }
 
 impl UiTransition {
+    /// `easing` で `duration` かけて変える遷移を作る。対象は `all` や `width` などで加える。
+    ///
+    /// Makes a transition that changes with `easing` over `duration`. Add targets with `all`, `width` and the like.
     pub fn new(easing: UiEasing, duration: Duration) -> Self {
         Self { easing = easing, duration = duration, targets = Vec::new(), all = FALSE }
     }
 
     fn with(self, t: UiTransitionTarget) -> Self { self.targets.push(t); self }
 
-    /// その要素のどこかの状態 (`.style(..)`) で値を設定した property のうち、補間できるものすべて。
+    /// その要素のどこかの状態 (`.style(..)`) で値を設定した property のうち、補間できるものすべてを遷移の対象にする。
+    ///
+    /// Makes every interpolatable property that some state of the element sets (`.style(..)`) a target of the transition.
     pub fn all(self) -> Self { self.all = TRUE; self }
+    /// 幅を遷移の対象に加える。
+    ///
+    /// Adds the width to the targets of the transition.
     pub fn width(self) -> Self { self.with(UiTransitionTarget::Width) }
+    /// 高さを遷移の対象に加える。
+    ///
+    /// Adds the height to the targets of the transition.
     pub fn height(self) -> Self { self.with(UiTransitionTarget::Height) }
-    /// 四辺の余白。
+    /// 四辺の外側の余白を遷移の対象に加える。
+    ///
+    /// Adds the outer space on all four sides to the targets of the transition.
     pub fn margin(self) -> Self {
         self.with(UiTransitionTarget::MarginLeft).with(UiTransitionTarget::MarginRight).
             with(UiTransitionTarget::MarginTop).with(UiTransitionTarget::MarginBottom)
     }
+    /// 四辺の内側の余白を遷移の対象に加える。
+    ///
+    /// Adds the inner space on all four sides to the targets of the transition.
     pub fn padding(self) -> Self {
         self.with(UiTransitionTarget::PaddingLeft).with(UiTransitionTarget::PaddingRight).
             with(UiTransitionTarget::PaddingTop).with(UiTransitionTarget::PaddingBottom)
     }
+    /// 背景の色を遷移の対象に加える。
+    ///
+    /// Adds the background color to the targets of the transition.
     pub fn background_color(self) -> Self { self.with(UiTransitionTarget::BackgroundColor) }
+    /// 文字の大きさを遷移の対象に加える。
+    ///
+    /// Adds the text size to the targets of the transition.
     pub fn text_size(self) -> Self { self.with(UiTransitionTarget::TextSize) }
+    /// 文字の太さを遷移の対象に加える。
+    ///
+    /// Adds the font weight to the targets of the transition.
     pub fn text_weight(self) -> Self { self.with(UiTransitionTarget::TextWeight) }
+    /// 文字の色を遷移の対象に加える。
+    ///
+    /// Adds the text color to the targets of the transition.
     pub fn text_color(self) -> Self { self.with(UiTransitionTarget::TextColor) }
+    /// 枠線の太さを遷移の対象に加える。
+    ///
+    /// Adds the border width to the targets of the transition.
     pub fn border_width(self) -> Self { self.with(UiTransitionTarget::BorderWidth) }
+    /// 枠線の色を遷移の対象に加える。
+    ///
+    /// Adds the border color to the targets of the transition.
     pub fn border_color(self) -> Self { self.with(UiTransitionTarget::BorderColor) }
+    /// 角丸の半径を遷移の対象に加える。
+    ///
+    /// Adds the corner radius to the targets of the transition.
     pub fn corner_radius(self) -> Self { self.with(UiTransitionTarget::CornerRadius) }
+    /// 行の高さを遷移の対象に加える。
+    ///
+    /// Adds the line height to the targets of the transition.
     pub fn line_height(self) -> Self { self.with(UiTransitionTarget::LineHeight) }
+    /// 不透明度を遷移の対象に加える。
+    ///
+    /// Adds the opacity to the targets of the transition.
     pub fn opacity(self) -> Self { self.with(UiTransitionTarget::Opacity) }
+    /// 描く大きさの倍率を遷移の対象に加える。
+    ///
+    /// Adds the drawing scale to the targets of the transition.
     pub fn scale(self) -> Self { self.with(UiTransitionTarget::Scale) }
 }
 
-/// UI のレイアウトで使う大きさ。Message Window の `Size` (vw/vh のみ) と違い、
-/// 親要素に対する割合 (`percent`) も持つので、あえて別の型にしてある。
+/// UI のレイアウトで使う大きさ。`vw(..)`・`vh(..)`・`percent(..)` で作る。
+///
+/// A size used in UI layout. Make one with `vw(..)`, `vh(..)` or `percent(..)`.
 pub enum UiSize {
+    /// ウィンドウの幅に対する割合 (100.0 が幅いっぱい)。
+    ///
+    /// A fraction of the window width (100.0 is the full width).
     Vw(Float),
+    /// ウィンドウの高さに対する割合 (100.0 が高さいっぱい)。
+    ///
+    /// A fraction of the window height (100.0 is the full height).
     Vh(Float),
+    /// 親の要素の大きさに対する割合 (100.0 が親いっぱい)。
+    ///
+    /// A fraction of the parent element's size (100.0 is the full size of the parent).
     Percent(Float),
 }
 
+/// ウィンドウの幅の `value` % の大きさを作る。
+///
+/// Makes a size of `value` % of the window width.
 pub fn vw(value: Float) -> UiSize { UiSize::Vw(value) }
+/// ウィンドウの高さの `value` % の大きさを作る。
+///
+/// Makes a size of `value` % of the window height.
 pub fn vh(value: Float) -> UiSize { UiSize::Vh(value) }
+/// 親の要素の大きさの `value` % の大きさを作る。
+///
+/// Makes a size of `value` % of the parent element's size.
 pub fn percent(value: Float) -> UiSize { UiSize::Percent(value) }
 
 /// `background_color` と `background_image` は排他である (`docs/ui-api.md`)。
@@ -932,24 +1314,68 @@ fn set_shown(id: UiId, shown: Bool) {
     }
 }
 
-/// Biwa 側で組み立てる UI Element の値としての木。
 //
 // syscall はここでは発行しない。`materialize()` が唯一の消費点であり、
 // 木を再帰的に辿って初めて `sys_ui_*` を発行する。
+/// UI の要素のどれか 1 つ。各要素の `.into()` で作り、Page や子を持つ要素に渡す。
+///
+/// Any one UI element. Make it with `.into()` on each element and pass it to Pages and to elements with children.
 pub enum UiElement {
+    /// `Box` の要素。
+    ///
+    /// A `Box` element.
     Box(Box),
+    /// `Link` の要素。
+    ///
+    /// A `Link` element.
     Link(Link),
+    /// `Horizontal` の要素。
+    ///
+    /// A `Horizontal` element.
     Horizontal(Horizontal),
+    /// `Vertical` の要素。
+    ///
+    /// A `Vertical` element.
     Vertical(Vertical),
+    /// `HorizontalGrid` の要素。
+    ///
+    /// A `HorizontalGrid` element.
     HorizontalGrid(HorizontalGrid),
+    /// `UiImage` の要素。
+    ///
+    /// A `UiImage` element.
     Image(UiImage),
+    /// `Canvas` の要素。
+    ///
+    /// A `Canvas` element.
     Canvas(Canvas),
+    /// `MessageArea` の要素。
+    ///
+    /// A `MessageArea` element.
     MessageArea(MessageArea),
+    /// `Layers` の要素。
+    ///
+    /// A `Layers` element.
     Layers(Layers),
+    /// `SelectorArea` の要素。
+    ///
+    /// A `SelectorArea` element.
     SelectorArea(SelectorArea),
+    /// `Checkbox` の要素。
+    ///
+    /// A `Checkbox` element.
     Checkbox(Checkbox),
+    /// `RadioGroup` の要素。
+    ///
+    /// A `RadioGroup` element.
     RadioGroup(RadioGroup),
+    /// `Slider` の要素。
+    ///
+    /// A `Slider` element.
     Slider(Slider),
+    /// `NumberInput` の要素。
+    ///
+    /// A `NumberInput` element.
     NumberInput(NumberInput),
 }
 
@@ -976,7 +1402,13 @@ impl UiElement {
     }
 }
 
-/// 画面に出ている UI の要素 1 つを指す手綱 (`WindowHandle::get_element_by_id`)。要素の見た目を後から変える。
+/// 画面に出ている UI の要素 1 つを指すハンドル。要素の文字や見え方、子を後から変える。
+///
+/// `WindowHandle::get_element_by_id` や、要素の `on_load` で受け取る。
+///
+/// A handle to one UI element on screen, used to change its text, visibility and children later.
+///
+/// Obtained with `WindowHandle::get_element_by_id` or in an element's `on_load`.
 pub struct UiHandle {
     ui: UiId,
     /// 文字を持てる要素 (Box・Link・Horizontal・Vertical) か。
@@ -986,11 +1418,15 @@ pub struct UiHandle {
 
 impl UiHandle {
     /// 押せなくする・戻す。押せない要素は押しても何も起こらず、hover・focus も付かない (`UiState::Disabled` の値が当たる)。
+    ///
+    /// Disables or re-enables it. A disabled element does nothing when clicked and gets neither hover nor focus (the `UiState::Disabled` look applies).
     pub fn set_disabled(self, disabled: Bool) {
         self.reg.set_disabled(self.ui, disabled);
     }
 
     /// 文字を変える。文字を持てない要素 (Image・Canvas など) では何もしない。
+    ///
+    /// Changes the text. Does nothing on elements that cannot hold text (Image, Canvas, ..).
     pub fn set_text(self, text: String) {
         if self.has_text {
             runtime::ui::ui_set_property(self.ui, UiProperty::Text(text));
@@ -998,6 +1434,8 @@ impl UiHandle {
     }
 
     /// 見せる・隠す。隠した要素は描かれず、押せない (場所は占める)。
+    ///
+    /// Shows or hides it. A hidden element is not drawn and not clickable (it still takes up its space).
     pub fn set_visible(self, visible: Bool) {
         set_visibility(self.ui, visible);
         self.reg.set_hidden(self.ui, !visible);
@@ -1008,6 +1446,13 @@ impl UiHandle {
     ///
     /// 一覧のように数が変わるものを、要素の `on_load` で組むのに使う。足した子に `on_load` があれば、
     /// 見えていればこの後に呼ばれる。
+    ///
+    /// Replaces all children with `children` (the old children are removed with their descendants). Only on elements that can
+    /// have children (Box, Horizontal, Vertical, HorizontalGrid, Layers); does nothing on others. A Box can then hold any number of
+    /// children, stacked vertically after its text.
+    ///
+    /// Use it in an element's `on_load` to build things whose number changes, such as lists. If an added child has an `on_load`,
+    /// it is called afterwards if the child is visible.
     pub fn set_children(self, children: Vec[UiElement]) {
         if self.reg.is_container(self.ui) {
             for old in self.reg.children_of(self.ui) {
@@ -1019,6 +1464,8 @@ impl UiHandle {
     }
 
     /// 見え方を変える (`Visibility::Collapsed` なら場所も取らない)。
+    ///
+    /// Changes how it is shown (`Visibility::Collapsed` also frees its space).
     pub fn set_visibility(self, value: Visibility) {
         let hidden = match value {
             Visibility::Visible => FALSE,
@@ -1029,9 +1476,11 @@ impl UiHandle {
     }
 }
 
-/// UI Element の id (エンジンが振る ui_id)。素の `Uint` と取り違えないよう包んである。
 // 中身を取り出すのはエンジンとの境界 (`mod runtime`) だけである。
 // クリックで当たったもの (`ClickTarget::Ui`) として外にも出るので `pub` だが、中身は見せない。
+/// UI の要素の番号。std の中で使う。
+///
+/// The number of a UI element, used inside std.
 pub struct UiId {
     value: Uint,
 }
@@ -1046,11 +1495,12 @@ impl UiId {
     }
 }
 
-/// `Canvas` の ID。ScenePage に scene の Canvas API の出力先として渡す (`Canvas::canvas_id()`)。
-/// 実体は ScenePage の子孫として自分で配置する (型では担保できない)。
 //
 // 中身は ui_id だが、他の Element の ui_id と取り違えないよう包んである。
 // 描画の API を持つ `CanvasHandle` (ゲームが始まってから使う出力先) とは役割で分けている。
+/// `Canvas` を ScenePage に出力先として渡すための ID (`Canvas::canvas_id()`)。実体の Canvas は ScenePage の子孫として自分で配置する。
+///
+/// An ID for passing a `Canvas` to the ScenePage as the output (`Canvas::canvas_id()`). Place the Canvas itself among the ScenePage's descendants.
 pub struct CanvasId {
     ui_id: UiId,
 }
@@ -1069,8 +1519,9 @@ impl CanvasId {
     }
 }
 
-/// `MessageArea` の ID。ScenePage に scene の Content API の出力先として渡す
-/// (`MessageArea::message_area_id()`)。`MessageAreaHandle` とは役割で分けている (`CanvasId` と同じ)。
+/// `MessageArea` を ScenePage に出力先として渡すための ID (`MessageArea::message_area_id()`)。実体は ScenePage の子孫として自分で配置する。
+///
+/// An ID for passing a `MessageArea` to the ScenePage as the output (`MessageArea::message_area_id()`). Place the element itself among the ScenePage's descendants.
 pub struct MessageAreaId {
     ui_id: UiId,
 }
@@ -1089,7 +1540,9 @@ impl MessageAreaId {
     }
 }
 
-/// `SelectorArea` の ID。ScenePage に `#select` の選択肢の出力先として渡す (`SelectorArea::selector_area_id()`)。
+/// `SelectorArea` を ScenePage に `#select` の選択肢の出力先として渡すための ID (`SelectorArea::selector_area_id()`)。
+///
+/// An ID for passing a `SelectorArea` to the ScenePage as the output of `#select` choices (`SelectorArea::selector_area_id()`).
 pub struct SelectorAreaId {
     ui_id: UiId,
     config: SelectorUiConfig,
@@ -1106,14 +1559,24 @@ impl SelectorAreaId {
 /// `#select` の選択肢になる値。`#select` の腕の式は `dyn Selector` に変換される。
 ///
 /// `String` / `Int` / `UiElement` に実装してある。自分の型に実装すれば、その値をそのまま選択肢に書ける。
+///
+/// A value that can be a choice of `#select`. The expression of each arm of `#select` is converted to `dyn Selector`.
+///
+/// Implemented for `String`, `Int` and `UiElement`. Implement it for your own type to write its values directly as choices.
 pub trait Selector {
     /// 選択肢の見た目。押したときの動きは std が外側に付けるので、押せなくてよい。
+    ///
+    /// The look of the choice. std adds the click action around it, so it need not be clickable.
     fn as_selector_ui(self, config: SelectorUiConfig) -> UiElement;
     /// 選択肢を表す文字。チェックポイントの記録 (`CheckpointRecord::Selection`) に残る。文字で表せなければ None。
+    ///
+    /// The text describing the choice, kept in the checkpoint record (`CheckpointRecord::Selection`). `None` if it cannot be expressed as text.
     fn description(self) -> Option[String];
 }
 
 /// 選択肢の見た目の設定 (`SelectorArea::item_ui`)。
+///
+/// Settings for the look of choices (`SelectorArea::item_ui`).
 pub struct SelectorUiConfig {
     handler: Option[fn(String) -> UiElement],
 }
@@ -1128,11 +1591,15 @@ impl SelectorUiConfig {
     }
 
     /// 文字の選択肢の見た目を作る関数 (`SelectorArea::item_ui` に渡したもの)。
+    ///
+    /// Returns the function that makes the look of text choices (the one given to `SelectorArea::item_ui`).
     pub fn handler(self) -> Option[fn(String) -> UiElement] {
         self.handler
     }
 
     /// 文字の選択肢の見た目。`handler` があればそれで、無ければ std の既定の見た目で作る。
+    ///
+    /// Makes the look of a text choice: with `handler` if there is one, otherwise with std's default look.
     pub fn text_ui(self, text: String) -> UiElement {
         match self.handler {
             Some(f) => f(text),
@@ -1269,33 +1736,45 @@ impl SelectorAreaHandle {
 // どちらも、押された要素を `dispatch` で配り、ハンドラが返ってから予約された遷移を行う。
 
 /// 値の無い要素 (Box・Link) の値。
+///
+/// The value of elements that have no value (Box, Link).
 pub struct NoValue {}
 
 /// UI のハンドラに渡すイベント。`U` は要素の値の型 (値の無い要素では `NoValue`)。
+///
+/// The event passed to UI handlers. `U` is the type of the element's value (`NoValue` for elements without a value).
 pub struct UiEvent[U] {
     element: UiEventElement[U],
 }
 
 impl[U] UiEvent[U] {
-    /// イベントを受け取った要素。
+    /// イベントを受け取った要素を返す。
+    ///
+    /// Returns the element that received the event.
     pub fn element(self) -> UiEventElement[U] {
         self.element
     }
 }
 
 /// イベントを受け取った要素。
+///
+/// The element that received an event.
 pub struct UiEventElement[U] {
     id: Option[String],
     value: U,
 }
 
 impl[U] UiEventElement[U] {
-    /// 要素に付けた id (`.id(..)`)。付けていなければ None。
+    /// 要素に付けた id (`.id(..)`) を返す。付けていなければ `None`。
+    ///
+    /// Returns the id given to the element (`.id(..)`), or `None` if none was given.
     pub fn id(self) -> Option[String] {
         self.id
     }
 
-    /// 要素の値 (入力 UI なら、変わった後の値)。
+    /// 要素の値を返す (入力の要素なら、変わった後の値)。
+    ///
+    /// Returns the element's value (for input elements, the value after the change).
     pub fn value(self) -> U {
         self.value
     }
@@ -1923,10 +2402,16 @@ pub(package) enum Navigation {
 }
 
 /// Window が見せる画面 1 つ (`WindowHandle::previous_page`)。
+///
+/// One screen the Window shows (`WindowHandle::previous_page`).
 pub enum PageRef {
     /// `Page::new` の名前の Page。
+    ///
+    /// The Page with the name given to `Page::new`.
     Page(String),
     /// ゲームの画面 (ScenePage)。
+    ///
+    /// The game screen (the ScenePage).
     Scene,
 }
 

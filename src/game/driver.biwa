@@ -1,10 +1,17 @@
-//! scene の値・連結 (`-->`)・ドライバ (`docs/scene-chain.md`)。
+//! scene の値 (`Scene`) と、scene を実行するドライバ。
 //!
+//! scene の名前は `Scene[S]` の値になり、`-->` でつなげる。scene を実行できるのは `Game::exec` と
+//! `-->` だけで、scene の名前を関数として呼ぶことはできない。
+//!
+//! The value of a scene (`Scene`) and the driver that runs scenes.
+//!
+//! The name of a scene is a value of `Scene[S]` and can be chained with `-->`. Only `Game::exec` and
+//! `-->` run scenes; a scene name cannot be called as a function.
+//
 // scene を値として使う位置 (`game.exec(scene1)` や `scene1 --> scene2`) は、コンパイラが
 // `scene_new(id, version, <本体>)` の呼び出しに置き換える。`a --> b` は `scene_chain(a, b)` に、
 // scene の中の `#--> x` は `scene_goto(game, x)` になる。
 //
-//! scene を実行するのはドライバ (`exec`) だけである。scene の名前を関数として直接呼ぶことはできない。
 // ドライバは scene の木をデータとして辿り、葉 (本体のある scene) を 1 つずつ呼ぶ。
 // 葉の切れ目では、スタックにドライバの枠しか無い。セーブはここを基点にする (`docs/save-data.md`)。
 
@@ -35,8 +42,23 @@ import package::serialize::DeserializeError;
 import package::serialize::to_bytes;
 import package::serialize::from_bytes;
 
-/// scene の値。中身は「葉」か「連結」のどちらか。利用者は中を見ない。
-/// 作るのはコンパイラ (`scene_new`) と `-->` (`scene_chain`) だけ。
+/// scene の値。`scene foo(g: MyGame) -> MyGame {{ .. }}` の名前 `foo` を値として使うと `Scene[MyGameState]` になる。
+///
+/// - `a --> b` は 2 つの scene をつなぐ。`a` が返した `Game[S]` で `b` が始まる。
+/// - `scene story = a --> b --> c;` で、つないだものに名前を付けられる。
+/// - scene の中の `#--> x` は、今の scene の残りを捨てて `x` を始める。`x` が終わると、外側の連結の続きへ進む。
+/// - 実行するのは `Game::exec` だけで、`foo(g)` のように関数として呼ぶことはできない。
+///
+/// The value of a scene. Using the name `foo` of `scene foo(g: MyGame) -> MyGame {{ .. }}` as a value
+/// gives a `Scene[MyGameState]`.
+///
+/// - `a --> b` chains two scenes: `b` starts with the `Game[S]` that `a` returned.
+/// - `scene story = a --> b --> c;` gives a name to a chain.
+/// - `#--> x` inside a scene drops the rest of the current scene and starts `x`. When `x` ends,
+///   the outer chain continues.
+/// - Only `Game::exec` runs it; it cannot be called as a function, as in `foo(g)`.
+//
+// 中身は「葉」か「連結」のどちらか。作るのはコンパイラ (`scene_new`) と `-->` (`scene_chain`) だけ。
 [[lang="scene"]]
 pub struct Scene[S] {
     node: SceneNode[S],

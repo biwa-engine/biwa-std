@@ -19,22 +19,38 @@ import package::game::ui::set_visibility;
 import package::game::save::SaveData;
 import package::game::runtime;
 
-/// ゲームの画面 (scene を映すページ)。Window が 1 つだけ持つ。`WindowHandle::load_scene_page` で見せる。
+/// ゲームの画面 (scene を映す Page)。Window が 1 つだけ持つ。`WindowHandle::load_scene_page` で見せる。
 ///
-/// レイアウトは Page と同じく子 Element で自由に決める。
-/// scene の出力先 (`canvas` の Canvas API、`message_area` の Content API、`selector_area` の `#select` の選択肢) は必ず受け取る。
-/// 受け取るのは配置ではなく ID で、実体 (`Canvas` / `MessageArea`) は子孫として自分で配置する
-/// (型では担保できない。置かなければ scene の出力が見えない)。
+/// レイアウトは Page と同じく子の要素で自由に決める。scene の出力先 (Canvas・MessageArea・選択肢を出す SelectorArea) は
+/// ID で必ず受け取り、その実体は子孫として自分で配置する (置かなければ scene の出力が見えない)。
 ///
 /// ゲームを始めるのは `on_load` である。見せたときに、`load_scene_page` に渡したセーブと一緒に呼ばれる。
 ///
 /// ```biwa
 /// fn start(window: WindowHandle, save: Option[SaveData]) {
-///   match save {
-///     Some(s) => { Game::load(window, s).unwrap().exec(main); },
-///     None => { Game::new(window, "example", MyStates::new()).exec(main); },
-///   }
-///   window.load_page("title");
+///     match save {
+///         Some(s) => { Game::load(window, s).unwrap().exec(main); },
+///         None => { Game::new(window, "example", MyStates::new()).exec(main); },
+///     }
+///     window.load_page("title");
+/// }
+/// ```
+///
+/// The game screen (the Page that shows scenes). A Window has exactly one. Show it with `WindowHandle::load_scene_page`.
+///
+/// As with a Page, its child elements define the layout freely. The outputs of scenes (the Canvas, the MessageArea and the
+/// SelectorArea for choices) must be given as IDs, and you place the actual elements among its descendants yourself
+/// (if you do not, the scene's output is not visible).
+///
+/// The game starts in `on_load`, which is called when the screen is shown, with the save passed to `load_scene_page`.
+///
+/// ```biwa
+/// fn start(window: WindowHandle, save: Option[SaveData]) {
+///     match save {
+///         Some(s) => { Game::load(window, s).unwrap().exec(main); },
+///         None => { Game::new(window, "example", MyStates::new()).exec(main); },
+///     }
+///     window.load_page("title");
 /// }
 /// ```
 pub struct ScenePage {
@@ -48,10 +64,19 @@ pub struct ScenePage {
 }
 
 impl ScenePage {
+    /// ScenePage を作る。
+    ///
     /// - `canvas` / `message_area` / `selector_area`: scene の出力先
     ///   (`Canvas::canvas_id()` / `MessageArea::message_area_id()` / `SelectorArea::selector_area_id()`)。
     ///   実体はこの ScenePage の子孫として `children` に配置すること。
-    /// - `children`: Page と同じく、このページに置く Element (可変長引数)。
+    /// - `children`: Page と同じく、この画面に置く要素。
+    ///
+    /// Makes a ScenePage.
+    ///
+    /// - `canvas` / `message_area` / `selector_area`: the outputs of scenes
+    ///   (`Canvas::canvas_id()` / `MessageArea::message_area_id()` / `SelectorArea::selector_area_id()`).
+    ///   Place the actual elements among `children`, as descendants of this ScenePage.
+    /// - `children`: the elements on this screen, as with a Page.
     pub fn new(
         canvas: CanvasId, message_area: MessageAreaId, selector_area: SelectorAreaId, children: UiElement...
     ) -> Self {
@@ -67,24 +92,33 @@ impl ScenePage {
     }
 
 
-    /// すべての Element が持てる任意の識別子。
+    /// 要素に id を付ける。`WindowHandle::get_element_by_id` で引いたり、イベントで押された要素を見分けたりするのに使う。
+    ///
+    /// Gives the element an id, used to look it up with `WindowHandle::get_element_by_id` and to tell which element received an event.
     pub fn id(self, value: String) -> Self {
         self.id = Some(value);
         self
     }
 
+    /// 背景の色。`background_image` とは排他で、後に呼んだ方が勝つ。
+    ///
+    /// The background color. Exclusive with `background_image`; the later call wins.
     pub fn background_color(self, value: Color) -> Self {
         self.background = Some(Background::Color(value));
         self
     }
 
-    /// `background_color` とは排他 (どちらか後に呼んだ方が勝つ)。
+    /// 背景の画像 (パッケージの `assets/` からの相対パス)。`background_color` とは排他で、後に呼んだ方が勝つ。
+    ///
+    /// The background image (a path relative to the package's `assets/`). Exclusive with `background_color`; the later call wins.
     pub fn background_image(self, value: String) -> Self {
         self.background = Some(Background::Image(value));
         self
     }
 
-    /// このページを見せたときに呼ぶ関数。ここでゲームを始める (`Game::new(..).exec(scene)`)。
+    /// この画面を見せたときに呼ぶ関数。`load_scene_page` に渡したセーブを受け取る。ここでゲームを始める (`Game::new(..).exec(scene)`)。
+    ///
+    /// The function called when this screen is shown, receiving the save passed to `load_scene_page`. Start the game here (`Game::new(..).exec(scene)`).
     pub fn on_load(self, f: fn(WindowHandle, Option[SaveData])) -> Self {
         self.on_load = Some(f);
         self

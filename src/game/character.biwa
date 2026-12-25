@@ -1,3 +1,27 @@
+//! キャラクター (`Character`) の操作と、その立ち絵を動かすチェーン。
+//!
+//! 型 `Character` 自体は `std::game` にある。立ち絵の出し入れ (`appear`・`disappear`・`change_visual`) とボイス (`voice`) のほか、
+//! 立ち絵を動かすチェーン (`x_then`・`and` など) を持つ。チェーンは `CanvasObject` のチェーン (`std::game::canvas`) と同じ使い方で、
+//! 最後に `Character` を返す。画面に出ていないキャラクターのチェーンは何もしない。
+//!
+//! ```biwa
+//! #let biwa = CharacterBiwa::new(g, "言葉 琵琶", "琵琶", BiwaCharacterProps {}, normal, normal)
+//! #biwa.appear(z_index(1), cx(0.0), cy(0.0), Cw::Auto, ch(85.0), Alpha::transparent()).fade_in(ms(500))
+//! #biwa.and().x_easeout_and(cx(20.0)).animate_for(ms(800))
+//! ```
+//!
+//! Operations on characters (`Character`), and chains that move their sprites.
+//!
+//! The `Character` type itself is in `std::game`. Besides putting the sprite on and off screen (`appear`, `disappear`,
+//! `change_visual`) and voices (`voice`), it has chains that move the sprite (`x_then`, `and`, ..). The chains work like those of
+//! `CanvasObject` (`std::game::canvas`) and return the `Character` at the end. The chains of a character not on screen do nothing.
+//!
+//! ```biwa
+//! #let biwa = CharacterBiwa::new(g, "Kotonoha Biwa", "Biwa", BiwaCharacterProps {}, normal, normal)
+//! #biwa.appear(z_index(1), cx(0.0), cy(0.0), Cw::Auto, ch(85.0), Alpha::transparent()).fade_in(ms(500))
+//! #biwa.and().x_easeout_and(cx(20.0)).animate_for(ms(800))
+//! ```
+
 import package::string::String;
 import package::option::Option;
 import package::option::Option::Some;
@@ -28,8 +52,11 @@ import package::game::timeline::TimelineSync;
 import package::game::runtime;
 
 impl[P] Character[P] {
-    /// ボイスを鳴らす。同じキャラの前のボイスは止める (違うキャラのボイスは重なってよい)。
-    /// ボイスはラウドネス正規化をする。`>>` で止まるかはプレイヤーの設定 (`voice_continues`) で決まる。
+    /// ボイス `path` を鳴らす。同じキャラクターの前のボイスは止める (違うキャラクターのボイスは重なってよい)。
+    /// ボイスはラウドネス正規化をする。`>>` で止まるかはプレイヤーの設定で決まる。
+    ///
+    /// Plays the voice `path`. The same character's previous voice is stopped (voices of different characters may overlap).
+    /// Voices are loudness-normalized. Whether `>>` stops them depends on the player's settings.
     pub fn voice(self, path: String) -> Self {
         self.voice_bus.queue_stop_all(Duration::ms(0));
         let playback = SoundPlayback::new(SoundRepetition::Count(1), Duration::ms(0), None, Loudness::Normalize);
@@ -38,13 +65,32 @@ impl[P] Character[P] {
         self
     }
 
-    /// このキャラのボイスの音量 (バスの音量)。
+    /// このキャラクターのボイスの音量 (バスの音量) を `v` にする。
+    ///
+    /// Sets the volume of this character's voices (the volume of its bus) to `v`.
     pub fn set_voice_volume(self, v: Volume) {
         self.voice_bus.set_volume(v);
     }
 
     // **暫定**: `Game` を受け取るが、保持するのはWindow の寿命のものの束 (`WindowHandle`) だけである
     // (`Character.window` のコメント参照)。
+    /// キャラクターを作る。まだ画面には出ない (出すのは `appear`)。
+    ///
+    /// - `game`: キャラクターが出るゲーム。
+    /// - `name`: 名前。`display_name`: 画面に出す名前。
+    /// - `props`: キャラクターごとの独自のプロパティ。
+    /// - `default_visual`: 立ち絵。`default_face`: 表情の画像。
+    ///
+    /// ボイスのバス (voice の下の、このキャラクターのバス) もここで作る。
+    ///
+    /// Makes a character. It is not on screen yet (`appear` puts it there).
+    ///
+    /// - `game`: the game the character appears in.
+    /// - `name`: the name. `display_name`: the name shown on screen.
+    /// - `props`: the character's own properties.
+    /// - `default_visual`: the sprite. `default_face`: the face image.
+    ///
+    /// It also makes the voice bus (this character's bus under voice).
     pub fn new[S](
         game: Game[S],
         name: String,
@@ -76,11 +122,13 @@ impl[P] Character[P] {
         self.current_visual.is_some()
     }
 
-    /// 画面上に登場する。
+    /// 立ち絵を Canvas に出す。引数は `CanvasHandle::show` と同じ。
     ///
-    /// 座標・大きさは canvas の範囲が -50.0 から 50.0 になる単位 (`std::game::canvas`)。
-    /// `w` / `h` の片方だけ Auto なら画像の縦横比を保つように、両方 Auto なら画像の元の大きさ (px)。
-    /// 透明 (alpha = 0) で出しておいて遷移で現す、という使い方をする。
+    /// 透明 (`Alpha::transparent()`) で出しておき、`fade_in` などで現す使い方ができる。
+    ///
+    /// Puts the sprite on the Canvas. The arguments are the same as for `CanvasHandle::show`.
+    ///
+    /// You can put it transparent (`Alpha::transparent()`) and reveal it with `fade_in` and the like.
     pub fn appear(self, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha) -> Self {
         self.current_visual =
             Some(self.canvas().show(self.default_visual, z_index, x, y, w, h, alpha));
@@ -89,7 +137,9 @@ impl[P] Character[P] {
         self
     }
 
-    /// 画面上から消える。
+    /// 立ち絵を `after` 経ってから消す。
+    ///
+    /// Removes the sprite after `after`.
     pub fn disappear(self, after: Duration) -> Self {
         match self.current_visual {
             Some(visual) => {
@@ -103,12 +153,12 @@ impl[P] Character[P] {
         }
     }
 
-    /// 立ち絵を差し替える。
-    ///
     // 動いている画像の「今の位置」はエンジンからは取れない。
     // 代わりに std が積んだ遷移の目標値 (= アニメーション後の値) を覚えているので、
     // そこへ新しい画像を出してから古いものを消す。
-    /// 走っている遷移の途中で呼ぶと、その遷移の行き先に飛ぶことになる。
+    /// 立ち絵を `visual` に差し替える。動いている途中で呼ぶと、その動きの行き先の位置・大きさで差し替わる。画面に出ていなければ何もしない。
+    ///
+    /// Replaces the sprite with `visual`. If called while it is moving, it is replaced at the destination position and size of the movement. Does nothing if it is not on screen.
     pub fn change_visual(self, visual: Image) -> Self {
         match self.current_visual {
             Some(old) => {
@@ -128,6 +178,9 @@ impl[P] Character[P] {
     //
     // まだ画面に出ていなければ、チェーンは何もしない (登場前に遷移を書いても落ちずに無視される)。
 
+    /// 立ち絵の複数のパラメータを一斉に動かすチェーンを始める (`CanvasObject::and` と同じ)。
+    ///
+    /// Begins a chain that animates several parameters of the sprite together (same as `CanvasObject::and`).
     pub fn and(self) -> CharacterBatchChain[P] {
         CharacterBatchChain {
             chara = self,
@@ -138,6 +191,9 @@ impl[P] Character[P] {
         }
     }
 
+    /// 立ち絵のx 座標を、遷移を続けて積んで動かすチェーンを始める (`CanvasObject::x_then` と同じ)。
+    ///
+    /// Begins a chain that animates the x coordinate of the sprite by queuing transitions (same as `CanvasObject::x_then`).
     pub fn x_then(self) -> CharacterParamXChain[P] {
         CharacterParamXChain::new(self, match self.current_visual {
             Some(visual) => Some(visual.x_then()),
@@ -145,6 +201,9 @@ impl[P] Character[P] {
         })
     }
 
+    /// 立ち絵のy 座標を、遷移を続けて積んで動かすチェーンを始める (`CanvasObject::y_then` と同じ)。
+    ///
+    /// Begins a chain that animates the y coordinate of the sprite by queuing transitions (same as `CanvasObject::y_then`).
     pub fn y_then(self) -> CharacterParamYChain[P] {
         CharacterParamYChain::new(self, match self.current_visual {
             Some(visual) => Some(visual.y_then()),
@@ -152,6 +211,9 @@ impl[P] Character[P] {
         })
     }
 
+    /// 立ち絵の幅を、遷移を続けて積んで動かすチェーンを始める (`CanvasObject::w_then` と同じ)。
+    ///
+    /// Begins a chain that animates the width of the sprite by queuing transitions (same as `CanvasObject::w_then`).
     pub fn w_then(self) -> CharacterParamWChain[P] {
         CharacterParamWChain::new(self, match self.current_visual {
             Some(visual) => Some(visual.w_then()),
@@ -159,6 +221,9 @@ impl[P] Character[P] {
         })
     }
 
+    /// 立ち絵の高さを、遷移を続けて積んで動かすチェーンを始める (`CanvasObject::h_then` と同じ)。
+    ///
+    /// Begins a chain that animates the height of the sprite by queuing transitions (same as `CanvasObject::h_then`).
     pub fn h_then(self) -> CharacterParamHChain[P] {
         CharacterParamHChain::new(self, match self.current_visual {
             Some(visual) => Some(visual.h_then()),
@@ -166,6 +231,9 @@ impl[P] Character[P] {
         })
     }
 
+    /// 立ち絵の不透明度を、遷移を続けて積んで動かすチェーンを始める (`CanvasObject::alpha_then` と同じ)。
+    ///
+    /// Begins a chain that animates the opacity of the sprite by queuing transitions (same as `CanvasObject::alpha_then`).
     pub fn alpha_then(self) -> CharacterParamAlphaChain[P] {
         CharacterParamAlphaChain::new(self, match self.current_visual {
             Some(visual) => Some(visual.alpha_then()),
@@ -173,6 +241,9 @@ impl[P] Character[P] {
         })
     }
 
+    /// 立ち絵の回転の角度を、遷移を続けて積んで動かすチェーンを始める (`CanvasObject::theta_then` と同じ)。
+    ///
+    /// Begins a chain that animates the angle of rotation of the sprite by queuing transitions (same as `CanvasObject::theta_then`).
     pub fn theta_then(self) -> CharacterParamThetaChain[P] {
         CharacterParamThetaChain::new(self, match self.current_visual {
             Some(visual) => Some(visual.theta_then()),
@@ -182,18 +253,30 @@ impl[P] Character[P] {
 
     // --- 1 つだけ動かす近道 ---
 
+    /// 立ち絵の x 座標を、`duration` かけて一定の速さで `x` まで動かす。
+    ///
+    /// Moves the sprite's x coordinate to `x` over `duration` at a constant speed.
     pub fn x_move(self, x: Cx, duration: Duration) -> Self {
         self.x_then().linear_then(x, duration).animate()
     }
 
+    /// 立ち絵の x 座標を、`duration` かけてゆっくり止まるように `x` まで動かす。
+    ///
+    /// Moves the sprite's x coordinate to `x` over `duration`, slowing down at the end.
     pub fn x_easeout(self, x: Cx, duration: Duration) -> Self {
         self.x_then().easeout_then(x, duration).animate()
     }
 
+    /// 立ち絵を `duration` かけて不透明にする。
+    ///
+    /// Makes the sprite opaque over `duration`.
     pub fn fade_in(self, duration: Duration) -> Self {
         self.alpha_then().linear_then(Alpha::opaque(), duration).animate()
     }
 
+    /// 立ち絵を `duration` かけて透明にする。
+    ///
+    /// Makes the sprite transparent over `duration`.
     pub fn fade_out(self, duration: Duration) -> Self {
         self.alpha_then().linear_then(Alpha::transparent(), duration).animate()
     }
@@ -206,12 +289,18 @@ impl[P] Character[P] {
 // 画面に出ていない Character のチェーンは中身が無く (`None`)、何もしない。
 
 // 戻り値で返るためpub
+/// キャラクターの立ち絵の複数のパラメータを一斉に動かすチェーン。`Character::and` で始める。使い方は `ObjectBatchChain` と同じで、最後に `Character` を返す。
+///
+/// A chain that animates several parameters of a character's sprite together. Begin it with `Character::and`. It works like `ObjectBatchChain` and returns the `Character` at the end.
 pub struct CharacterBatchChain[P] {
     chara: Character[P],
     inner: Option[ObjectBatchChain],
 }
 
 impl[P] CharacterBatchChain[P] {
+    /// `ObjectBatchChain::x_move_and` と同じ。
+    ///
+    /// Same as `ObjectBatchChain::x_move_and`.
     pub fn x_move_and(self, x: Cx) -> Self {
         match self.inner {
             Some(inner) => { inner.x_move_and(x); },
@@ -220,6 +309,9 @@ impl[P] CharacterBatchChain[P] {
         self
     }
 
+    /// `ObjectBatchChain::y_move_and` と同じ。
+    ///
+    /// Same as `ObjectBatchChain::y_move_and`.
     pub fn y_move_and(self, y: Cy) -> Self {
         match self.inner {
             Some(inner) => { inner.y_move_and(y); },
@@ -228,6 +320,9 @@ impl[P] CharacterBatchChain[P] {
         self
     }
 
+    /// `ObjectBatchChain::x_easein_and` と同じ。
+    ///
+    /// Same as `ObjectBatchChain::x_easein_and`.
     pub fn x_easein_and(self, x: Cx) -> Self {
         match self.inner {
             Some(inner) => { inner.x_easein_and(x); },
@@ -236,6 +331,9 @@ impl[P] CharacterBatchChain[P] {
         self
     }
 
+    /// `ObjectBatchChain::x_easeout_and` と同じ。
+    ///
+    /// Same as `ObjectBatchChain::x_easeout_and`.
     pub fn x_easeout_and(self, x: Cx) -> Self {
         match self.inner {
             Some(inner) => { inner.x_easeout_and(x); },
@@ -244,6 +342,9 @@ impl[P] CharacterBatchChain[P] {
         self
     }
 
+    /// `ObjectBatchChain::y_easein_and` と同じ。
+    ///
+    /// Same as `ObjectBatchChain::y_easein_and`.
     pub fn y_easein_and(self, y: Cy) -> Self {
         match self.inner {
             Some(inner) => { inner.y_easein_and(y); },
@@ -252,6 +353,9 @@ impl[P] CharacterBatchChain[P] {
         self
     }
 
+    /// `ObjectBatchChain::y_easeout_and` と同じ。
+    ///
+    /// Same as `ObjectBatchChain::y_easeout_and`.
     pub fn y_easeout_and(self, y: Cy) -> Self {
         match self.inner {
             Some(inner) => { inner.y_easeout_and(y); },
@@ -260,6 +364,9 @@ impl[P] CharacterBatchChain[P] {
         self
     }
 
+    /// `ObjectBatchChain::w_resize_and` と同じ。
+    ///
+    /// Same as `ObjectBatchChain::w_resize_and`.
     pub fn w_resize_and(self, w: Cw) -> Self {
         match self.inner {
             Some(inner) => { inner.w_resize_and(w); },
@@ -268,6 +375,9 @@ impl[P] CharacterBatchChain[P] {
         self
     }
 
+    /// `ObjectBatchChain::h_resize_and` と同じ。
+    ///
+    /// Same as `ObjectBatchChain::h_resize_and`.
     pub fn h_resize_and(self, h: Ch) -> Self {
         match self.inner {
             Some(inner) => { inner.h_resize_and(h); },
@@ -276,6 +386,9 @@ impl[P] CharacterBatchChain[P] {
         self
     }
 
+    /// `ObjectBatchChain::fade_to_and` と同じ。
+    ///
+    /// Same as `ObjectBatchChain::fade_to_and`.
     pub fn fade_to_and(self, alpha: Alpha) -> Self {
         match self.inner {
             Some(inner) => { inner.fade_to_and(alpha); },
@@ -284,6 +397,9 @@ impl[P] CharacterBatchChain[P] {
         self
     }
 
+    /// `ObjectBatchChain::be_visible_and` と同じ。
+    ///
+    /// Same as `ObjectBatchChain::be_visible_and`.
     pub fn be_visible_and(self) -> Self {
         match self.inner {
             Some(inner) => { inner.be_visible_and(); },
@@ -292,6 +408,9 @@ impl[P] CharacterBatchChain[P] {
         self
     }
 
+    /// `ObjectBatchChain::be_invisible_and` と同じ。
+    ///
+    /// Same as `ObjectBatchChain::be_invisible_and`.
     pub fn be_invisible_and(self) -> Self {
         match self.inner {
             Some(inner) => { inner.be_invisible_and(); },
@@ -300,6 +419,9 @@ impl[P] CharacterBatchChain[P] {
         self
     }
 
+    /// `ObjectBatchChain::rotate_and` と同じ。
+    ///
+    /// Same as `ObjectBatchChain::rotate_and`.
     pub fn rotate_and(self, theta: Theta) -> Self {
         match self.inner {
             Some(inner) => { inner.rotate_and(theta); },
@@ -308,6 +430,9 @@ impl[P] CharacterBatchChain[P] {
         self
     }
 
+    /// `ObjectBatchChain::x_sin_and` と同じ。
+    ///
+    /// Same as `ObjectBatchChain::x_sin_and`.
     pub fn x_sin_and(self, amplitude: Cw, period: Duration) -> Self {
         match self.inner {
             Some(inner) => { inner.x_sin_and(amplitude, period); },
@@ -316,6 +441,9 @@ impl[P] CharacterBatchChain[P] {
         self
     }
 
+    /// `ObjectBatchChain::y_sin_and` と同じ。
+    ///
+    /// Same as `ObjectBatchChain::y_sin_and`.
     pub fn y_sin_and(self, amplitude: Ch, period: Duration) -> Self {
         match self.inner {
             Some(inner) => { inner.y_sin_and(amplitude, period); },
@@ -324,6 +452,9 @@ impl[P] CharacterBatchChain[P] {
         self
     }
 
+    /// `ObjectBatchChain::theta_sin_and` と同じ。
+    ///
+    /// Same as `ObjectBatchChain::theta_sin_and`.
     pub fn theta_sin_and(self, amplitude: Theta, period: Duration) -> Self {
         match self.inner {
             Some(inner) => { inner.theta_sin_and(amplitude, period); },
@@ -332,6 +463,9 @@ impl[P] CharacterBatchChain[P] {
         self
     }
 
+    /// 積んだものを `duration` かけて一斉に動かし、キャラクターを返す。物語の進行に結びつける (`ObjectBatchChain::animate_for` と同じ)。
+    ///
+    /// Animates everything queued together over `duration` and returns the character. Tied to the story (same as `ObjectBatchChain::animate_for`).
     pub fn animate_for(self, duration: Duration) -> Character[P] {
         match self.inner {
             Some(inner) => { inner.animate_for(duration); },
@@ -340,6 +474,9 @@ impl[P] CharacterBatchChain[P] {
         self.chara
     }
 
+    /// `animate_for` と同じだが、物語の進行とは無関係に動かす (`ObjectBatchChain::animate_free_for` と同じ)。
+    ///
+    /// Like `animate_for`, but independent of the story (same as `ObjectBatchChain::animate_free_for`).
     pub fn animate_free_for(self, duration: Duration) -> Character[P] {
         match self.inner {
             Some(inner) => { inner.animate_free_for(duration); },
@@ -349,16 +486,37 @@ impl[P] CharacterBatchChain[P] {
     }
 }
 
+/// キャラクターの立ち絵の 1 つのパラメータを、遷移を続けて積んで動かすチェーン。`Character::x_then` などで始める。使い方は `ObjectParamChain` と同じで、最後に `Character` を返す。
+///
+/// A chain that animates one parameter of a character's sprite by queuing transitions. Begin it with `Character::x_then` and the like. It works like `ObjectParamChain` and returns the `Character` at the end.
 pub struct CharacterParamChain[P, V, D] {
     chara: Character[P],
     inner: Option[ObjectParamChain[V, D]],
 }
 
+/// 立ち絵のx 座標のチェーン。`Character::x_then` が返す。
+///
+/// The chain for the sprite's x coordinate, returned by `Character::x_then`.
 pub type CharacterParamXChain[P] = CharacterParamChain[P, Cx, Cw];
+/// 立ち絵のy 座標のチェーン。`Character::y_then` が返す。
+///
+/// The chain for the sprite's y coordinate, returned by `Character::y_then`.
 pub type CharacterParamYChain[P] = CharacterParamChain[P, Cy, Ch];
+/// 立ち絵の幅のチェーン。`Character::w_then` が返す。
+///
+/// The chain for the sprite's width, returned by `Character::w_then`.
 pub type CharacterParamWChain[P] = CharacterParamChain[P, Cw, Cw];
+/// 立ち絵の高さのチェーン。`Character::h_then` が返す。
+///
+/// The chain for the sprite's height, returned by `Character::h_then`.
 pub type CharacterParamHChain[P] = CharacterParamChain[P, Ch, Ch];
+/// 立ち絵の不透明度のチェーン。`Character::alpha_then` が返す。
+///
+/// The chain for the sprite's opacity, returned by `Character::alpha_then`.
 pub type CharacterParamAlphaChain[P] = CharacterParamChain[P, Alpha, Alpha];
+/// 立ち絵の回転の角度のチェーン。`Character::theta_then` が返す。
+///
+/// The chain for the sprite's angle of rotation, returned by `Character::theta_then`.
 pub type CharacterParamThetaChain[P] = CharacterParamChain[P, Theta, Theta];
 
 impl[P, V, D] CharacterParamChain[P, V, D] {
@@ -366,6 +524,9 @@ impl[P, V, D] CharacterParamChain[P, V, D] {
         Self { chara = chara, inner = inner }
     }
 
+    /// `ObjectParamChain::linear_then` と同じ。
+    ///
+    /// Same as `ObjectParamChain::linear_then`.
     pub fn linear_then(self, value: V, duration: Duration) -> Self {
         match self.inner {
             Some(inner) => { inner.linear_then(value, duration); },
@@ -374,6 +535,9 @@ impl[P, V, D] CharacterParamChain[P, V, D] {
         self
     }
 
+    /// `ObjectParamChain::easein_then` と同じ。
+    ///
+    /// Same as `ObjectParamChain::easein_then`.
     pub fn easein_then(self, value: V, duration: Duration) -> Self {
         match self.inner {
             Some(inner) => { inner.easein_then(value, duration); },
@@ -382,6 +546,9 @@ impl[P, V, D] CharacterParamChain[P, V, D] {
         self
     }
 
+    /// `ObjectParamChain::easeout_then` と同じ。
+    ///
+    /// Same as `ObjectParamChain::easeout_then`.
     pub fn easeout_then(self, value: V, duration: Duration) -> Self {
         match self.inner {
             Some(inner) => { inner.easeout_then(value, duration); },
@@ -390,6 +557,9 @@ impl[P, V, D] CharacterParamChain[P, V, D] {
         self
     }
 
+    /// `ObjectParamChain::easeinout_then` と同じ。
+    ///
+    /// Same as `ObjectParamChain::easeinout_then`.
     pub fn easeinout_then(self, value: V, duration: Duration) -> Self {
         match self.inner {
             Some(inner) => { inner.easeinout_then(value, duration); },
@@ -398,6 +568,9 @@ impl[P, V, D] CharacterParamChain[P, V, D] {
         self
     }
 
+    /// `ObjectParamChain::easeoutin_then` と同じ。
+    ///
+    /// Same as `ObjectParamChain::easeoutin_then`.
     pub fn easeoutin_then(self, value: V, duration: Duration) -> Self {
         match self.inner {
             Some(inner) => { inner.easeoutin_then(value, duration); },
@@ -406,6 +579,9 @@ impl[P, V, D] CharacterParamChain[P, V, D] {
         self
     }
 
+    /// `ObjectParamChain::sin_then` と同じ。
+    ///
+    /// Same as `ObjectParamChain::sin_then`.
     pub fn sin_then(self, amplitude: D, period: Duration, until: Duration) -> Self {
         match self.inner {
             Some(inner) => { inner.sin_then(amplitude, period, until); },
@@ -414,6 +590,9 @@ impl[P, V, D] CharacterParamChain[P, V, D] {
         self
     }
 
+    /// `ObjectParamChain::sin_forever` と同じ。
+    ///
+    /// Same as `ObjectParamChain::sin_forever`.
     pub fn sin_forever(self, amplitude: D, period: Duration) -> Self {
         match self.inner {
             Some(inner) => { inner.sin_forever(amplitude, period); },
@@ -422,6 +601,9 @@ impl[P, V, D] CharacterParamChain[P, V, D] {
         self
     }
 
+    /// `ObjectParamChain::stop_then` と同じ。
+    ///
+    /// Same as `ObjectParamChain::stop_then`.
     pub fn stop_then(self) -> Self {
         match self.inner {
             Some(inner) => { inner.stop_then(); },
@@ -430,7 +612,9 @@ impl[P, V, D] CharacterParamChain[P, V, D] {
         self
     }
 
-    /// 何もしない時間を置く (`ObjectParamChain::nothing_then`)。
+    /// 何もしない時間を置く (`ObjectParamChain::nothing_then` と同じ)。
+    ///
+    /// Waits before the next transition (same as `ObjectParamChain::nothing_then`).
     pub fn nothing_then(self, duration: Duration) -> Self {
         match self.inner {
             Some(inner) => { inner.nothing_then(duration); },
@@ -443,6 +627,9 @@ impl[P, V, D] CharacterParamChain[P, V, D] {
 // 発火はパラメータごとに書く (中身の `animate()` がパラメータごとに別の実装であるため)。
 
 impl[P] CharacterParamXChain[P] {
+    /// 積んだ遷移を始め、キャラクターを返す。物語の進行に結びつける (`ObjectParamChain` の `animate` と同じ)。
+    ///
+    /// Starts the queued transitions and returns the character. Tied to the story (same as `animate` of `ObjectParamChain`).
     pub fn animate(self) -> Character[P] {
         match self.inner {
             Some(inner) => { inner.animate(); },
@@ -451,6 +638,9 @@ impl[P] CharacterParamXChain[P] {
         self.chara
     }
 
+    /// 積んだ遷移を、物語の進行とは無関係に始め、キャラクターを返す (`ObjectParamChain` の `animate_free` と同じ)。
+    ///
+    /// Starts the queued transitions independently of the story and returns the character (same as `animate_free` of `ObjectParamChain`).
     pub fn animate_free(self) -> Character[P] {
         match self.inner {
             Some(inner) => { inner.animate_free(); },
@@ -461,6 +651,9 @@ impl[P] CharacterParamXChain[P] {
 }
 
 impl[P] CharacterParamYChain[P] {
+    /// 積んだ遷移を始め、キャラクターを返す。物語の進行に結びつける (`ObjectParamChain` の `animate` と同じ)。
+    ///
+    /// Starts the queued transitions and returns the character. Tied to the story (same as `animate` of `ObjectParamChain`).
     pub fn animate(self) -> Character[P] {
         match self.inner {
             Some(inner) => { inner.animate(); },
@@ -469,6 +662,9 @@ impl[P] CharacterParamYChain[P] {
         self.chara
     }
 
+    /// 積んだ遷移を、物語の進行とは無関係に始め、キャラクターを返す (`ObjectParamChain` の `animate_free` と同じ)。
+    ///
+    /// Starts the queued transitions independently of the story and returns the character (same as `animate_free` of `ObjectParamChain`).
     pub fn animate_free(self) -> Character[P] {
         match self.inner {
             Some(inner) => { inner.animate_free(); },
@@ -479,6 +675,9 @@ impl[P] CharacterParamYChain[P] {
 }
 
 impl[P] CharacterParamWChain[P] {
+    /// 積んだ遷移を始め、キャラクターを返す。物語の進行に結びつける (`ObjectParamChain` の `animate` と同じ)。
+    ///
+    /// Starts the queued transitions and returns the character. Tied to the story (same as `animate` of `ObjectParamChain`).
     pub fn animate(self) -> Character[P] {
         match self.inner {
             Some(inner) => { inner.animate(); },
@@ -487,6 +686,9 @@ impl[P] CharacterParamWChain[P] {
         self.chara
     }
 
+    /// 積んだ遷移を、物語の進行とは無関係に始め、キャラクターを返す (`ObjectParamChain` の `animate_free` と同じ)。
+    ///
+    /// Starts the queued transitions independently of the story and returns the character (same as `animate_free` of `ObjectParamChain`).
     pub fn animate_free(self) -> Character[P] {
         match self.inner {
             Some(inner) => { inner.animate_free(); },
@@ -497,6 +699,9 @@ impl[P] CharacterParamWChain[P] {
 }
 
 impl[P] CharacterParamHChain[P] {
+    /// 積んだ遷移を始め、キャラクターを返す。物語の進行に結びつける (`ObjectParamChain` の `animate` と同じ)。
+    ///
+    /// Starts the queued transitions and returns the character. Tied to the story (same as `animate` of `ObjectParamChain`).
     pub fn animate(self) -> Character[P] {
         match self.inner {
             Some(inner) => { inner.animate(); },
@@ -505,6 +710,9 @@ impl[P] CharacterParamHChain[P] {
         self.chara
     }
 
+    /// 積んだ遷移を、物語の進行とは無関係に始め、キャラクターを返す (`ObjectParamChain` の `animate_free` と同じ)。
+    ///
+    /// Starts the queued transitions independently of the story and returns the character (same as `animate_free` of `ObjectParamChain`).
     pub fn animate_free(self) -> Character[P] {
         match self.inner {
             Some(inner) => { inner.animate_free(); },
@@ -515,6 +723,9 @@ impl[P] CharacterParamHChain[P] {
 }
 
 impl[P] CharacterParamAlphaChain[P] {
+    /// 積んだ遷移を始め、キャラクターを返す。物語の進行に結びつける (`ObjectParamChain` の `animate` と同じ)。
+    ///
+    /// Starts the queued transitions and returns the character. Tied to the story (same as `animate` of `ObjectParamChain`).
     pub fn animate(self) -> Character[P] {
         match self.inner {
             Some(inner) => { inner.animate(); },
@@ -523,6 +734,9 @@ impl[P] CharacterParamAlphaChain[P] {
         self.chara
     }
 
+    /// 積んだ遷移を、物語の進行とは無関係に始め、キャラクターを返す (`ObjectParamChain` の `animate_free` と同じ)。
+    ///
+    /// Starts the queued transitions independently of the story and returns the character (same as `animate_free` of `ObjectParamChain`).
     pub fn animate_free(self) -> Character[P] {
         match self.inner {
             Some(inner) => { inner.animate_free(); },
@@ -533,6 +747,9 @@ impl[P] CharacterParamAlphaChain[P] {
 }
 
 impl[P] CharacterParamThetaChain[P] {
+    /// 積んだ遷移を始め、キャラクターを返す。物語の進行に結びつける (`ObjectParamChain` の `animate` と同じ)。
+    ///
+    /// Starts the queued transitions and returns the character. Tied to the story (same as `animate` of `ObjectParamChain`).
     pub fn animate(self) -> Character[P] {
         match self.inner {
             Some(inner) => { inner.animate(); },
@@ -541,6 +758,9 @@ impl[P] CharacterParamThetaChain[P] {
         self.chara
     }
 
+    /// 積んだ遷移を、物語の進行とは無関係に始め、キャラクターを返す (`ObjectParamChain` の `animate_free` と同じ)。
+    ///
+    /// Starts the queued transitions independently of the story and returns the character (same as `animate_free` of `ObjectParamChain`).
     pub fn animate_free(self) -> Character[P] {
         match self.inner {
             Some(inner) => { inner.animate_free(); },

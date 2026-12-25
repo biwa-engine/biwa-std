@@ -15,13 +15,16 @@ import package::game::ui::UiRegistry;
 import package::game::ui::WindowHandle;
 import package::game::runtime;
 
-/// ページ。Window の子で、名前で区別する。`WindowHandle::load_page(名前)` (や `Link`) で見せる。
-///
 // `Page` は `UiElement` の variant ではない (Window の子は Page のみ、という制約を型で表すため)。
 // 木の消費点は `UiElement::materialize` ではなくここの `materialize` で、呼ぶのは `Window::show` だけである。
 //
-/// Page はすべて Window の下に重ねて置かれ、std が見せる・隠す (ランタイムは Page を知らない)。
+/// Page (画面)。Window の子で、名前で区別する。`WindowHandle::load_page(名前)` や `Link` で見せる。
+///
 /// ゲームの実行中に見せた Page は、ゲームの画面 (ScenePage) の手前に重なる。
+///
+/// A Page (a screen). A child of the Window, identified by name. Show it with `WindowHandle::load_page(name)` or a `Link`.
+///
+/// A Page shown while a game is running is put in front of the game screen (the ScenePage).
 pub struct Page {
     name: String,
     children: Vec[UiElement],
@@ -31,7 +34,9 @@ pub struct Page {
 }
 
 impl Page {
-    /// `name` は `load_page` で使う名前。同じ Window の中で重ならないこと。
+    /// 名前 `name` の Page を、子 `children` で作る。`name` は `load_page` で使う名前で、同じ Window の中で重ならないこと。
+    ///
+    /// Makes a Page named `name` with the children `children`. `name` is the name used by `load_page` and must be unique within the Window.
     pub fn new(name: String, children: UiElement...) -> Self {
         Self {
             name = name,
@@ -43,24 +48,33 @@ impl Page {
     }
 
 
-    /// すべての Element が持てる任意の識別子。
+    /// 要素に id を付ける。`WindowHandle::get_element_by_id` で引いたり、イベントで押された要素を見分けたりするのに使う。
+    ///
+    /// Gives the element an id, used to look it up with `WindowHandle::get_element_by_id` and to tell which element received an event.
     pub fn id(self, value: String) -> Self {
         self.id = Some(value);
         self
     }
 
+    /// 背景の色。`background_image` とは排他で、後に呼んだ方が勝つ。
+    ///
+    /// The background color. Exclusive with `background_image`; the later call wins.
     pub fn background_color(self, value: Color) -> Self {
         self.background = Some(Background::Color(value));
         self
     }
 
-    /// `background_color` とは排他 (どちらか後に呼んだ方が勝つ)。
+    /// 背景の画像 (パッケージの `assets/` からの相対パス)。`background_color` とは排他で、後に呼んだ方が勝つ。
+    ///
+    /// The background image (a path relative to the package's `assets/`). Exclusive with `background_color`; the later call wins.
     pub fn background_image(self, value: String) -> Self {
         self.background = Some(Background::Image(value));
         self
     }
 
     /// この Page を見せたときに呼ぶ関数 (セーブ画面のスロットの見出しを書き直す、など)。
+    ///
+    /// The function called when this Page is shown (to rewrite the headings of save slots on a save screen, for example).
     pub fn on_load(self, f: fn(WindowHandle)) -> Self {
         self.on_load = Some(f);
         self

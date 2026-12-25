@@ -1,9 +1,36 @@
-//! Novel message area に表示される、
-//! テキストを始めとした内容物を content と呼称する。
-//! 取りうるメディアの形態は以下の通りである:
-//! - テキスト
-//! - 画像 (将来的に対応)
-//! 将来的に拡張される可能性はある。
+//! MessageArea に出す本文 (content) と、その装飾。
+//!
+//! scene の地の文はそのまま本文として出る。`$式` で値を埋め込むと、その値の `Into[Content]` で本文になる
+//! (`String`・`Int`・`Uint`・`Float`・`Content` を埋め込める)。装飾の関数はどれも `Into[Content]` を取って `Content` を返すので、
+//! 入れ子にできる。
+//!
+//! ```biwa
+//! scene foo(g: MyGame) -> MyGame {{
+//!     こんにちは、私の名前は$blue(bold("琵琶"))です。 >>
+//!     #endscene g
+//! }}
+//! ```
+//!
+//! - 色 (`red` など、`colored`)・太さ (`bold`・`light`・`weighted`)・フォント (`fonted`): 入れ子にすると外側が勝つ。
+//! - 大きさ (`big`・`small`・`sized`) と文字の速さ (`fast`・`slow`・`paced`): 設定の何倍かで指定し、入れ子にすると掛け合わさる
+//!   (`big(big(x))` は 4 倍)。プレイヤーが設定を変えると、それに合わせて変わる。
+//!
+//! The text (content) shown in the MessageArea, and its decorations.
+//!
+//! The prose of a scene is shown as text as is. Embedding a value with `$expression` turns it into text through its
+//! `Into[Content]` (`String`, `Int`, `Uint`, `Float` and `Content` can be embedded). Every decoration function takes an
+//! `Into[Content]` and returns a `Content`, so they can be nested.
+//!
+//! ```biwa
+//! scene foo(g: MyGame) -> MyGame {{
+//!     Hello, my name is $blue(bold("Biwa")). >>
+//!     #endscene g
+//! }}
+//! ```
+//!
+//! - Color (`red` and the like, `colored`), weight (`bold`, `light`, `weighted`) and font (`fonted`): when nested, the outer one wins.
+//! - Size (`big`, `small`, `sized`) and text speed (`fast`, `slow`, `paced`): given as multiples of the settings, and multiplied
+//!   when nested (`big(big(x))` is 4 times). They follow the player's settings when those change.
 
 import package::string::String;
 import package::convert::Into;
@@ -21,12 +48,19 @@ import package::game::Game;
 import package::game::journal;
 import package::time::Duration;
 
+/// MessageArea に出す本文 1 つ。今は文字だけ。
+///
+/// One piece of content shown in the MessageArea. Currently only text.
 pub enum Content {
+    /// 文字。
+    ///
+    /// Text.
     Text(TextContent),
 }
 
-/// 最も標準的な、テキストのcontent
-/// The basic text `content`.
+/// 文字の本文。文字列と、大きさ・速さ・太さ・色・フォントを持つ。
+///
+/// Text content: a string with its size, speed, weight, color and font.
 pub struct TextContent {
     text: String,
     speed: ContentSpeedLevel,
@@ -41,6 +75,8 @@ impl TextContent {
     pub(package) fn text(self) -> String { self.text }
 
     /// 装飾をいっさい付けないテキスト。すべて設定どおりに出る。
+    ///
+    /// Text with no decoration at all; everything follows the settings.
     pub fn plain(text: String) -> Self {
         Self {
             text = text,
@@ -53,13 +89,18 @@ impl TextContent {
     }
 }
 
-/// 文字(content)の速度
+/// 文字の出る速さ。
+///
+/// The speed at which text appears.
 pub struct ContentSpeed {
     /// 秒間何文字出るか
     text_per_sec: Float,
 }
 
 impl ContentSpeed {
+    /// 1 秒に `text_per_sec` 文字出る速さを作る。
+    ///
+    /// Makes a speed of `text_per_sec` characters per second.
     pub fn text_per_sec(text_per_sec: Float) -> Self {
         Self { text_per_sec = text_per_sec }
     }
@@ -235,11 +276,9 @@ fn resolved_color(config: Config, color: ContentColor) -> Color {
 
 // --- 改行 ---
 
-/// 改行 1 つだけの content。
+/// 改行 1 つだけの本文を返す。
 ///
-/// scene の中の空行は (通常のソースコードと同じく) 区切りとして無視されるので、
-/// 空行を表示したいときはこれを埋め込む。
-///
+/// scene の中の空行は (ふつうのソースコードと同じく) 区切りとして無視されるので、空行を表示したいときはこれを埋め込む。
 /// 地の文の行はそれぞれ末尾の改行まで出すので、行末に足すと空行が 1 つできる。
 /// `$endl()` だけの行は「endl の改行 + その行の改行」で空行が 2 つになる。
 ///
@@ -250,107 +289,178 @@ fn resolved_color(config: Config, color: ContentColor) -> Color {
 /// }}
 /// ```
 ///
-/// Returns a content that is a single line break. Blank lines in a scene are
-/// ignored, so embed `$endl()` to show an empty line: at the end of a line it adds
-/// one empty line (a line holding only `$endl()` adds two, since the line ends
-/// with its own line break).
+/// Returns content that is a single line break.
+///
+/// Blank lines in a scene are ignored as separators (as in ordinary source code), so embed this to show an empty line.
+/// Each line of prose is shown up to its line break, so adding it at the end of a line makes one empty line.
+/// A line holding only `$endl()` makes two (the line break of endl plus that of the line).
+///
+/// ```biwa
+/// scene foo(g: MyGame) -> MyGame {{
+///     First paragraph.$endl()
+///     Second paragraph.
+/// }}
+/// ```
 pub fn endl() -> Content {
     Content::Text(TextContent::plain("\n"))
 }
 
 // --- 色 ---
 
-/// 色を指定する。
+/// `content` の色を `color` にする。入れ子にすると外側が勝つ。
+///
+/// Sets the color of `content` to `color`. When nested, the outer one wins.
 pub fn colored[C: Into[Content]](content: C, color: Color) -> Content {
     set_color(content.into(), ContentColor::Value(color))
 }
 
+/// `content` の色を黒にする (`colored(content, Color::black())`)。
+///
+/// Makes `content` black (`colored(content, Color::black())`).
 pub fn black[C: Into[Content]](content: C) -> Content {
     colored(content, Color::black())
 }
 
+/// `content` の色を銀にする (`colored(content, Color::silver())`)。
+///
+/// Makes `content` silver (`colored(content, Color::silver())`).
 pub fn silver[C: Into[Content]](content: C) -> Content {
     colored(content, Color::silver())
 }
 
+/// `content` の色を灰色にする (`colored(content, Color::gray())`)。
+///
+/// Makes `content` gray (`colored(content, Color::gray())`).
 pub fn gray[C: Into[Content]](content: C) -> Content {
     colored(content, Color::gray())
 }
 
+/// `content` の色を白にする (`colored(content, Color::white())`)。
+///
+/// Makes `content` white (`colored(content, Color::white())`).
 pub fn white[C: Into[Content]](content: C) -> Content {
     colored(content, Color::white())
 }
 
+/// `content` の色を栗色にする (`colored(content, Color::maroon())`)。
+///
+/// Makes `content` maroon (`colored(content, Color::maroon())`).
 pub fn maroon[C: Into[Content]](content: C) -> Content {
     colored(content, Color::maroon())
 }
 
+/// `content` の色を赤にする (`colored(content, Color::red())`)。
+///
+/// Makes `content` red (`colored(content, Color::red())`).
 pub fn red[C: Into[Content]](content: C) -> Content {
     colored(content, Color::red())
 }
 
+/// `content` の色を紫にする (`colored(content, Color::purple())`)。
+///
+/// Makes `content` purple (`colored(content, Color::purple())`).
 pub fn purple[C: Into[Content]](content: C) -> Content {
     colored(content, Color::purple())
 }
 
+/// `content` の色を赤紫 (フクシア)にする (`colored(content, Color::fuchsi())`)。
+///
+/// Makes `content` fuchsia (`colored(content, Color::fuchsi())`).
 pub fn fuchsi[C: Into[Content]](content: C) -> Content {
     colored(content, Color::fuchsi())
 }
 
+/// `content` の色を緑にする (`colored(content, Color::green())`)。
+///
+/// Makes `content` green (`colored(content, Color::green())`).
 pub fn green[C: Into[Content]](content: C) -> Content {
     colored(content, Color::green())
 }
 
+/// `content` の色を明るい緑 (ライム)にする (`colored(content, Color::lime())`)。
+///
+/// Makes `content` lime (`colored(content, Color::lime())`).
 pub fn lime[C: Into[Content]](content: C) -> Content {
     colored(content, Color::lime())
 }
 
+/// `content` の色をオリーブにする (`colored(content, Color::olive())`)。
+///
+/// Makes `content` olive (`colored(content, Color::olive())`).
 pub fn olive[C: Into[Content]](content: C) -> Content {
     colored(content, Color::olive())
 }
 
+/// `content` の色を黄にする (`colored(content, Color::yellow())`)。
+///
+/// Makes `content` yellow (`colored(content, Color::yellow())`).
 pub fn yellow[C: Into[Content]](content: C) -> Content {
     colored(content, Color::yellow())
 }
 
+/// `content` の色を紺にする (`colored(content, Color::navy())`)。
+///
+/// Makes `content` navy (`colored(content, Color::navy())`).
 pub fn navy[C: Into[Content]](content: C) -> Content {
     colored(content, Color::navy())
 }
 
+/// `content` の色を青にする (`colored(content, Color::blue())`)。
+///
+/// Makes `content` blue (`colored(content, Color::blue())`).
 pub fn blue[C: Into[Content]](content: C) -> Content {
     colored(content, Color::blue())
 }
 
+/// `content` の色を青緑 (ティール)にする (`colored(content, Color::teal())`)。
+///
+/// Makes `content` teal (`colored(content, Color::teal())`).
 pub fn teal[C: Into[Content]](content: C) -> Content {
     colored(content, Color::teal())
 }
 
+/// `content` の色を水色 (アクア)にする (`colored(content, Color::aqua())`)。
+///
+/// Makes `content` aqua (`colored(content, Color::aqua())`).
 pub fn aqua[C: Into[Content]](content: C) -> Content {
     colored(content, Color::aqua())
 }
 
+/// `content` の色を橙にする (`colored(content, Color::orange())`)。
+///
+/// Makes `content` orange (`colored(content, Color::orange())`).
 pub fn orange[C: Into[Content]](content: C) -> Content {
     colored(content, Color::orange())
 }
 
 // --- 太さ ---
 
-/// 太さを指定する。
+/// `content` の太さを `weight` にする。入れ子にすると外側が勝つ。
+///
+/// Sets the weight of `content` to `weight`. When nested, the outer one wins.
 pub fn weighted[C: Into[Content]](content: C, weight: TextWeight) -> Content {
     set_weight(content.into(), weight)
 }
 
+/// `content` を太字にする (`weighted(content, TextWeight::bold())`)。
+///
+/// Makes `content` bold (`weighted(content, TextWeight::bold())`).
 pub fn bold[C: Into[Content]](content: C) -> Content {
     weighted(content, TextWeight::bold())
 }
 
+/// `content` を細字にする (`weighted(content, TextWeight::light())`)。
+///
+/// Makes `content` light (`weighted(content, TextWeight::light())`).
 pub fn light[C: Into[Content]](content: C) -> Content {
     weighted(content, TextWeight::light())
 }
 
 // --- フォント ---
 
-/// フォントを指定する。入れ子にすると外側が勝つ (色・太さと同じ)。
+/// `content` のフォントを `font` にする。入れ子にすると外側が勝つ。
+///
+/// Sets the font of `content` to `font`. When nested, the outer one wins.
 pub fn fonted[C: Into[Content]](content: C, font: Font) -> Content {
     set_font(content.into(), font)
 }
@@ -362,14 +472,23 @@ pub fn fonted[C: Into[Content]](content: C, font: Font) -> Content {
 //
 // 入れ子にすると掛け合わさる (`big(big(x))` は 4 倍)。
 
+/// `content` の大きさを、設定の大きさの `mul` 倍にする。入れ子にすると掛け合わさる。
+///
+/// Makes `content` `mul` times the configured size. Multiplied when nested.
 pub fn sized[C: Into[Content]](content: C, mul: Float) -> Content {
     scale_size(content.into(), mul)
 }
 
+/// `content` を設定の 2 倍の大きさにする (`sized(content, 2.0)`)。
+///
+/// Makes `content` twice the configured size (`sized(content, 2.0)`).
 pub fn big[C: Into[Content]](content: C) -> Content {
     sized(content, 2.0)
 }
 
+/// `content` を設定の半分の大きさにする (`sized(content, 0.5)`)。
+///
+/// Makes `content` half the configured size (`sized(content, 0.5)`).
 pub fn small[C: Into[Content]](content: C) -> Content {
     sized(content, 0.5)
 }
@@ -379,14 +498,23 @@ pub fn small[C: Into[Content]](content: C) -> Content {
 // 大きさと同じく、設定された速度の何倍かで指定する。
 // 入れ子にすると掛け合わさる。
 
+/// `content` の出る速さを、設定の速さの `mul` 倍にする。入れ子にすると掛け合わさる。
+///
+/// Makes `content` appear at `mul` times the configured speed. Multiplied when nested.
 pub fn paced[C: Into[Content]](content: C, mul: Float) -> Content {
     scale_speed(content.into(), mul)
 }
 
+/// `content` を設定の 2 倍の速さで出す (`paced(content, 2.0)`)。
+///
+/// Shows `content` at twice the configured speed (`paced(content, 2.0)`).
 pub fn fast[C: Into[Content]](content: C) -> Content {
     paced(content, 2.0)
 }
 
+/// `content` を設定の半分の速さで出す (`paced(content, 0.5)`)。
+///
+/// Shows `content` at half the configured speed (`paced(content, 0.5)`).
 pub fn slow[C: Into[Content]](content: C) -> Content {
     paced(content, 0.5)
 }

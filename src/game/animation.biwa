@@ -1,20 +1,15 @@
-//! アニメーションの式。
+//! アニメーションの式: パラメータを時間でどう動かすかを数式で書く。
 //!
-//! パラメータを時間でどう動かすかを数式で書く (`docs/media-object-model.md`)。
-//! 式は値として runtime に渡り、runtime が毎フレーム評価する (wasm は毎フレーム呼ばれない)。
-//! 使う場所は canvas のアニメーション (`CanvasAnimation`)。
+//! 式は値としてエンジンに渡り、エンジンが毎フレーム計算する。使う場所は Canvas のアニメーション (`canvas::CanvasAnimation`)。
 //!
-// 組んでいる間の式は木である。runtime の取り決め (命令の番号や積み方) は `game::runtime::animation` だけが知っていて、
-// 渡すときに初めて木をほどく。
-//
-//! 変数は 3 つ:
+//! 変数は 3 つある。
 //!
-//! - `Expr::time()`: アニメーションが始まってからの時間 [ms]。
+//! - `Expr::time()`: アニメーションが始まってからの時間 (ミリ秒)。
 //! - `Expr::progress()`: 進み具合 (0〜1)。時間を決めたアニメーションでは `time / 時間`、ずっと続くものでは 0。
-//! - `Expr::start_value()`: 始まった瞬間のそのパラメータの値 (replace では下の値、add / multiply では replace の結果)。
+//! - `Expr::start_value()`: 始まった瞬間のそのパラメータの値 (`Replace` では下の値、`Add` / `Multiply` では `Replace` の結果)。
 //!
 //! 演算子にあたるもの (`add` `sub` `mul` `div` `rem` `neg`) はメソッド、それ以外の関数 (`sin` `ease_out` など) は
-//! 数式と同じく関数の形で書く:
+//! 数式と同じく関数の形で書く。
 //!
 //! ```biwa
 //! // 2 sin(2π t / 2000)
@@ -22,11 +17,38 @@
 //! // start_value から 20 へ、ease out で
 //! Expr::mix(Expr::start_value(), Expr::num(20.0), Expr::ease_out(Expr::progress()))
 //! ```
+//!
+//! Animation expressions: formulas describing how a parameter moves over time.
+//!
+//! An expression is passed to the engine as a value, and the engine evaluates it every frame. It is used by Canvas animations
+//! (`canvas::CanvasAnimation`).
+//!
+//! There are three variables.
+//!
+//! - `Expr::time()`: the time since the animation started (in milliseconds).
+//! - `Expr::progress()`: the progress (0 to 1): `time / duration` for animations with a duration, 0 for those lasting forever.
+//! - `Expr::start_value()`: the value of the parameter at the moment it started (the value below for `Replace`, the result of
+//!   `Replace` for `Add` / `Multiply`).
+//!
+//! Operators (`add` `sub` `mul` `div` `rem` `neg`) are methods; other functions (`sin`, `ease_out`, ..) are written in function
+//! form, as in mathematical notation.
+//!
+//! ```biwa
+//! // 2 sin(2π t / 2000)
+//! Expr::num(2.0).mul(Expr::sin(Expr::tau().mul(Expr::time()).div(Expr::num(2000.0))))
+//! // from start_value to 20, easing out
+//! Expr::mix(Expr::start_value(), Expr::num(20.0), Expr::ease_out(Expr::progress()))
+//! ```
+
+// 組んでいる間の式は木である。runtime の取り決め (命令の番号や積み方) は `game::runtime::animation` だけが知っていて、
+// 渡すときに初めて木をほどく。
 //
 // TODO: `std::ops` に `Add` などの演算子の trait が揃ったら、メソッドの代わりに `+` `*` で書けるようにする
 // (`Expr::num(2.0) * Expr::sin(Expr::tau() * Expr::time() / Expr::num(2000.0))`)。
 
-/// 式。
+/// アニメーションの式。`Expr::num`・`Expr::time` などから組み立てる。
+///
+/// An animation expression, built up from `Expr::num`, `Expr::time` and the like.
 pub struct Expr {
     node: ExprNode,
 }
@@ -93,78 +115,157 @@ impl Expr {
 
     // ---- 値と変数 ----
 
+    /// 定数 `value`。
+    ///
+    /// The constant `value`.
     pub fn num(value: Float) -> Expr { Expr { node = ExprNode::Const(value) } }
 
     /// 円周率の 2 倍 (1 周の角度 [rad])。
+    ///
+    /// Two times pi (one full turn, in radians).
     pub fn tau() -> Expr { Expr::num(6.283185307179586) }
 
     /// アニメーションが始まってからの時間 [ms]。
+    ///
+    /// The time since the animation started (in milliseconds).
     pub fn time() -> Expr { Expr::var(ExprVar::Time) }
 
     /// 進み具合 (0〜1)。ずっと続くアニメーションでは 0。
+    ///
+    /// The progress (0 to 1). 0 for animations lasting forever.
     pub fn progress() -> Expr { Expr::var(ExprVar::Progress) }
 
     /// 始まった瞬間のそのパラメータの値。
+    ///
+    /// The value of the parameter at the moment the animation started.
     pub fn start_value() -> Expr { Expr::var(ExprVar::StartValue) }
 
     // ---- 演算子 (いずれ `+` `-` `*` `/` `%` と単項の `-` にする) ----
 
+    /// `self` と `rhs` の和 (`self + rhs`)。
+    ///
+    /// The sum of `self` and `rhs` (`self + rhs`).
     pub fn add(self, rhs: Expr) -> Expr { Expr::binary(BinaryOp::Add, self, rhs) }
 
+    /// `self` から `rhs` を引いた差 (`self - rhs`)。
+    ///
+    /// The difference of `self` minus `rhs` (`self - rhs`).
     pub fn sub(self, rhs: Expr) -> Expr { Expr::binary(BinaryOp::Sub, self, rhs) }
 
+    /// `self` と `rhs` の積 (`self × rhs`)。
+    ///
+    /// The product of `self` and `rhs` (`self × rhs`).
     pub fn mul(self, rhs: Expr) -> Expr { Expr::binary(BinaryOp::Mul, self, rhs) }
 
+    /// `self` を `rhs` で割った商 (`self ÷ rhs`)。
+    ///
+    /// The quotient of `self` divided by `rhs` (`self ÷ rhs`).
     pub fn div(self, rhs: Expr) -> Expr { Expr::binary(BinaryOp::Div, self, rhs) }
 
-    /// 余り。床除算の余りなので、`rhs` が正なら結果は負にならない (周期の中の位置に使える)。
+    /// `self` を `rhs` で割った余り。床除算の余りなので、`rhs` が正なら結果は負にならない (周期の中の位置に使える)。
+    ///
+    /// The remainder of `self` divided by `rhs`. It is the remainder of floored division, so it is never negative when `rhs` is positive (useful for the position within a period).
     pub fn rem(self, rhs: Expr) -> Expr { Expr::binary(BinaryOp::Rem, self, rhs) }
 
+    /// 符号を反転した値 (`-self`)。
+    ///
+    /// The negation (`-self`).
     pub fn neg(self) -> Expr { Expr::unary(UnaryOp::Neg, self) }
 
     // ---- 関数 ----
 
+    /// `base` の `exponent` 乗。
+    ///
+    /// `base` to the power `exponent`.
     pub fn pow(base: Expr, exponent: Expr) -> Expr { Expr::binary(BinaryOp::Pow, base, exponent) }
 
+    /// `a` と `b` の小さいほう。
+    ///
+    /// The smaller of `a` and `b`.
     pub fn min(a: Expr, b: Expr) -> Expr { Expr::binary(BinaryOp::Min, a, b) }
 
+    /// `a` と `b` の大きいほう。
+    ///
+    /// The larger of `a` and `b`.
     pub fn max(a: Expr, b: Expr) -> Expr { Expr::binary(BinaryOp::Max, a, b) }
 
-    /// `lo` 以上 `hi` 以下に収める。
+    /// `x` を `lo` 以上 `hi` 以下に収める。
+    ///
+    /// Clamps `x` to between `lo` and `hi`.
     pub fn clamp(x: Expr, lo: Expr, hi: Expr) -> Expr { Expr::ternary(TernaryOp::Clamp, x, lo, hi) }
 
-    /// `a + (b - a) t`。
+    /// `a` と `b` を `t` で混ぜる: `a + (b - a) t`。
+    ///
+    /// Mixes `a` and `b` by `t`: `a + (b - a) t`.
     pub fn mix(a: Expr, b: Expr, t: Expr) -> Expr { Expr::ternary(TernaryOp::Mix, a, b, t) }
 
+    /// `x` の絶対値。
+    ///
+    /// The absolute value of `x`.
     pub fn abs(x: Expr) -> Expr { Expr::unary(UnaryOp::Abs, x) }
 
-    /// 引数は rad。
+    /// `x` (ラジアン) の正弦。
+    ///
+    /// The sine of `x` (in radians).
     pub fn sin(x: Expr) -> Expr { Expr::unary(UnaryOp::Sin, x) }
 
+    /// `x` (ラジアン) の余弦。
+    ///
+    /// The cosine of `x` (in radians).
     pub fn cos(x: Expr) -> Expr { Expr::unary(UnaryOp::Cos, x) }
 
+    /// e の `x` 乗。
+    ///
+    /// e to the power `x`.
     pub fn exp(x: Expr) -> Expr { Expr::unary(UnaryOp::Exp, x) }
 
-    /// 自然対数。
+    /// `x` の自然対数。
+    ///
+    /// The natural logarithm of `x`.
     pub fn ln(x: Expr) -> Expr { Expr::unary(UnaryOp::Ln, x) }
 
+    /// `x` の平方根。
+    ///
+    /// The square root of `x`.
     pub fn sqrt(x: Expr) -> Expr { Expr::unary(UnaryOp::Sqrt, x) }
 
+    /// `x` 以下の最大の整数。
+    ///
+    /// The largest integer not greater than `x`.
     pub fn floor(x: Expr) -> Expr { Expr::unary(UnaryOp::Floor, x) }
 
-    /// 0〜1 の進み具合を曲げる (CSS と同じ意味: ease in はゆっくり始まり、ease out はゆっくり終わる)。
+    /// 進み具合 `t` (0〜1) を、ゆっくり始まるように曲げる (CSS の ease-in と同じ意味)。
+    ///
+    /// Bends the progress `t` (0 to 1) to start slowly (as CSS ease-in).
     pub fn ease_in(t: Expr) -> Expr { Expr::unary(UnaryOp::EaseIn, t) }
 
+    /// 進み具合 `t` (0〜1) を、ゆっくり終わるように曲げる。
+    ///
+    /// Bends the progress `t` (0 to 1) to end slowly.
     pub fn ease_out(t: Expr) -> Expr { Expr::unary(UnaryOp::EaseOut, t) }
 
+    /// 進み具合 `t` (0〜1) を、ゆっくり始まりゆっくり終わるように曲げる。
+    ///
+    /// Bends the progress `t` (0 to 1) to start and end slowly.
     pub fn ease_in_out(t: Expr) -> Expr { Expr::unary(UnaryOp::EaseInOut, t) }
 
+    /// 進み具合 `t` (0〜1) を、速く始まり、途中でゆっくりになり、速く終わるように曲げる。
+    ///
+    /// Bends the progress `t` (0 to 1) to start fast, slow down in the middle and end fast.
     pub fn ease_out_in(t: Expr) -> Expr { Expr::unary(UnaryOp::EaseOutIn, t) }
 
-    /// 周期 1 の波 (引数は周期の何回分か。どれも 0 で 0)。三角波は -1〜1、矩形波は 1 と -1、のこぎり波は 0〜1。
+    /// 周期 1 の三角波 (-1〜1。0 で 0)。引数は周期の何回分か。
+    ///
+    /// A triangle wave of period 1 (-1 to 1; 0 at 0). The argument is the number of periods.
     pub fn triangle_wave(x: Expr) -> Expr { Expr::unary(UnaryOp::TriangleWave, x) }
 
+    /// 周期 1 の矩形波 (1 と -1)。引数は周期の何回分か。
+    ///
+    /// A square wave of period 1 (1 and -1). The argument is the number of periods.
     pub fn square_wave(x: Expr) -> Expr { Expr::unary(UnaryOp::SquareWave, x) }
 
+    /// 周期 1 ののこぎり波 (0〜1)。引数は周期の何回分か。
+    ///
+    /// A sawtooth wave of period 1 (0 to 1). The argument is the number of periods.
     pub fn saw_wave(x: Expr) -> Expr { Expr::unary(UnaryOp::SawWave, x) }
 }
