@@ -34,27 +34,27 @@ fn sys_message_push_text(
     font_ptr: Uint,
     font_len: Uint,
 ) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  local.get 4
-  local.get 5
-  local.get 6
-  local.get 7
-  local.get 8
-  local.get 9
-  local.get 10
-  local.get 11
-  local.get 12
-  call $sys_message_push_text
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    local.get 6
+    local.get 7
+    local.get 8
+    local.get 9
+    local.get 10
+    local.get 11
+    local.get 12
+    call $sys_message_push_text
 }}
 
 // 積まれた content をまとめて出し始める。
 [[native(arch="wasm")]]
 fn sys_message_flush(ui_id: Uint) {{
-  local.get 0
-  call $sys_message_flush
+    local.get 0
+    call $sys_message_flush
 }}
 
 // 枠を空にする。
@@ -64,8 +64,8 @@ fn sys_message_flush(ui_id: Uint) {{
 // 変更がエンジンまで波及しないようにするための切り分けである。
 [[native(arch="wasm")]]
 fn sys_message_clear(ui_id: Uint) {{
-  local.get 0
-  call $sys_message_clear
+    local.get 0
+    call $sys_message_clear
 }}
 
 // --- wrapper with std types and its abstraction ---
@@ -118,15 +118,15 @@ pub(package) fn message_clear(message_area: UiId) {
 // 文字送りを完了させる。途中だったら TRUE。
 [[native(arch="wasm")]]
 fn sys_message_reveal_all(ui_id: Uint) -> Uint {{
-  local.get 0
-  call $sys_message_reveal_all
+    local.get 0
+    call $sys_message_reveal_all
 }}
 
 // 文字送りの途中なら 1。
 [[native(arch="wasm")]]
 fn sys_message_is_revealing(ui_id: Uint) -> Uint {{
-  local.get 0
-  call $sys_message_is_revealing
+    local.get 0
+    call $sys_message_is_revealing
 }}
 
 pub(package) fn message_reveal_all(message_area: UiId) -> Bool {

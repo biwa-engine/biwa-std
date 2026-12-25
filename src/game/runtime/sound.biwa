@@ -39,67 +39,67 @@ import package::game::runtime;
 // バスを作る。まだどこにも繋がっていない。
 [[native(arch="wasm")]]
 fn sys_sound_bus_create() -> Uint {{
-  call $sys_sound_bus_create
+    call $sys_sound_bus_create
 }}
 
 // バスの effect の列の末尾に、作ってある effect を挿す。**繋ぐ (attach) 前だけ**挿せる。
 // 1 つの effect は 1 つのバスにしか挿せない (2 つ目は警告して無視される)。
 [[native(arch="wasm")]]
 fn sys_sound_bus_add_effect(bus: Uint, effect: Uint) {{
-  local.get 0
-  local.get 1
-  call $sys_sound_bus_add_effect
+    local.get 0
+    local.get 1
+    call $sys_sound_bus_add_effect
 }}
 
 [[native(arch="wasm")]]
 fn sys_sound_bus_attach(bus: Uint, parent: Uint) {{
-  local.get 0
-  local.get 1
-  call $sys_sound_bus_attach
+    local.get 0
+    local.get 1
+    call $sys_sound_bus_attach
 }}
 
 // 根のバスを出力に繋ぐ。根は 1 本だけ (2 本目は警告して無視される)。
 [[native(arch="wasm")]]
 fn sys_sound_output_attach(bus: Uint) {{
-  local.get 0
-  call $sys_sound_output_attach
+    local.get 0
+    call $sys_sound_output_attach
 }}
 
 // バスの部分木で鳴っている音を `after` ミリ秒後にすべて止める (積むだけ)。
 [[native(arch="wasm")]]
 fn sys_sound_bus_add_stop_all(bus: Uint, after: Uint) {{
-  local.get 0
-  local.get 1
-  call $sys_sound_bus_add_stop_all
+    local.get 0
+    local.get 1
+    call $sys_sound_bus_add_stop_all
 }}
 
 // `after` ミリ秒後に、バスとその部分木 (子のバス・effect・中で鳴っている音) を消す。
 [[native(arch="wasm")]]
 fn sys_sound_bus_delete(bus: Uint, after: Uint) {{
-  local.get 0
-  local.get 1
-  call $sys_sound_bus_delete
+    local.get 0
+    local.get 1
+    call $sys_sound_bus_delete
 }}
 
 // バスのパラメータに遷移を積む。param は `BusParam`、kind は遷移の種類 (canvas と共通)。
 [[native(arch="wasm")]]
 fn sys_sound_bus_add_transition(bus: Uint, param: Uint, kind: Uint, value: Float, after: Uint, duration: Uint) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  local.get 4
-  local.get 5
-  call $sys_sound_bus_add_transition
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    call $sys_sound_bus_add_transition
 }}
 
 // バスのパラメータをすぐに設定する (発火を待たない)。
 [[native(arch="wasm")]]
 fn sys_sound_bus_set_param(bus: Uint, param: Uint, value: Float) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  call $sys_sound_bus_set_param
+    local.get 0
+    local.get 1
+    local.get 2
+    call $sys_sound_bus_set_param
 }}
 
 // effect を作る。まだどのバスにも挿さない。パラメータはエンジンの既定値で始まる。
@@ -108,10 +108,10 @@ fn sys_sound_bus_set_param(bus: Uint, param: Uint, value: Float) {{
 // 30 = duck (cfg1: 0、cfg2: mode。0 = activity だけ。key は `sys_sound_effect_add_param` でぶら下げる)。
 [[native(arch="wasm")]]
 fn sys_sound_effect_create(kind: Uint, cfg1: Uint, cfg2: Uint) -> Uint {{
-  local.get 0
-  local.get 1
-  local.get 2
-  call $sys_sound_effect_create
+    local.get 0
+    local.get 1
+    local.get 2
+    call $sys_sound_effect_create
 }}
 
 // effect にものをぶら下げる (duck の key など、`sys_sound_effect_create` では渡しきれない、数の決まらないもの)。
@@ -124,37 +124,37 @@ fn sys_sound_effect_create(kind: Uint, cfg1: Uint, cfg2: Uint) -> Uint {{
 // - duck の key (param 2): i1 = key のバス、f1 = 下げ幅 [dB]。
 [[native(arch="wasm")]]
 fn sys_sound_effect_add_param(effect: Uint, param: Uint, i1: Uint, i2: Uint, f1: Float, f2: Float, f3: Float) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  local.get 4
-  local.get 5
-  local.get 6
-  call $sys_sound_effect_add_param
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    local.get 6
+    call $sys_sound_effect_add_param
 }}
 
 // effect のパラメータに遷移を積む。param の番号は effect の種類ごと (`PassFilterParam` など)。
 // index は、effect に 1 つだけあるパラメータなら 0、ぶら下げたもののパラメータならぶら下げた順。
 [[native(arch="wasm")]]
 fn sys_sound_effect_add_transition(effect: Uint, param: Uint, index: Uint, kind: Uint, value: Float, after: Uint, duration: Uint) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  local.get 4
-  local.get 5
-  local.get 6
-  call $sys_sound_effect_add_transition
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    local.get 6
+    call $sys_sound_effect_add_transition
 }}
 
 [[native(arch="wasm")]]
 fn sys_sound_effect_set_param(effect: Uint, param: Uint, index: Uint, value: Float) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  call $sys_sound_effect_set_param
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    call $sys_sound_effect_set_param
 }}
 
 // SoundObject (再生 1 回) を作る。まだ鳴らない。
@@ -171,53 +171,53 @@ fn sys_sound_object_create(
     loop_end_ms: Uint,
     normalize: Uint,
 ) -> Uint {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  local.get 4
-  local.get 5
-  local.get 6
-  local.get 7
-  local.get 8
-  call $sys_sound_object_create
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    local.get 6
+    local.get 7
+    local.get 8
+    call $sys_sound_object_create
 }}
 
 // 開始を積む。offset_ms は再生を始める位置、repeat は 0 = 無限、n = n 回。
 [[native(arch="wasm")]]
 fn sys_sound_object_add_start(id: Uint, after: Uint, offset_ms: Uint, repeat: Uint) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  call $sys_sound_object_add_start
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    call $sys_sound_object_add_start
 }}
 
 [[native(arch="wasm")]]
 fn sys_sound_object_add_stop(id: Uint, after: Uint) {{
-  local.get 0
-  local.get 1
-  call $sys_sound_object_add_stop
+    local.get 0
+    local.get 1
+    call $sys_sound_object_add_stop
 }}
 
 // SoundObject のパラメータに遷移を積む。param は `SoundObjectParam`。
 [[native(arch="wasm")]]
 fn sys_sound_object_add_transition(id: Uint, param: Uint, kind: Uint, value: Float, after: Uint, duration: Uint) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  local.get 4
-  local.get 5
-  call $sys_sound_object_add_transition
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    call $sys_sound_object_add_transition
 }}
 
 // 音のファイルの読み込みを先に始める。
 [[native(arch="wasm")]]
 fn sys_sound_preload(path_ptr: Uint, path_len: Uint) {{
-  local.get 0
-  local.get 1
-  call $sys_sound_preload
+    local.get 0
+    local.get 1
+    call $sys_sound_preload
 }}
 
 // --- 番号 (エンジンとの取り決め) ---

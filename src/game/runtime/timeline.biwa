@@ -33,8 +33,8 @@ import package::game::ui::UiId;
 // std は、プレイヤーの「進む」でまずこれを畳み (`sys_timeline_complete_synced`)、`await_synced` で終わりを待つ。
 [[native(arch="wasm")]]
 fn sys_timeline_fire(sync: Uint) {{
-  local.get 0
-  call $sys_timeline_fire
+    local.get 0
+    call $sys_timeline_fire
 }}
 
 // イベントが来るまで待ち、その種類 (kind) を返す。残りの値は global に置く (`event_a` など)。
@@ -42,52 +42,52 @@ fn sys_timeline_fire(sync: Uint) {{
 // `timeout` [ms] が過ぎたら Timeout。負なら時間切れ無し、0 ならすぐ返る。
 [[native(arch="wasm")]]
 fn sys_timeline_wait_event(timeout: Int, mask: Uint) -> Uint {{
-  local.get 0
-  local.get 1
-  call $sys_timeline_wait_event
-  global.set $biwa.event_y
-  global.set $biwa.event_x
-  global.set $biwa.event_b
-  global.set $biwa.event_a
+    local.get 0
+    local.get 1
+    call $sys_timeline_wait_event
+    global.set $biwa.event_y
+    global.set $biwa.event_x
+    global.set $biwa.event_b
+    global.set $biwa.event_a
 }}
 
 [[native(arch="wasm")]]
 fn event_a() -> Int {{
-  global.get $biwa.event_a
+    global.get $biwa.event_a
 }}
 
 [[native(arch="wasm")]]
 fn event_b() -> Int {{
-  global.get $biwa.event_b
+    global.get $biwa.event_b
 }}
 
 [[native(arch="wasm")]]
 fn event_x() -> Float {{
-  global.get $biwa.event_x
+    global.get $biwa.event_x
 }}
 
 [[native(arch="wasm")]]
 fn event_y() -> Float {{
-  global.get $biwa.event_y
+    global.get $biwa.event_y
 }}
 
 // sync 印の演出 (canvas と音) を終端にする。進行中だったら 1。
 [[native(arch="wasm")]]
 fn sys_timeline_complete_synced() -> Uint {{
-  call $sys_timeline_complete_synced
+    call $sys_timeline_complete_synced
 }}
 
 // sync 印の演出が進行中なら 1。
 [[native(arch="wasm")]]
 fn sys_timeline_has_synced() -> Uint {{
-  call $sys_timeline_has_synced
+    call $sys_timeline_has_synced
 }}
 
 // 早送りモードを切り替える。早送りの間、エンジンは待たず、時間で動くものを終端まで進め、音を鳴らさない。
 [[native(arch="wasm")]]
 fn sys_timeline_set_skip(on: Uint) {{
-  local.get 0
-  call $sys_timeline_set_skip
+    local.get 0
+    call $sys_timeline_set_skip
 }}
 
 // --- wrapper with std types and its abstraction ---
@@ -172,13 +172,13 @@ pub(package) fn timeline_modifiers() -> Uint {
 
 [[native(arch="wasm")]]
 fn modifiers_raw() -> Int {{
-  global.get $biwa.modifiers
+    global.get $biwa.modifiers
 }}
 
 [[native(arch="wasm")]]
 fn set_modifiers(bits: Uint) {{
-  local.get 0
-  global.set $biwa.modifiers
+    local.get 0
+    global.set $biwa.modifiers
 }}
 
 fn click_target(a: Int, b: Int) -> ClickTarget {

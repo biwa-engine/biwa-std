@@ -11,7 +11,7 @@ import package::string::String;
 
 [[native(arch="wasm")]]
 pub(package) type Bytes = {{
-  (ref null $biwa.bytes)
+    (ref null $biwa.bytes)
 }};
 
 // 伸びるバイト列。リトルエンディアンの i32 / f32 と、長さ付きの UTF-8 を読み書きする。
@@ -175,340 +175,340 @@ fn grown_capacity(cap: Uint, need: Uint) -> Uint {
 
 [[native(arch="wasm")]]
 {{
-  ;; 動的な文字列・ByteBuf の中身。
-  (type $biwa.bytes (array (mut i8)))
+    ;; 動的な文字列・ByteBuf の中身。
+    (type $biwa.bytes (array (mut i8)))
 
-  ;; スクラッチ領域の次の空きを持つ global `$biwa.scratch_top` は `string.biwa` の module native にある
-  ;; (global は import より後に置く必要があり、module native はモジュールの順に並ぶため)。
+    ;; スクラッチ領域の次の空きを持つ global `$biwa.scratch_top` は `string.biwa` の module native にある
+    ;; (global は import より後に置く必要があり、module native はモジュールの順に並ぶため)。
 }}
 
 [[native(arch="wasm")]]
 pub(package) fn bytes_len(b: Bytes) -> Uint {{
-  local.get 0
-  array.len
+    local.get 0
+    array.len
 }}
 
 // `at` から 4 バイトに i32 をリトルエンディアンで書く。
 [[native(arch="wasm")]]
 pub(package) fn bytes_set_i32_le(b: Bytes, at: Uint, v: Int) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  array.set $biwa.bytes
-  local.get 0
-  local.get 1
-  i32.const 1
-  i32.add
-  local.get 2
-  i32.const 8
-  i32.shr_u
-  array.set $biwa.bytes
-  local.get 0
-  local.get 1
-  i32.const 2
-  i32.add
-  local.get 2
-  i32.const 16
-  i32.shr_u
-  array.set $biwa.bytes
-  local.get 0
-  local.get 1
-  i32.const 3
-  i32.add
-  local.get 2
-  i32.const 24
-  i32.shr_u
-  array.set $biwa.bytes
+    local.get 0
+    local.get 1
+    local.get 2
+    array.set $biwa.bytes
+    local.get 0
+    local.get 1
+    i32.const 1
+    i32.add
+    local.get 2
+    i32.const 8
+    i32.shr_u
+    array.set $biwa.bytes
+    local.get 0
+    local.get 1
+    i32.const 2
+    i32.add
+    local.get 2
+    i32.const 16
+    i32.shr_u
+    array.set $biwa.bytes
+    local.get 0
+    local.get 1
+    i32.const 3
+    i32.add
+    local.get 2
+    i32.const 24
+    i32.shr_u
+    array.set $biwa.bytes
 }}
 
 [[native(arch="wasm")]]
 pub(package) fn bytes_get_i32_le(b: Bytes, at: Uint) -> Int {{
-  local.get 0
-  local.get 1
-  array.get_u $biwa.bytes
-  local.get 0
-  local.get 1
-  i32.const 1
-  i32.add
-  array.get_u $biwa.bytes
-  i32.const 8
-  i32.shl
-  i32.or
-  local.get 0
-  local.get 1
-  i32.const 2
-  i32.add
-  array.get_u $biwa.bytes
-  i32.const 16
-  i32.shl
-  i32.or
-  local.get 0
-  local.get 1
-  i32.const 3
-  i32.add
-  array.get_u $biwa.bytes
-  i32.const 24
-  i32.shl
-  i32.or
+    local.get 0
+    local.get 1
+    array.get_u $biwa.bytes
+    local.get 0
+    local.get 1
+    i32.const 1
+    i32.add
+    array.get_u $biwa.bytes
+    i32.const 8
+    i32.shl
+    i32.or
+    local.get 0
+    local.get 1
+    i32.const 2
+    i32.add
+    array.get_u $biwa.bytes
+    i32.const 16
+    i32.shl
+    i32.or
+    local.get 0
+    local.get 1
+    i32.const 3
+    i32.add
+    array.get_u $biwa.bytes
+    i32.const 24
+    i32.shl
+    i32.or
 }}
 
 // f32 はビット列のまま書く (10 進にすると往復で値がずれる)。
 [[native(arch="wasm")]]
 pub(package) fn bytes_set_f32_le(b: Bytes, at: Uint, v: Float) {{
-  (local $bits i32)
-  local.get 2
-  i32.reinterpret_f32
-  local.set $bits
-  local.get 0
-  local.get 1
-  local.get $bits
-  array.set $biwa.bytes
-  local.get 0
-  local.get 1
-  i32.const 1
-  i32.add
-  local.get $bits
-  i32.const 8
-  i32.shr_u
-  array.set $biwa.bytes
-  local.get 0
-  local.get 1
-  i32.const 2
-  i32.add
-  local.get $bits
-  i32.const 16
-  i32.shr_u
-  array.set $biwa.bytes
-  local.get 0
-  local.get 1
-  i32.const 3
-  i32.add
-  local.get $bits
-  i32.const 24
-  i32.shr_u
-  array.set $biwa.bytes
+    (local $bits i32)
+    local.get 2
+    i32.reinterpret_f32
+    local.set $bits
+    local.get 0
+    local.get 1
+    local.get $bits
+    array.set $biwa.bytes
+    local.get 0
+    local.get 1
+    i32.const 1
+    i32.add
+    local.get $bits
+    i32.const 8
+    i32.shr_u
+    array.set $biwa.bytes
+    local.get 0
+    local.get 1
+    i32.const 2
+    i32.add
+    local.get $bits
+    i32.const 16
+    i32.shr_u
+    array.set $biwa.bytes
+    local.get 0
+    local.get 1
+    i32.const 3
+    i32.add
+    local.get $bits
+    i32.const 24
+    i32.shr_u
+    array.set $biwa.bytes
 }}
 
 [[native(arch="wasm")]]
 pub(package) fn bytes_get_f32_le(b: Bytes, at: Uint) -> Float {{
-  local.get 0
-  local.get 1
-  array.get_u $biwa.bytes
-  local.get 0
-  local.get 1
-  i32.const 1
-  i32.add
-  array.get_u $biwa.bytes
-  i32.const 8
-  i32.shl
-  i32.or
-  local.get 0
-  local.get 1
-  i32.const 2
-  i32.add
-  array.get_u $biwa.bytes
-  i32.const 16
-  i32.shl
-  i32.or
-  local.get 0
-  local.get 1
-  i32.const 3
-  i32.add
-  array.get_u $biwa.bytes
-  i32.const 24
-  i32.shl
-  i32.or
-  f32.reinterpret_i32
+    local.get 0
+    local.get 1
+    array.get_u $biwa.bytes
+    local.get 0
+    local.get 1
+    i32.const 1
+    i32.add
+    array.get_u $biwa.bytes
+    i32.const 8
+    i32.shl
+    i32.or
+    local.get 0
+    local.get 1
+    i32.const 2
+    i32.add
+    array.get_u $biwa.bytes
+    i32.const 16
+    i32.shl
+    i32.or
+    local.get 0
+    local.get 1
+    i32.const 3
+    i32.add
+    array.get_u $biwa.bytes
+    i32.const 24
+    i32.shl
+    i32.or
+    f32.reinterpret_i32
 }}
 
 // `[start, start + len)` の UTF-8 のコードポイント数 (継続バイト 10xxxxxx でないバイトの数)。
 [[native(arch="wasm")]]
 pub(package) fn utf8_char_count(b: Bytes, start: Uint, len: Uint) -> Uint {{
-  (local $i i32)
-  (local $n i32)
-  block $done
-    loop $next
-      local.get $i
-      local.get 2
-      i32.ge_u
-      br_if $done
-      local.get 0
-      local.get 1
-      local.get $i
-      i32.add
-      array.get_u $biwa.bytes
-      i32.const 192
-      i32.and
-      i32.const 128
-      i32.ne
-      local.get $n
-      i32.add
-      local.set $n
-      local.get $i
-      i32.const 1
-      i32.add
-      local.set $i
-      br $next
+    (local $i i32)
+    (local $n i32)
+    block $done
+        loop $next
+            local.get $i
+            local.get 2
+            i32.ge_u
+            br_if $done
+            local.get 0
+            local.get 1
+            local.get $i
+            i32.add
+            array.get_u $biwa.bytes
+            i32.const 192
+            i32.and
+            i32.const 128
+            i32.ne
+            local.get $n
+            i32.add
+            local.set $n
+            local.get $i
+            i32.const 1
+            i32.add
+            local.set $i
+            br $next
+        end
     end
-  end
-  local.get $n
+    local.get $n
 }}
 
 [[native(arch="wasm")]]
 pub(package) fn bytes_null() -> Bytes {{
-  ref.null $biwa.bytes
+    ref.null $biwa.bytes
 }}
 
 [[native(arch="wasm")]]
 pub(package) fn bytes_is_null(b: Bytes) -> Bool {{
-  local.get 0
-  ref.is_null
+    local.get 0
+    ref.is_null
 }}
 
 // 長さ `len` の 0 で埋めたバイト列。
 [[native(arch="wasm")]]
 pub(package) fn bytes_new(len: Uint) -> Bytes {{
-  local.get 0
-  array.new_default $biwa.bytes
+    local.get 0
+    array.new_default $biwa.bytes
 }}
 
 [[native(arch="wasm")]]
 pub(package) fn bytes_get(b: Bytes, i: Uint) -> Uint {{
-  local.get 0
-  local.get 1
-  array.get_u $biwa.bytes
+    local.get 0
+    local.get 1
+    array.get_u $biwa.bytes
 }}
 
 [[native(arch="wasm")]]
 pub(package) fn bytes_set(b: Bytes, i: Uint, v: Uint) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  array.set $biwa.bytes
+    local.get 0
+    local.get 1
+    local.get 2
+    array.set $biwa.bytes
 }}
 
 [[native(arch="wasm")]]
 pub(package) fn bytes_copy(dst: Bytes, dst_index: Uint, src: Bytes, src_index: Uint, len: Uint) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  local.get 4
-  array.copy $biwa.bytes $biwa.bytes
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    array.copy $biwa.bytes $biwa.bytes
 }}
 
 // 線形メモリの `ptr` から `len` バイトを `dst` の `dst_index` からに写す。
 [[native(arch="wasm")]]
 pub(package) fn bytes_from_memory(dst: Bytes, dst_index: Uint, ptr: Uint, len: Uint) {{
-  (local $i i32)
-  block $done
-    loop $next
-      local.get $i
-      local.get 3
-      i32.ge_u
-      br_if $done
-      local.get 0
-      local.get 1
-      local.get $i
-      i32.add
-      local.get 2
-      local.get $i
-      i32.add
-      i32.load8_u
-      array.set $biwa.bytes
-      local.get $i
-      i32.const 1
-      i32.add
-      local.set $i
-      br $next
+    (local $i i32)
+    block $done
+        loop $next
+            local.get $i
+            local.get 3
+            i32.ge_u
+            br_if $done
+            local.get 0
+            local.get 1
+            local.get $i
+            i32.add
+            local.get 2
+            local.get $i
+            i32.add
+            i32.load8_u
+            array.set $biwa.bytes
+            local.get $i
+            i32.const 1
+            i32.add
+            local.set $i
+            br $next
+        end
     end
-  end
 }}
 
 // `src` の先頭から `len` バイトを線形メモリの `ptr` からに写す。
 [[native(arch="wasm")]]
 pub(package) fn bytes_to_memory(src: Bytes, ptr: Uint, len: Uint) {{
-  (local $i i32)
-  block $done
-    loop $next
-      local.get $i
-      local.get 2
-      i32.ge_u
-      br_if $done
-      local.get 1
-      local.get $i
-      i32.add
-      local.get 0
-      local.get $i
-      array.get_u $biwa.bytes
-      i32.store8
-      local.get $i
-      i32.const 1
-      i32.add
-      local.set $i
-      br $next
+    (local $i i32)
+    block $done
+        loop $next
+            local.get $i
+            local.get 2
+            i32.ge_u
+            br_if $done
+            local.get 1
+            local.get $i
+            i32.add
+            local.get 0
+            local.get $i
+            array.get_u $biwa.bytes
+            i32.store8
+            local.get $i
+            i32.const 1
+            i32.add
+            local.set $i
+            br $next
+        end
     end
-  end
 }}
 
 [[native(arch="wasm")]]
 pub(package) fn mem_load8(ptr: Uint) -> Uint {{
-  local.get 0
-  i32.load8_u
+    local.get 0
+    i32.load8_u
 }}
 
 // スクラッチ領域から `len` バイトを取り、先頭を返す。足りなければ memory を伸ばす。
 [[native(arch="wasm")]]
 pub(package) fn scratch_alloc(len: Uint) -> Uint {{
-  (local $ptr i32)
-  (local $end i32)
-  (local $have i32)
-  global.get $biwa.scratch_top
-  i32.eqz
-  if
-    global.get $__biwa_static_end
-    global.set $biwa.scratch_top
-  end
-  global.get $biwa.scratch_top
-  local.set $ptr
-  local.get $ptr
-  local.get 0
-  i32.add
-  local.set $end
-  memory.size
-  i32.const 16
-  i32.shl
-  local.set $have
-  local.get $end
-  local.get $have
-  i32.gt_u
-  if
+    (local $ptr i32)
+    (local $end i32)
+    (local $have i32)
+    global.get $biwa.scratch_top
+    i32.eqz
+    if
+        global.get $__biwa_static_end
+        global.set $biwa.scratch_top
+    end
+    global.get $biwa.scratch_top
+    local.set $ptr
+    local.get $ptr
+    local.get 0
+    i32.add
+    local.set $end
+    memory.size
+    i32.const 16
+    i32.shl
+    local.set $have
     local.get $end
     local.get $have
-    i32.sub
-    i32.const 65535
-    i32.add
-    i32.const 16
-    i32.shr_u
-    memory.grow
-    i32.const -1
-    i32.eq
+    i32.gt_u
     if
-      unreachable
+        local.get $end
+        local.get $have
+        i32.sub
+        i32.const 65535
+        i32.add
+        i32.const 16
+        i32.shr_u
+        memory.grow
+        i32.const -1
+        i32.eq
+        if
+            unreachable
+        end
     end
-  end
-  ;; 次の確保は 8 バイト境界から。
-  local.get $end
-  i32.const 7
-  i32.add
-  i32.const -8
-  i32.and
-  global.set $biwa.scratch_top
-  local.get $ptr
+    ;; 次の確保は 8 バイト境界から。
+    local.get $end
+    i32.const 7
+    i32.add
+    i32.const -8
+    i32.and
+    global.set $biwa.scratch_top
+    local.get $ptr
 }}
 
 [[native(arch="wasm")]]
 pub(package) fn scratch_release() {{
-  i32.const 0
-  global.set $biwa.scratch_top
+    i32.const 0
+    global.set $biwa.scratch_top
 }}

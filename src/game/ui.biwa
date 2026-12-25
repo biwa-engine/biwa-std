@@ -2160,5 +2160,5 @@ pub(package) fn close_in_game(window: WindowHandle) {
 // 実行中のゲームを抜ける (`Game::exec` が受ける)。
 [[native(arch="wasm")]]
 fn throw_game_exit() {{
-  throw $biwa.game_exit
+    throw $biwa.game_exit
 }}

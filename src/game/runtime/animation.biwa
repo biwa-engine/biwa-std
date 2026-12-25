@@ -15,16 +15,16 @@ import package::game::animation::TernaryOp;
 // 式を作り始め、その番号を返す。
 [[native(arch="wasm")]]
 fn sys_canvas_animation_create_expression() -> Uint {{
-  call $sys_canvas_animation_create_expression
+    call $sys_canvas_animation_create_expression
 }}
 
 // 式に命令を 1 つ積む (後置記法)。`value` は定数の命令だけが使う。
 [[native(arch="wasm")]]
 fn sys_canvas_animation_push_expression(expr: Uint, op: Uint, value: Float) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  call $sys_canvas_animation_push_expression
+    local.get 0
+    local.get 1
+    local.get 2
+    call $sys_canvas_animation_push_expression
 }}
 
 impl ExprVar {

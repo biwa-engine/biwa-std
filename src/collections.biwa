@@ -20,29 +20,29 @@ import package::varargs::copy_array;
 [[lang="array"]]
 [[native(arch="wasm")]]
 pub(package) type Array[T] = {{
-  (; lang item `array`: the compiler emits (array (mut T)) for each T ;)
+    (; lang item `array`: the compiler emits (array (mut T)) for each T ;)
 }};
 
 impl[T] Array[T] {
     // 長さ `len` の配列を、すべて `value` で埋めて作る。
     [[native(arch="wasm")]]
     pub(package) fn new(len: Uint, value: T) -> Self {{
-      local.get 1
-      local.get 0
-      array.new %heap:ret%
+        local.get 1
+        local.get 0
+        array.new %heap:ret%
     }}
 
     // 長さ 0 の配列。
     [[native(arch="wasm")]]
     pub(package) fn empty() -> Self {{
-      i32.const 0
-      array.new_default %heap:ret%
+        i32.const 0
+        array.new_default %heap:ret%
     }}
 
     [[native(arch="wasm")]]
     pub(package) fn len(self) -> Uint {{
-      local.get 0
-      array.len
+        local.get 0
+        array.len
     }}
 
     // `index` 番目の値。範囲外なら None。
@@ -57,29 +57,29 @@ impl[T] Array[T] {
     // `index` 番目の値。範囲外なら実行を打ち切る。
     [[native(arch="wasm")]]
     pub(package) fn at(self, index: Uint) -> T {{
-      local.get 0
-      local.get 1
-      array.get %heap:param0%
+        local.get 0
+        local.get 1
+        array.get %heap:param0%
     }}
 
     // `index` 番目を `value` にする。範囲外なら実行を打ち切る。
     [[native(arch="wasm")]]
     pub(package) fn set(self, index: Uint, value: T) {{
-      local.get 0
-      local.get 1
-      local.get 2
-      array.set %heap:param0%
+        local.get 0
+        local.get 1
+        local.get 2
+        array.set %heap:param0%
     }}
 
     // `src` の `src_index` から `len` 個を、この配列の `index` からに写す。範囲外なら実行を打ち切る。
     [[native(arch="wasm")]]
     pub(package) fn copy_from(self, index: Uint, src: Self, src_index: Uint, len: Uint) {{
-      local.get 0
-      local.get 1
-      local.get 2
-      local.get 3
-      local.get 4
-      array.copy %heap:param0% %heap:param2%
+        local.get 0
+        local.get 1
+        local.get 2
+        local.get 3
+        local.get 4
+        array.copy %heap:param0% %heap:param2%
     }}
 }
 

@@ -440,203 +440,203 @@ fn fixed_notation(k: Int, n: Int) -> Bool {
 
 [[native(arch="wasm")]]
 {{
-  ;; スクラッチ領域の次の空き (`std::bytes` の `scratch_alloc` が使う)。0 なら `__biwa_static_end` から始める。
-  ;; syscall の wrapper が使い、戻った後に `scratch_release` で 0 に戻す (再入は無いので単純な bump で足りる)。
-  ;; `bytes.biwa` ではなくここに置くのは、global は import より後に置く必要があるため
-  ;; (module native はモジュールの順に並び、`bytes` は `game::runtime` の import より前に来る)。
-  (global $biwa.scratch_top (mut i32) (i32.const 0))
+    ;; スクラッチ領域の次の空き (`std::bytes` の `scratch_alloc` が使う)。0 なら `__biwa_static_end` から始める。
+    ;; syscall の wrapper が使い、戻った後に `scratch_release` で 0 に戻す (再入は無いので単純な bump で足りる)。
+    ;; `bytes.biwa` ではなくここに置くのは、global は import より後に置く必要があるため
+    ;; (module native はモジュールの順に並び、`bytes` は `game::runtime` の import より前に来る)。
+    (global $biwa.scratch_top (mut i32) (i32.const 0))
 
-  ;; 10^k (k >= 0)。
-  (func $biwa.pow10 (param $k i32) (result f64)
-    (local $r f64)
-    f64.const 1
-    local.set $r
-    block $done
-      loop $next
-        local.get $k
-        i32.eqz
-        br_if $done
-        local.get $r
-        f64.const 10
-        f64.mul
+    ;; 10^k (k >= 0)。
+    (func $biwa.pow10 (param $k i32) (result f64)
+        (local $r f64)
+        f64.const 1
         local.set $r
-        local.get $k
-        i32.const 1
-        i32.sub
-        local.set $k
-        br $next
-      end
-    end
-    local.get $r)
+        block $done
+            loop $next
+                local.get $k
+                i32.eqz
+                br_if $done
+                local.get $r
+                f64.const 10
+                f64.mul
+                local.set $r
+                local.get $k
+                i32.const 1
+                i32.sub
+                local.set $k
+                br $next
+            end
+        end
+        local.get $r)
 
-  ;; s × 10^q
-  (func $biwa.scale_up (param $s f64) (param $q i32) (result f64)
-    local.get $q
-    i32.const 0
-    i32.ge_s
-    if (result f64)
-      local.get $s
-      local.get $q
-      call $biwa.pow10
-      f64.mul
-    else
-      local.get $s
-      i32.const 0
-      local.get $q
-      i32.sub
-      call $biwa.pow10
-      f64.div
-    end)
-
-  ;; d × 10^-q
-  (func $biwa.scale_down (param $d f64) (param $q i32) (result f64)
-    local.get $q
-    i32.const 0
-    i32.ge_s
-    if (result f64)
-      local.get $d
-      local.get $q
-      call $biwa.pow10
-      f64.div
-    else
-      local.get $d
-      i32.const 0
-      local.get $q
-      i32.sub
-      call $biwa.pow10
-      f64.mul
-    end)
-
-  ;; 10^k <= d < 10^(k+1) となる k (d > 0)。
-  (func $biwa.dec_exp (param $d f64) (result i32)
-    (local $k i32)
-    ;; 2 進の指数から見積もってから合わせる。
-    local.get $d
-    i64.reinterpret_f64
-    i64.const 52
-    i64.shr_u
-    i64.const 2047
-    i64.and
-    i32.wrap_i64
-    i32.const 1023
-    i32.sub
-    f64.convert_i32_s
-    f64.const 0.30102999566398114
-    f64.mul
-    f64.floor
-    i32.trunc_f64_s
-    local.set $k
-    block $up_done
-      loop $up
-        f64.const 1
-        local.get $k
-        i32.const 1
-        i32.add
-        call $biwa.scale_up
-        local.get $d
-        f64.le
-        i32.eqz
-        br_if $up_done
-        local.get $k
-        i32.const 1
-        i32.add
-        local.set $k
-        br $up
-      end
-    end
-    block $down_done
-      loop $down
-        f64.const 1
-        local.get $k
-        call $biwa.scale_up
-        local.get $d
-        f64.gt
-        i32.eqz
-        br_if $down_done
-        local.get $k
-        i32.const 1
-        i32.sub
-        local.set $k
-        br $down
-      end
-    end
-    local.get $k)
-
-  ;; 正の有限の f32 を、往復できる最短の桁 s と指数 q (値 = s × 10^q) にする。
-  ;; 桁の数 p を 1 から増やし、d / 10^q を丸めた s を f32 に戻して元と一致したところで止める。
-  ;; f32 は 9 桁あれば必ず往復できる。$want_q が 0 なら s、そうでなければ q を返す。
-  (func $biwa.f32_shortest (param $x f32) (param $want_q i32) (result i32)
-    (local $d f64)
-    (local $k i32)
-    (local $p i32)
-    (local $q i32)
-    (local $s f64)
-    local.get $x
-    f64.promote_f32
-    local.set $d
-    local.get $d
-    call $biwa.dec_exp
-    local.set $k
-    i32.const 1
-    local.set $p
-    block $found
-      loop $next
-        local.get $k
-        local.get $p
-        i32.sub
-        i32.const 1
-        i32.add
-        local.set $q
-        local.get $d
+    ;; s × 10^q
+    (func $biwa.scale_up (param $s f64) (param $q i32) (result f64)
         local.get $q
-        call $biwa.scale_down
-        f64.nearest
-        local.set $s
-        local.get $s
-        local.get $q
-        call $biwa.scale_up
-        f32.demote_f64
-        local.get $x
-        f32.eq
-        br_if $found
-        local.get $p
-        i32.const 9
+        i32.const 0
         i32.ge_s
-        br_if $found
-        local.get $p
+        if (result f64)
+            local.get $s
+            local.get $q
+            call $biwa.pow10
+            f64.mul
+        else
+            local.get $s
+            i32.const 0
+            local.get $q
+            i32.sub
+            call $biwa.pow10
+            f64.div
+        end)
+
+    ;; d × 10^-q
+    (func $biwa.scale_down (param $d f64) (param $q i32) (result f64)
+        local.get $q
+        i32.const 0
+        i32.ge_s
+        if (result f64)
+            local.get $d
+            local.get $q
+            call $biwa.pow10
+            f64.div
+        else
+            local.get $d
+            i32.const 0
+            local.get $q
+            i32.sub
+            call $biwa.pow10
+            f64.mul
+        end)
+
+    ;; 10^k <= d < 10^(k+1) となる k (d > 0)。
+    (func $biwa.dec_exp (param $d f64) (result i32)
+        (local $k i32)
+        ;; 2 進の指数から見積もってから合わせる。
+        local.get $d
+        i64.reinterpret_f64
+        i64.const 52
+        i64.shr_u
+        i64.const 2047
+        i64.and
+        i32.wrap_i64
+        i32.const 1023
+        i32.sub
+        f64.convert_i32_s
+        f64.const 0.30102999566398114
+        f64.mul
+        f64.floor
+        i32.trunc_f64_s
+        local.set $k
+        block $up_done
+            loop $up
+                f64.const 1
+                local.get $k
+                i32.const 1
+                i32.add
+                call $biwa.scale_up
+                local.get $d
+                f64.le
+                i32.eqz
+                br_if $up_done
+                local.get $k
+                i32.const 1
+                i32.add
+                local.set $k
+                br $up
+            end
+        end
+        block $down_done
+            loop $down
+                f64.const 1
+                local.get $k
+                call $biwa.scale_up
+                local.get $d
+                f64.gt
+                i32.eqz
+                br_if $down_done
+                local.get $k
+                i32.const 1
+                i32.sub
+                local.set $k
+                br $down
+            end
+        end
+        local.get $k)
+
+    ;; 正の有限の f32 を、往復できる最短の桁 s と指数 q (値 = s × 10^q) にする。
+    ;; 桁の数 p を 1 から増やし、d / 10^q を丸めた s を f32 に戻して元と一致したところで止める。
+    ;; f32 は 9 桁あれば必ず往復できる。$want_q が 0 なら s、そうでなければ q を返す。
+    (func $biwa.f32_shortest (param $x f32) (param $want_q i32) (result i32)
+        (local $d f64)
+        (local $k i32)
+        (local $p i32)
+        (local $q i32)
+        (local $s f64)
+        local.get $x
+        f64.promote_f32
+        local.set $d
+        local.get $d
+        call $biwa.dec_exp
+        local.set $k
         i32.const 1
-        i32.add
         local.set $p
-        br $next
-      end
-    end
-    local.get $want_q
-    if (result i32)
-      local.get $q
-    else
-      local.get $s
-      i32.trunc_sat_f64_u
-    end)
+        block $found
+            loop $next
+                local.get $k
+                local.get $p
+                i32.sub
+                i32.const 1
+                i32.add
+                local.set $q
+                local.get $d
+                local.get $q
+                call $biwa.scale_down
+                f64.nearest
+                local.set $s
+                local.get $s
+                local.get $q
+                call $biwa.scale_up
+                f32.demote_f64
+                local.get $x
+                f32.eq
+                br_if $found
+                local.get $p
+                i32.const 9
+                i32.ge_s
+                br_if $found
+                local.get $p
+                i32.const 1
+                i32.add
+                local.set $p
+                br $next
+            end
+        end
+        local.get $want_q
+        if (result i32)
+            local.get $q
+        else
+            local.get $s
+            i32.trunc_sat_f64_u
+        end)
 }}
 
 [[native(arch="wasm")]]
 fn f32_shortest(x: Float, want_exponent: Bool) -> Int {{
-  local.get 0
-  local.get 1
-  call $biwa.f32_shortest
+    local.get 0
+    local.get 1
+    call $biwa.f32_shortest
 }}
 
 [[native(arch="wasm")]]
 fn f32_is_nan(x: Float) -> Bool {{
-  local.get 0
-  local.get 0
-  f32.ne
+    local.get 0
+    local.get 0
+    f32.ne
 }}
 
 // 正の数を渡す。
 [[native(arch="wasm")]]
 fn f32_is_infinite(x: Float) -> Bool {{
-  local.get 0
-  f32.const inf
-  f32.eq
+    local.get 0
+    f32.const inf
+    f32.eq
 }}

@@ -24,39 +24,39 @@ import package::fs::FsError;
 // `path` のファイルを読む。全体のバイト長を返し、`out_cap` に収まるときだけ `out_ptr` に書く。
 [[native(arch="wasm")]]
 fn sys_fs_read(path_ptr: Uint, path_len: Uint, out_ptr: Uint, out_cap: Uint) -> Int {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  call $sys_fs_read
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    call $sys_fs_read
 }}
 
 // `path` に中身を丸ごと書く (一時ファイルに書いてから置き換える)。
 [[native(arch="wasm")]]
 fn sys_fs_write(path_ptr: Uint, path_len: Uint, data_ptr: Uint, data_len: Uint) -> Int {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  call $sys_fs_write
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    call $sys_fs_write
 }}
 
 // `path` を消す。無いものを消すのは成功。
 [[native(arch="wasm")]]
 fn sys_fs_remove(path_ptr: Uint, path_len: Uint) -> Int {{
-  local.get 0
-  local.get 1
-  call $sys_fs_remove
+    local.get 0
+    local.get 1
+    call $sys_fs_remove
 }}
 
 // `dir` の直下の名前を `\n` で区切って返す (ディレクトリは末尾に `/`)。長さの扱いは read と同じ。
 [[native(arch="wasm")]]
 fn sys_fs_list(dir_ptr: Uint, dir_len: Uint, out_ptr: Uint, out_cap: Uint) -> Int {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  call $sys_fs_list
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    call $sys_fs_list
 }}
 
 // --- wrapper with std types and its abstraction ---

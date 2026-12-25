@@ -106,9 +106,9 @@ fn scene_chain[S](a: Scene[S], b: Scene[S]) -> Scene[S] {
 [[lang="scene_goto"]]
 [[native(arch="wasm")]]
 fn scene_goto[S](game: Game[S], next: Scene[S]) {{
-  local.get 0
-  local.get 1
-  throw $biwa.scene_goto
+    local.get 0
+    local.get 1
+    throw $biwa.scene_goto
 }}
 
 // ---- ドライバ ----
@@ -464,54 +464,54 @@ fn clear_window_outputs(window: WindowHandle) {
 // ドライバを呼ぶ。0 = 最後まで進んだ、1 = ゲームをやめた (`$biwa.game_exit`)。
 [[native(arch="wasm")]]
 fn call_exec[S](f: fn(Game[S], Scene[S]) -> Game[S], game: Game[S], root: Scene[S]) -> Uint {{
-  block $exit
-    try_table (catch $biwa.game_exit $exit)
-      local.get 1
-      local.get 2
-      local.get 0
-      call_ref %heap:param0%
-      drop
-      i32.const 0
-      return
+    block $exit
+        try_table (catch $biwa.game_exit $exit)
+            local.get 1
+            local.get 2
+            local.get 0
+            call_ref %heap:param0%
+            drop
+            i32.const 0
+            return
+        end
+        unreachable
     end
-    unreachable
-  end
-  i32.const 1
+    i32.const 1
 }}
 
 // 本体を呼ぶ。0 = 普通の終わり、1 = `#-->`、2 = ロード。
 // `Game[S]` は `caught_a` に、`#-->` の行き先は `caught_b` に置く (enum を native から作れないため)。
 [[native(arch="wasm")]]
 fn call_leaf[S](body: fn(Game[S]) -> Game[S], game: Game[S]) -> Uint {{
-  block $goto (result anyref anyref)
-    block $load (result anyref)
-      try_table (catch $biwa.scene_goto $goto) (catch $biwa.scene_load $load)
-        local.get 1
-        local.get 0
-        call_ref %heap:param0%
+    block $goto (result anyref anyref)
+        block $load (result anyref)
+            try_table (catch $biwa.scene_goto $goto) (catch $biwa.scene_load $load)
+                local.get 1
+                local.get 0
+                call_ref %heap:param0%
+                global.set $biwa.caught_a
+                i32.const 0
+                return
+            end
+            unreachable
+        end
         global.set $biwa.caught_a
-        i32.const 0
+        i32.const 2
         return
-      end
-      unreachable
     end
+    global.set $biwa.caught_b
     global.set $biwa.caught_a
-    i32.const 2
-    return
-  end
-  global.set $biwa.caught_b
-  global.set $biwa.caught_a
-  i32.const 1
+    i32.const 1
 }}
 
 [[native(arch="wasm")]]
 fn caught_game[S]() -> Game[S] {{
-  global.get $biwa.caught_a
-  ref.cast %ret%
+    global.get $biwa.caught_a
+    ref.cast %ret%
 }}
 
 [[native(arch="wasm")]]
 fn caught_scene[S]() -> Scene[S] {{
-  global.get $biwa.caught_b
-  ref.cast %ret%
+    global.get $biwa.caught_b
+    ref.cast %ret%
 }}

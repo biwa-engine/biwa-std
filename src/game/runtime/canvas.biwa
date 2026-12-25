@@ -58,18 +58,18 @@ fn sys_canvas_object_create(
     canvas_ui_id: Uint, path_ptr: Uint, path_len: Uint, parent: Uint, z_index: Int,
     x: Float, y: Float, w: Float, h: Float, alpha: Float, theta: Float,
 ) -> Uint {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  local.get 4
-  local.get 5
-  local.get 6
-  local.get 7
-  local.get 8
-  local.get 9
-  local.get 10
-  call $sys_canvas_object_create
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    local.get 6
+    local.get 7
+    local.get 8
+    local.get 9
+    local.get 10
+    call $sys_canvas_object_create
 }}
 
 fn alpha_value(alpha: Alpha) -> Float {
@@ -102,17 +102,17 @@ fn sys_canvas_color_create(
     canvas_ui_id: Uint, parent: Uint, z_index: Int,
     x: Float, y: Float, w: Float, h: Float, alpha: Float, theta: Float, rgb: Uint,
 ) -> Uint {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  local.get 4
-  local.get 5
-  local.get 6
-  local.get 7
-  local.get 8
-  local.get 9
-  call $sys_canvas_color_create
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    local.get 6
+    local.get 7
+    local.get 8
+    local.get 9
+    call $sys_canvas_color_create
 }}
 
 // 色の不透明度は面の不透明度 (`alpha`) に掛ける。
@@ -130,14 +130,14 @@ pub(package) fn canvas_color_create(
 fn sys_canvas_group_create(
     canvas_ui_id: Uint, parent: Uint, z_index: Int, x: Float, y: Float, alpha: Float, theta: Float,
 ) -> Uint {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  local.get 4
-  local.get 5
-  local.get 6
-  call $sys_canvas_group_create
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    local.get 6
+    call $sys_canvas_group_create
 }}
 
 pub(package) fn canvas_group_create(canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: Cx, y: Cy) -> CanvasObjectId {
@@ -147,9 +147,9 @@ pub(package) fn canvas_group_create(canvas: CanvasHandle, parent: Option[CanvasO
 
 [[native(arch="wasm")]]
 fn sys_canvas_object_set_blend(id: Uint, blend: Uint) {{
-  local.get 0
-  local.get 1
-  call $sys_canvas_object_set_blend
+    local.get 0
+    local.get 1
+    call $sys_canvas_object_set_blend
 }}
 
 pub(package) fn canvas_object_set_blend(id: CanvasObjectId, blend: Blend) {
@@ -167,9 +167,9 @@ pub(package) fn canvas_object_set_blend(id: CanvasObjectId, blend: Blend) {
 // 完全に透明にしただけでは資源は解放されない。消えるアニメーションを出したあとは、その終わりに合わせてこれを呼ぶ。
 [[native(arch="wasm")]]
 fn sys_canvas_object_delete(id: Uint, after: Uint) {{
-  local.get 0
-  local.get 1
-  call $sys_canvas_object_delete
+    local.get 0
+    local.get 1
+    call $sys_canvas_object_delete
 }}
 
 pub(package) fn canvas_object_delete(id: CanvasObjectId, after: Duration) {
@@ -180,8 +180,8 @@ pub(package) fn canvas_object_delete(id: CanvasObjectId, after: Duration) {
 // 転換のために写し取った画面は残る (消した後の canvas が転換の後の画面になる)。
 [[native(arch="wasm")]]
 fn sys_canvas_clear(canvas_ui_id: Uint) {{
-  local.get 0
-  call $sys_canvas_clear
+    local.get 0
+    call $sys_canvas_clear
 }}
 
 pub(package) fn canvas_clear(canvas: UiId) {
@@ -196,21 +196,21 @@ pub(package) fn canvas_clear(canvas: UiId) {
 fn sys_canvas_animation_attach(
     id: Uint, param: Uint, composite: Uint, expr: Uint, after: Uint, duration: Int, flags: Uint,
 ) -> Uint {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  local.get 4
-  local.get 5
-  local.get 6
-  call $sys_canvas_animation_attach
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    local.get 6
+    call $sys_canvas_animation_attach
 }}
 
 // アニメーションをすぐ止める。
 [[native(arch="wasm")]]
 fn sys_canvas_animation_detach(handle: Uint) {{
-  local.get 0
-  call $sys_canvas_animation_detach
+    local.get 0
+    call $sys_canvas_animation_detach
 }}
 
 fn clear_on_fire() -> Uint { 1 }
@@ -357,20 +357,20 @@ pub(package) fn canvas_object_add_theta_transition(id: CanvasObjectId, transitio
 // 今の canvas を写し取り、転換が終わるまで写しを描く。すでに写し取っていれば何もしない。
 [[native(arch="wasm")]]
 fn sys_canvas_transition_freeze(canvas_ui_id: Uint) {{
-  local.get 0
-  call $sys_canvas_transition_freeze
+    local.get 0
+    call $sys_canvas_transition_freeze
 }}
 
 // 次の発火で始める転換。kind: 0 クロスフェード・1 ワイプ (param は向き)・2 ルール画像 (param はぼかし)。
 [[native(arch="wasm")]]
 fn sys_canvas_transition_add(canvas_ui_id: Uint, kind: Uint, rule_ptr: Uint, rule_len: Uint, param: Float, duration: Uint) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  local.get 4
-  local.get 5
-  call $sys_canvas_transition_add
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    call $sys_canvas_transition_add
 }}
 
 pub(package) fn canvas_transition_freeze(canvas: CanvasHandle) {

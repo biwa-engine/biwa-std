@@ -33,8 +33,8 @@ import package::game::runtime::font::font_raw;
 // 積んで直ちに返る syscall なので、この呼び出しは待たない。
 [[native(arch="wasm")]]
 fn sys_ui_create(kind: Uint) -> Uint {{
-  local.get 0
-  call $sys_ui_create
+    local.get 0
+    call $sys_ui_create
 }}
 
 // Element の種類ごとの番号 (`ElementKind`)。
@@ -121,26 +121,26 @@ fn sys_ui_set_property(
     val_i1: Int, val_i2: Int,
     val_f: Float,
 ) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  local.get 4
-  local.get 5
-  local.get 6
-  local.get 7
-  local.get 8
-  local.get 9
-  call $sys_ui_set_property
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    local.get 6
+    local.get 7
+    local.get 8
+    local.get 9
+    call $sys_ui_set_property
 }}
 
 // std が持つ状態 (focus・disabled・checked) を付け外しする (ABI 10)。hover と active はランタイムが付ける。
 [[native(arch="wasm")]]
 fn sys_ui_set_state(ui_id: Uint, state: Uint, on: Uint) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  call $sys_ui_set_state
+    local.get 0
+    local.get 1
+    local.get 2
+    call $sys_ui_set_state
 }}
 
 // 状態のビット。番号はエンジンとの取り決めで、ここにしか書かない。
@@ -178,9 +178,9 @@ pub(package) fn ui_set_state(ui: UiId, state: UiState, on: Bool) {
 // 持てないなら子はツリーから削除される (`docs/ui-api.md` の Syscall 節)。
 [[native(arch="wasm")]]
 fn sys_ui_push_child(parent: Uint, child: Uint) {{
-  local.get 0
-  local.get 1
-  call $sys_ui_push_child
+    local.get 0
+    local.get 1
+    call $sys_ui_push_child
 }}
 
 pub(package) fn ui_push_child(parent: UiId, child: UiId) {
@@ -190,8 +190,8 @@ pub(package) fn ui_push_child(parent: UiId, child: UiId) {
 // Element を子孫ごと木から外して捨てる (ABI 9)。捨てた ui_id はもう使えない。
 [[native(arch="wasm")]]
 fn sys_ui_delete(ui: Uint) {{
-  local.get 0
-  call $sys_ui_delete
+    local.get 0
+    call $sys_ui_delete
 }}
 
 pub(package) fn ui_delete(ui: UiId) {

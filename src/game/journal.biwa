@@ -611,14 +611,14 @@ pub(package) fn throw_load(save: SaveFile) {
 
 [[native(arch="wasm")]]
 fn throw_load_raw(save: SaveFile) {{
-  local.get 0
-  throw $biwa.scene_load
+    local.get 0
+    throw $biwa.scene_load
 }}
 
 [[native(arch="wasm")]]
 pub(package) fn caught_save() -> SaveFile {{
-  global.get $biwa.caught_a
-  ref.cast %ret%
+    global.get $biwa.caught_a
+    ref.cast %ret%
 }}
 
 // ---- チェックポイントでの待ち (中断中の UI) ----
