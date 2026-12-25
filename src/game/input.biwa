@@ -27,11 +27,19 @@ pub enum MouseButton {
 
 impl MouseButton {
   pub(package) fn from_raw(raw: Uint) -> Self {
-    if raw == 0 { MouseButton::Left } else {
-    if raw == 1 { MouseButton::Middle } else {
-    if raw == 2 { MouseButton::Right } else {
-    if raw == 3 { MouseButton::Back } else {
-    if raw == 4 { MouseButton::Forward } else { MouseButton::Other(raw) } } } } }
+    if raw == 0 {
+      MouseButton::Left
+    } else if raw == 1 {
+      MouseButton::Middle
+    } else if raw == 2 {
+      MouseButton::Right
+    } else if raw == 3 {
+      MouseButton::Back
+    } else if raw == 4 {
+      MouseButton::Forward
+    } else {
+      MouseButton::Other(raw)
+    }
   }
 
   pub(package) fn raw(self) -> Uint {

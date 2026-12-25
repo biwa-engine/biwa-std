@@ -141,10 +141,17 @@ pub(package) fn timeline_wait_event(timeout: Option[Duration], mask: Uint) -> Ev
 
 // 修飾キーのビット (shift 1・ctrl 2・alt 4・meta 8)。左右どちらも同じ。0 なら修飾キーではない。
 fn modifier_bit(hid: Uint) -> Uint {
-  if hid == 225 || hid == 229 { 1 } else {
-  if hid == 224 || hid == 228 { 2 } else {
-  if hid == 226 || hid == 230 { 4 } else {
-  if hid == 227 || hid == 231 { 8 } else { 0 } } } }
+  if hid == 225 || hid == 229 {
+    1
+  } else if hid == 224 || hid == 228 {
+    2
+  } else if hid == 226 || hid == 230 {
+    4
+  } else if hid == 227 || hid == 231 {
+    8
+  } else {
+    0
+  }
 }
 
 fn track_modifier(hid: Uint, down: Bool) {
