@@ -23,66 +23,66 @@ import package::game::runtime;
 // Page はすべて Window の下に重ねて置かれ、std が見せる・隠す (ランタイムは Page を知らない)。
 // ゲームの実行中に見せた Page は、ゲームの画面 (ScenePage) の手前に重なる。
 pub struct Page {
-  name: String,
-  children: Vec[UiElement],
-  background: Option[Background],
-  id: Option[String],
-  on_load: Option[fn(WindowHandle)],
+    name: String,
+    children: Vec[UiElement],
+    background: Option[Background],
+    id: Option[String],
+    on_load: Option[fn(WindowHandle)],
 }
 
 impl Page {
-  // `name` は `load_page` で使う名前。同じ Window の中で重ならないこと。
-  pub fn new(name: String, children: UiElement...) -> Self {
-    Self {
-      name = name,
-      children = Vec::vec(children...),
-      background = None,
-      id = None,
-      on_load = None,
+    // `name` は `load_page` で使う名前。同じ Window の中で重ならないこと。
+    pub fn new(name: String, children: UiElement...) -> Self {
+        Self {
+            name = name,
+            children = Vec::vec(children...),
+            background = None,
+            id = None,
+            on_load = None,
+        }
     }
-  }
 
 
-  // すべての Element が持てる任意の識別子。
-  pub fn id(self, value: String) -> Self {
-    self.id = Some(value);
-    self
-  }
+    // すべての Element が持てる任意の識別子。
+    pub fn id(self, value: String) -> Self {
+        self.id = Some(value);
+        self
+    }
 
-  pub fn background_color(self, value: Color) -> Self {
-    self.background = Some(Background::Color(value));
-    self
-  }
+    pub fn background_color(self, value: Color) -> Self {
+        self.background = Some(Background::Color(value));
+        self
+    }
 
-  // `background_color` とは排他 (どちらか後に呼んだ方が勝つ)。
-  pub fn background_image(self, value: String) -> Self {
-    self.background = Some(Background::Image(value));
-    self
-  }
+    // `background_color` とは排他 (どちらか後に呼んだ方が勝つ)。
+    pub fn background_image(self, value: String) -> Self {
+        self.background = Some(Background::Image(value));
+        self
+    }
 
-  // この Page を見せたときに呼ぶ関数 (セーブ画面のスロットの見出しを書き直す、など)。
-  pub fn on_load(self, f: fn(WindowHandle)) -> Self {
-    self.on_load = Some(f);
-    self
-  }
+    // この Page を見せたときに呼ぶ関数 (セーブ画面のスロットの見出しを書き直す、など)。
+    pub fn on_load(self, f: fn(WindowHandle)) -> Self {
+        self.on_load = Some(f);
+        self
+    }
 
-  pub(super) fn name(self) -> String {
-    self.name
-  }
+    pub(super) fn name(self) -> String {
+        self.name
+    }
 
-  pub(super) fn load_handler(self) -> Option[fn(WindowHandle)] {
-    self.on_load
-  }
+    pub(super) fn load_handler(self) -> Option[fn(WindowHandle)] {
+        self.on_load
+    }
 
-  // 木を辿って syscall を発行する。隠した状態で作る (見せるのは std の遷移)。
-  pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
-    let id = runtime::ui::ui_create_page();
-    apply_id(id, self.id);
-    reg.add(id, self.id, FALSE);
-    set_visibility(id, FALSE);
-    reg.set_hidden(id, TRUE);
-    apply_background(id, self.background);
-    push_children(id, self.children, reg);
-    id
-  }
+    // 木を辿って syscall を発行する。隠した状態で作る (見せるのは std の遷移)。
+    pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
+        let id = runtime::ui::ui_create_page();
+        apply_id(id, self.id);
+        reg.add(id, self.id, FALSE);
+        set_visibility(id, FALSE);
+        reg.set_hidden(id, TRUE);
+        apply_background(id, self.background);
+        push_children(id, self.children, reg);
+        id
+    }
 }

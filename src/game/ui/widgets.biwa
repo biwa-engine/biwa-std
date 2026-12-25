@@ -40,19 +40,19 @@ import package::game::ui::UiState;
 import package::game::runtime;
 
 fn set(id: UiId, prop: UiProperty) {
-  runtime::ui::ui_set_property(id, prop);
+    runtime::ui::ui_set_property(id, prop);
 }
 
 fn push(reg: UiRegistry, parent: UiId, child: UiId) {
-  reg.set_parent(child, parent);
-  runtime::ui::ui_push_child(parent, child);
+    reg.set_parent(child, parent);
+    runtime::ui::ui_push_child(parent, child);
 }
 
 // 部品の外側の要素を作り、id を付ける。
 fn outer(reg: UiRegistry, id: UiId, name: Option[String]) -> UiId {
-  apply_id(id, name);
-  reg.add(id, name, TRUE);
-  id
+    apply_id(id, name);
+    reg.add(id, name, TRUE);
+    id
 }
 
 // --- 見た目の切り替え -----------------------------------------------------------
@@ -63,235 +63,235 @@ fn outer(reg: UiRegistry, id: UiId, name: Option[String]) -> UiId {
 
 // オンとオフの見た目の組。
 pub(package) struct LookSwitch {
-  on: UiId,
-  off: UiId,
+    on: UiId,
+    off: UiId,
 }
 
 // 入れ物 (Box) を作り、オンとオフの見た目を入れる。
 fn make_switch(reg: UiRegistry, holder: UiId, on_look: UiElement, off_look: UiElement, on: Bool) -> LookSwitch {
-  let on_id = on_look.materialize(reg);
-  let off_id = off_look.materialize(reg);
-  let s = LookSwitch { on = on_id, off = off_id };
-  set_switch(s, on);
-  push(reg, holder, on_id);
-  push(reg, holder, off_id);
-  s
+    let on_id = on_look.materialize(reg);
+    let off_id = off_look.materialize(reg);
+    let s = LookSwitch { on = on_id, off = off_id };
+    set_switch(s, on);
+    push(reg, holder, on_id);
+    push(reg, holder, off_id);
+    s
 }
 
 fn set_switch(s: LookSwitch, on: Bool) {
-  set_shown(s.on, on);
-  set_shown(s.off, !on);
+    set_shown(s.on, on);
+    set_shown(s.off, !on);
 }
 
 // 1 つの見た目を入れた入れ物 (Box)。
 fn holder(reg: UiRegistry, look: UiElement) -> UiId {
-  let id = runtime::ui::ui_create_box();
-  push(reg, id, look.materialize(reg));
-  id
+    let id = runtime::ui::ui_create_box();
+    push(reg, id, look.materialize(reg));
+    id
 }
 
 // チェックボックスの既定の見た目: 直径 `size` の円。オフなら明るい灰色、オンなら青。
 fn default_look(size: UiSize, on: Bool) -> UiElement {
-  if on {
-    circle(size, blue())
-  } else {
-    circle(size, light())
-  }
+    if on {
+        circle(size, blue())
+    } else {
+        circle(size, light())
+    }
 }
 
 // ラジオボタンの既定の見た目: 直径 `size` の明るい円。選ばれていれば、中心に直径 0.6 倍の青い円 (二重円)。
 fn default_radio_look(size: UiSize, on: Bool) -> UiElement {
-  if on {
-    Box::new().
-      width(size).
-      height(size).
-      corner_radius(scaled(size, 0.5)).
-      background_color(light()).
-      align(Align::Center).
-      justify(Justify::Center).
-      child(circle(scaled(size, 0.6), blue())).
-      into()
-  } else {
-    circle(size, light())
-  }
+    if on {
+        Box::new().
+            width(size).
+            height(size).
+            corner_radius(scaled(size, 0.5)).
+            background_color(light()).
+            align(Align::Center).
+            justify(Justify::Center).
+            child(circle(scaled(size, 0.6), blue())).
+            into()
+    } else {
+        circle(size, light())
+    }
 }
 
 // 直径 `size` の円。
 fn circle(size: UiSize, color: Color) -> UiElement {
-  Box::new().width(size).height(size).corner_radius(scaled(size, 0.5)).background_color(color).into()
+    Box::new().width(size).height(size).corner_radius(scaled(size, 0.5)).background_color(color).into()
 }
 
 fn blue() -> Color { Color::new(40, 90, 210, 255) }
 fn light() -> Color { Color::new(240, 240, 240, 255) }
 
 fn scaled(size: UiSize, k: Float) -> UiSize {
-  match size {
-    UiSize::Vw(v) => UiSize::Vw(v * k),
-    UiSize::Vh(v) => UiSize::Vh(v * k),
-    UiSize::Percent(v) => UiSize::Percent(v * k),
-  }
+    match size {
+        UiSize::Vw(v) => UiSize::Vw(v * k),
+        UiSize::Vh(v) => UiSize::Vh(v * k),
+        UiSize::Percent(v) => UiSize::Percent(v * k),
+    }
 }
 
 // --- Checkbox -----------------------------------------------------------------
 
 pub struct Checkbox {
-  checked: Bool,
-  id: Option[String],
-  size: UiSize,
-  on_look: Option[UiElement],
-  off_look: Option[UiElement],
-  on_change: Option[fn(WindowHandle, UiEvent[Bool])],
+    checked: Bool,
+    id: Option[String],
+    size: UiSize,
+    on_look: Option[UiElement],
+    off_look: Option[UiElement],
+    on_change: Option[fn(WindowHandle, UiEvent[Bool])],
 }
 
 impl Checkbox {
-  pub fn new(checked: Bool) -> Self {
-    Self { checked = checked, id = None, size = UiSize::Vh(3.0), on_look = None, off_look = None, on_change = None }
-  }
+    pub fn new(checked: Bool) -> Self {
+        Self { checked = checked, id = None, size = UiSize::Vh(3.0), on_look = None, off_look = None, on_change = None }
+    }
 
-  pub fn id(self, value: String) -> Self { self.id = Some(value); self }
-  // 既定の見た目 (円) の直径 (`on_look` / `off_look` を渡したときは使わない)。
-  pub fn size(self, value: UiSize) -> Self { self.size = value; self }
-  // オンのときの見た目 (Box・Image など)。
-  pub fn on_look(self, value: UiElement) -> Self { self.on_look = Some(value); self }
-  // オフのときの見た目。
-  pub fn off_look(self, value: UiElement) -> Self { self.off_look = Some(value); self }
-  pub fn on_change(self, f: fn(WindowHandle, UiEvent[Bool])) -> Self { self.on_change = Some(f); self }
+    pub fn id(self, value: String) -> Self { self.id = Some(value); self }
+    // 既定の見た目 (円) の直径 (`on_look` / `off_look` を渡したときは使わない)。
+    pub fn size(self, value: UiSize) -> Self { self.size = value; self }
+    // オンのときの見た目 (Box・Image など)。
+    pub fn on_look(self, value: UiElement) -> Self { self.on_look = Some(value); self }
+    // オフのときの見た目。
+    pub fn off_look(self, value: UiElement) -> Self { self.off_look = Some(value); self }
+    pub fn on_change(self, f: fn(WindowHandle, UiEvent[Bool])) -> Self { self.on_change = Some(f); self }
 
-  pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
-    let on_look = match self.on_look { Some(l) => l, None => default_look(self.size, TRUE) };
-    let off_look = match self.off_look { Some(l) => l, None => default_look(self.size, FALSE) };
-    let id = outer(reg, runtime::ui::ui_create_box(), self.id);
-    let looks = make_switch(reg, id, on_look, off_look, self.checked);
-    // 押せる外側の要素に `UiState::Checked` を付ける。
-    runtime::ui::ui_set_state(id, UiState::Checked, self.checked);
-    reg.set_behavior(id, Behavior::Checkbox(CheckboxState {
-      ui = id, checked = self.checked, looks = looks, id = self.id, on_change = self.on_change,
-    }));
-    id
-  }
+    pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
+        let on_look = match self.on_look { Some(l) => l, None => default_look(self.size, TRUE) };
+        let off_look = match self.off_look { Some(l) => l, None => default_look(self.size, FALSE) };
+        let id = outer(reg, runtime::ui::ui_create_box(), self.id);
+        let looks = make_switch(reg, id, on_look, off_look, self.checked);
+        // 押せる外側の要素に `UiState::Checked` を付ける。
+        runtime::ui::ui_set_state(id, UiState::Checked, self.checked);
+        reg.set_behavior(id, Behavior::Checkbox(CheckboxState {
+            ui = id, checked = self.checked, looks = looks, id = self.id, on_change = self.on_change,
+        }));
+        id
+    }
 }
 
 impl Checkbox: Into[UiElement] {
-  fn into(self) -> UiElement { UiElement::Checkbox(self) }
+    fn into(self) -> UiElement { UiElement::Checkbox(self) }
 }
 
 pub(package) struct CheckboxState {
-  ui: UiId,
-  checked: Bool,
-  looks: LookSwitch,
-  id: Option[String],
-  on_change: Option[fn(WindowHandle, UiEvent[Bool])],
+    ui: UiId,
+    checked: Bool,
+    looks: LookSwitch,
+    id: Option[String],
+    on_change: Option[fn(WindowHandle, UiEvent[Bool])],
 }
 
 pub(package) fn toggle(window: WindowHandle, s: CheckboxState) {
-  s.checked = !s.checked;
-  set_switch(s.looks, s.checked);
-  runtime::ui::ui_set_state(s.ui, UiState::Checked, s.checked);
-  match s.on_change {
-    Some(f) => { f(window, ui_event(s.id, s.checked)); },
-    None => {},
-  }
+    s.checked = !s.checked;
+    set_switch(s.looks, s.checked);
+    runtime::ui::ui_set_state(s.ui, UiState::Checked, s.checked);
+    match s.on_change {
+        Some(f) => { f(window, ui_event(s.id, s.checked)); },
+        None => {},
+    }
 }
 
 // 部品の外側の要素にフォントを付ける (中の文字はそれを受け継ぐ)。
 fn set_font(id: UiId, font: Option[Font]) {
-  match font {
-    Some(f) => { set(id, UiProperty::TextFont(f)); },
-    None => {},
-  }
+    match font {
+        Some(f) => { set(id, UiProperty::TextFont(f)); },
+        None => {},
+    }
 }
 
 // --- RadioGroup ---------------------------------------------------------------
 
 pub struct RadioGroup {
-  options: Vec[String],
-  selected: Uint,
-  id: Option[String],
-  text_size: UiSize,
-  text_color: Color,
-  text_font: Option[Font],
-  on_look: Option[UiElement],
-  off_look: Option[UiElement],
-  on_change: Option[fn(WindowHandle, UiEvent[Uint])],
+    options: Vec[String],
+    selected: Uint,
+    id: Option[String],
+    text_size: UiSize,
+    text_color: Color,
+    text_font: Option[Font],
+    on_look: Option[UiElement],
+    off_look: Option[UiElement],
+    on_change: Option[fn(WindowHandle, UiEvent[Uint])],
 }
 
 impl RadioGroup {
-  // `options` の項目を縦に並べる (印と文字)。`selected` は最初に選ばれている項目の番号 (0 から)。
-  pub fn new(options: Vec[String], selected: Uint) -> Self {
-    Self {
-      options = options, selected = selected, id = None,
-      text_size = UiSize::Vh(3.0), text_color = Color::white(), text_font = None,
-      on_look = None, off_look = None, on_change = None,
+    // `options` の項目を縦に並べる (印と文字)。`selected` は最初に選ばれている項目の番号 (0 から)。
+    pub fn new(options: Vec[String], selected: Uint) -> Self {
+        Self {
+            options = options, selected = selected, id = None,
+            text_size = UiSize::Vh(3.0), text_color = Color::white(), text_font = None,
+            on_look = None, off_look = None, on_change = None,
+        }
     }
-  }
 
-  pub fn id(self, value: String) -> Self { self.id = Some(value); self }
-  // 項目の文字の大きさ。既定の印の大きさもこれになる。
-  pub fn text_size(self, value: UiSize) -> Self { self.text_size = value; self }
-  pub fn text_color(self, value: Color) -> Self { self.text_color = value; self }
-  // 項目の文字のフォント。省くと親のもの。
-  pub fn text_font(self, value: Font) -> Self { self.text_font = Some(value); self }
-  // 選ばれている項目の印 (Box・Image など)。項目ごとに作られる。
-  pub fn on_look(self, value: UiElement) -> Self { self.on_look = Some(value); self }
-  // 選ばれていない項目の印。
-  pub fn off_look(self, value: UiElement) -> Self { self.off_look = Some(value); self }
-  pub fn on_change(self, f: fn(WindowHandle, UiEvent[Uint])) -> Self { self.on_change = Some(f); self }
+    pub fn id(self, value: String) -> Self { self.id = Some(value); self }
+    // 項目の文字の大きさ。既定の印の大きさもこれになる。
+    pub fn text_size(self, value: UiSize) -> Self { self.text_size = value; self }
+    pub fn text_color(self, value: Color) -> Self { self.text_color = value; self }
+    // 項目の文字のフォント。省くと親のもの。
+    pub fn text_font(self, value: Font) -> Self { self.text_font = Some(value); self }
+    // 選ばれている項目の印 (Box・Image など)。項目ごとに作られる。
+    pub fn on_look(self, value: UiElement) -> Self { self.on_look = Some(value); self }
+    // 選ばれていない項目の印。
+    pub fn off_look(self, value: UiElement) -> Self { self.off_look = Some(value); self }
+    pub fn on_change(self, f: fn(WindowHandle, UiEvent[Uint])) -> Self { self.on_change = Some(f); self }
 
-  pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
-    let on_look = match self.on_look { Some(l) => l, None => default_radio_look(self.text_size, TRUE) };
-    let off_look = match self.off_look { Some(l) => l, None => default_radio_look(self.text_size, FALSE) };
-    let id = outer(reg, runtime::ui::ui_create_vertical(), self.id);
-    set_font(id, self.text_font);
-    let state = RadioState { selected = self.selected, marks = Vec::new(), rows = Vec::new(), id = self.id, on_change = self.on_change };
-    let i = 0;
-    while i < self.options.len() {
-      let row = runtime::ui::ui_create_horizontal();
-      set(row, UiProperty::MarginBottom(UiSize::Vh(1.0)));
-      let mark = runtime::ui::ui_create_box();
-      state.marks.push(make_switch(reg, mark, on_look, off_look, i == self.selected));
-      let label = runtime::ui::ui_create_box();
-      set(label, UiProperty::Text(self.options.get(i).unwrap()));
-      set(label, UiProperty::TextSize(self.text_size));
-      set(label, UiProperty::TextColor(self.text_color));
-      set(label, UiProperty::MarginLeft(scaled(self.text_size, 0.5)));
-      push(reg, row, mark);
-      push(reg, row, label);
-      reg.set_behavior(row, Behavior::Radio(state, i));
-      // 選ばれている項目 (押せる行) に `UiState::Checked` を付ける。
-      if i == self.selected { runtime::ui::ui_set_state(row, UiState::Checked, TRUE); }
-      state.rows.push(row);
-      push(reg, id, row);
-      i = i + 1;
+    pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
+        let on_look = match self.on_look { Some(l) => l, None => default_radio_look(self.text_size, TRUE) };
+        let off_look = match self.off_look { Some(l) => l, None => default_radio_look(self.text_size, FALSE) };
+        let id = outer(reg, runtime::ui::ui_create_vertical(), self.id);
+        set_font(id, self.text_font);
+        let state = RadioState { selected = self.selected, marks = Vec::new(), rows = Vec::new(), id = self.id, on_change = self.on_change };
+        let i = 0;
+        while i < self.options.len() {
+            let row = runtime::ui::ui_create_horizontal();
+            set(row, UiProperty::MarginBottom(UiSize::Vh(1.0)));
+            let mark = runtime::ui::ui_create_box();
+            state.marks.push(make_switch(reg, mark, on_look, off_look, i == self.selected));
+            let label = runtime::ui::ui_create_box();
+            set(label, UiProperty::Text(self.options.get(i).unwrap()));
+            set(label, UiProperty::TextSize(self.text_size));
+            set(label, UiProperty::TextColor(self.text_color));
+            set(label, UiProperty::MarginLeft(scaled(self.text_size, 0.5)));
+            push(reg, row, mark);
+            push(reg, row, label);
+            reg.set_behavior(row, Behavior::Radio(state, i));
+            // 選ばれている項目 (押せる行) に `UiState::Checked` を付ける。
+            if i == self.selected { runtime::ui::ui_set_state(row, UiState::Checked, TRUE); }
+            state.rows.push(row);
+            push(reg, id, row);
+            i = i + 1;
+        }
+        id
     }
-    id
-  }
 }
 
 impl RadioGroup: Into[UiElement] {
-  fn into(self) -> UiElement { UiElement::RadioGroup(self) }
+    fn into(self) -> UiElement { UiElement::RadioGroup(self) }
 }
 
 pub(package) struct RadioState {
-  selected: Uint,
-  marks: Vec[LookSwitch],
-  // 項目ごとの押せる行。
-  rows: Vec[UiId],
-  id: Option[String],
-  on_change: Option[fn(WindowHandle, UiEvent[Uint])],
+    selected: Uint,
+    marks: Vec[LookSwitch],
+    // 項目ごとの押せる行。
+    rows: Vec[UiId],
+    id: Option[String],
+    on_change: Option[fn(WindowHandle, UiEvent[Uint])],
 }
 
 pub(package) fn select_radio(window: WindowHandle, s: RadioState, index: Uint) {
-  if s.selected != index {
-    set_switch(s.marks.get(s.selected).unwrap(), FALSE);
-    set_switch(s.marks.get(index).unwrap(), TRUE);
-    runtime::ui::ui_set_state(s.rows.get(s.selected).unwrap(), UiState::Checked, FALSE);
-    runtime::ui::ui_set_state(s.rows.get(index).unwrap(), UiState::Checked, TRUE);
-    s.selected = index;
-    match s.on_change {
-      Some(f) => { f(window, ui_event(s.id, index)); },
-      None => {},
+    if s.selected != index {
+        set_switch(s.marks.get(s.selected).unwrap(), FALSE);
+        set_switch(s.marks.get(index).unwrap(), TRUE);
+        runtime::ui::ui_set_state(s.rows.get(s.selected).unwrap(), UiState::Checked, FALSE);
+        runtime::ui::ui_set_state(s.rows.get(index).unwrap(), UiState::Checked, TRUE);
+        s.selected = index;
+        match s.on_change {
+            Some(f) => { f(window, ui_event(s.id, index)); },
+            None => {},
+        }
     }
-  }
 }
 
 // --- Slider -----------------------------------------------------------------
@@ -302,180 +302,180 @@ pub(package) fn select_radio(window: WindowHandle, s: RadioState, index: Uint) {
 // 値は `min` から `max` を `steps` 等分したものになる。
 
 pub struct Slider {
-  min: Float,
-  max: Float,
-  value: Float,
-  steps: Uint,
-  id: Option[String],
-  width: UiSize,
-  height: UiSize,
-  fill_color: Color,
-  empty_color: Color,
-  corner_radius: Option[UiSize],
-  knob: Option[UiElement],
-  knob_width: UiSize,
-  on_change: Option[fn(WindowHandle, UiEvent[Float])],
+    min: Float,
+    max: Float,
+    value: Float,
+    steps: Uint,
+    id: Option[String],
+    width: UiSize,
+    height: UiSize,
+    fill_color: Color,
+    empty_color: Color,
+    corner_radius: Option[UiSize],
+    knob: Option[UiElement],
+    knob_width: UiSize,
+    on_change: Option[fn(WindowHandle, UiEvent[Float])],
 }
 
 impl Slider {
-  pub fn new(min: Float, max: Float, value: Float) -> Self {
-    Self {
-      min = min, max = max, value = value, steps = 20, id = None,
-      width = UiSize::Vw(30.0), height = UiSize::Vh(1.5),
-      fill_color = Color::new(40, 90, 210, 255), empty_color = Color::new(200, 200, 200, 255),
-      corner_radius = None, knob = None, knob_width = UiSize::Vh(3.0), on_change = None,
-    }
-  }
-
-  pub fn id(self, value: String) -> Self { self.id = Some(value); self }
-  // 値の刻みの数 (1 以上)。値は `min` から `max` をこの数で等分したものになる。
-  pub fn steps(self, value: Uint) -> Self { self.steps = value; self }
-  // 帯の幅と高さ (つまみは帯の高さからはみ出してよい)。
-  pub fn width(self, value: UiSize) -> Self { self.width = value; self }
-  pub fn height(self, value: UiSize) -> Self { self.height = value; self }
-  // 塗った部分 (min から今の値まで) と空の部分の色。
-  pub fn fill_color(self, value: Color) -> Self { self.fill_color = value; self }
-  pub fn empty_color(self, value: Color) -> Self { self.empty_color = value; self }
-  // 帯の角丸の半径。
-  pub fn corner_radius(self, value: UiSize) -> Self { self.corner_radius = Some(value); self }
-  // つまみの見た目 (Box・Image など) と、その幅。つまみは今の値の位置に中心を合わせ、帯の縦の中央に置く。省くとつまみは無い。
-  pub fn knob(self, look: UiElement, width: UiSize) -> Self { self.knob = Some(look); self.knob_width = width; self }
-  pub fn on_change(self, f: fn(WindowHandle, UiEvent[Float])) -> Self { self.on_change = Some(f); self }
-
-  pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
-    let id = outer(reg, runtime::ui::ui_create_box(), self.id);
-    set(id, UiProperty::Width(self.width));
-    set(id, UiProperty::Height(self.height));
-    let steps = self.steps;
-    if steps == 0 { steps = 1; }
-    let n = steps as Float;
-    let level: Uint = 0;
-    if self.max > self.min {
-      level = round_level((self.value - self.min) / (self.max - self.min) * n, steps);
-    }
-    let p = percent_of(level, steps);
-    let layers = runtime::ui::ui_create_layers();
-    push(reg, id, layers);
-
-    // 帯: 奥に動かない空の帯 (いっぱいの幅)、手前に塗った帯 (幅は値の割合。いっぱいなら奥とちょうど重なり、0 なら何も描かない)。
-    // どちらも同じ角丸にする。
-    let track = full(runtime::ui::ui_create_box());
-    set(track, UiProperty::BackgroundColor(self.empty_color));
-    let fill = runtime::ui::ui_create_box();
-    set(fill, UiProperty::Width(UiSize::Percent(p)));
-    set(fill, UiProperty::Height(UiSize::Percent(100.0)));
-    set(fill, UiProperty::BackgroundColor(self.fill_color));
-    match self.corner_radius {
-      Some(r) => {
-        set(track, UiProperty::CornerRadius(r, 0));
-        set(fill, UiProperty::CornerRadius(r, 0));
-      },
-      None => {},
-    }
-    push(reg, layers, track);
-    push(reg, layers, fill);
-
-    // つまみ: 帯の左端から値の割合の位置に幅 0 の目印を置き、つまみの中心をそこに合わせる。
-    // 値が min なら帯の左端、max なら右端 (角丸の帯なら弧の一番出っ張ったところ) につまみの中心が来る。
-    // 目印は幅 0 なので、並びの中で縮められて位置がずれることが無い。
-    let anchor: Option[UiId] = None;
-    match self.knob {
-      Some(look) => {
-        let row = full(runtime::ui::ui_create_horizontal());
-        set(row, UiProperty::Align(Align::Center));
-        let a = runtime::ui::ui_create_box();
-        set(a, UiProperty::Width(UiSize::Vw(0.0)));
-        set(a, UiProperty::MarginLeft(UiSize::Percent(p)));
-        let k = holder(reg, look);
-        set(k, UiProperty::MarginLeft(scaled(self.knob_width, -0.5)));
-        set(k, UiProperty::Width(self.knob_width));
-        push(reg, a, k);
-        push(reg, row, a);
-        push(reg, layers, row);
-        anchor = Some(a);
-      },
-      None => {},
+    pub fn new(min: Float, max: Float, value: Float) -> Self {
+        Self {
+            min = min, max = max, value = value, steps = 20, id = None,
+            width = UiSize::Vw(30.0), height = UiSize::Vh(1.5),
+            fill_color = Color::new(40, 90, 210, 255), empty_color = Color::new(200, 200, 200, 255),
+            corner_radius = None, knob = None, knob_width = UiSize::Vh(3.0), on_change = None,
+        }
     }
 
-    // 押す目盛り (いちばん手前)。
-    let state = SliderState {
-      min = self.min, max = self.max, steps = steps, level = level,
-      fill = fill, anchor = anchor, id = self.id, on_change = self.on_change,
-    };
-    let hits = full(runtime::ui::ui_create_horizontal());
-    let i = 0;
-    while i < steps {
-      let segment = runtime::ui::ui_create_box();
-      set(segment, UiProperty::Width(UiSize::Percent(100.0 / n)));
-      set(segment, UiProperty::Height(UiSize::Percent(100.0)));
-      reg.set_behavior(segment, Behavior::Slider(state, i));
-      push(reg, hits, segment);
-      i = i + 1;
+    pub fn id(self, value: String) -> Self { self.id = Some(value); self }
+    // 値の刻みの数 (1 以上)。値は `min` から `max` をこの数で等分したものになる。
+    pub fn steps(self, value: Uint) -> Self { self.steps = value; self }
+    // 帯の幅と高さ (つまみは帯の高さからはみ出してよい)。
+    pub fn width(self, value: UiSize) -> Self { self.width = value; self }
+    pub fn height(self, value: UiSize) -> Self { self.height = value; self }
+    // 塗った部分 (min から今の値まで) と空の部分の色。
+    pub fn fill_color(self, value: Color) -> Self { self.fill_color = value; self }
+    pub fn empty_color(self, value: Color) -> Self { self.empty_color = value; self }
+    // 帯の角丸の半径。
+    pub fn corner_radius(self, value: UiSize) -> Self { self.corner_radius = Some(value); self }
+    // つまみの見た目 (Box・Image など) と、その幅。つまみは今の値の位置に中心を合わせ、帯の縦の中央に置く。省くとつまみは無い。
+    pub fn knob(self, look: UiElement, width: UiSize) -> Self { self.knob = Some(look); self.knob_width = width; self }
+    pub fn on_change(self, f: fn(WindowHandle, UiEvent[Float])) -> Self { self.on_change = Some(f); self }
+
+    pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
+        let id = outer(reg, runtime::ui::ui_create_box(), self.id);
+        set(id, UiProperty::Width(self.width));
+        set(id, UiProperty::Height(self.height));
+        let steps = self.steps;
+        if steps == 0 { steps = 1; }
+        let n = steps as Float;
+        let level: Uint = 0;
+        if self.max > self.min {
+            level = round_level((self.value - self.min) / (self.max - self.min) * n, steps);
+        }
+        let p = percent_of(level, steps);
+        let layers = runtime::ui::ui_create_layers();
+        push(reg, id, layers);
+
+        // 帯: 奥に動かない空の帯 (いっぱいの幅)、手前に塗った帯 (幅は値の割合。いっぱいなら奥とちょうど重なり、0 なら何も描かない)。
+        // どちらも同じ角丸にする。
+        let track = full(runtime::ui::ui_create_box());
+        set(track, UiProperty::BackgroundColor(self.empty_color));
+        let fill = runtime::ui::ui_create_box();
+        set(fill, UiProperty::Width(UiSize::Percent(p)));
+        set(fill, UiProperty::Height(UiSize::Percent(100.0)));
+        set(fill, UiProperty::BackgroundColor(self.fill_color));
+        match self.corner_radius {
+            Some(r) => {
+                set(track, UiProperty::CornerRadius(r, 0));
+                set(fill, UiProperty::CornerRadius(r, 0));
+            },
+            None => {},
+        }
+        push(reg, layers, track);
+        push(reg, layers, fill);
+
+        // つまみ: 帯の左端から値の割合の位置に幅 0 の目印を置き、つまみの中心をそこに合わせる。
+        // 値が min なら帯の左端、max なら右端 (角丸の帯なら弧の一番出っ張ったところ) につまみの中心が来る。
+        // 目印は幅 0 なので、並びの中で縮められて位置がずれることが無い。
+        let anchor: Option[UiId] = None;
+        match self.knob {
+            Some(look) => {
+                let row = full(runtime::ui::ui_create_horizontal());
+                set(row, UiProperty::Align(Align::Center));
+                let a = runtime::ui::ui_create_box();
+                set(a, UiProperty::Width(UiSize::Vw(0.0)));
+                set(a, UiProperty::MarginLeft(UiSize::Percent(p)));
+                let k = holder(reg, look);
+                set(k, UiProperty::MarginLeft(scaled(self.knob_width, -0.5)));
+                set(k, UiProperty::Width(self.knob_width));
+                push(reg, a, k);
+                push(reg, row, a);
+                push(reg, layers, row);
+                anchor = Some(a);
+            },
+            None => {},
+        }
+
+        // 押す目盛り (いちばん手前)。
+        let state = SliderState {
+            min = self.min, max = self.max, steps = steps, level = level,
+            fill = fill, anchor = anchor, id = self.id, on_change = self.on_change,
+        };
+        let hits = full(runtime::ui::ui_create_horizontal());
+        let i = 0;
+        while i < steps {
+            let segment = runtime::ui::ui_create_box();
+            set(segment, UiProperty::Width(UiSize::Percent(100.0 / n)));
+            set(segment, UiProperty::Height(UiSize::Percent(100.0)));
+            reg.set_behavior(segment, Behavior::Slider(state, i));
+            push(reg, hits, segment);
+            i = i + 1;
+        }
+        push(reg, layers, hits);
+        id
     }
-    push(reg, layers, hits);
-    id
-  }
 }
 
 impl Slider: Into[UiElement] {
-  fn into(self) -> UiElement { UiElement::Slider(self) }
+    fn into(self) -> UiElement { UiElement::Slider(self) }
 }
 
 // 親いっぱいの大きさにする。
 fn full(id: UiId) -> UiId {
-  set(id, UiProperty::Width(UiSize::Percent(100.0)));
-  set(id, UiProperty::Height(UiSize::Percent(100.0)));
-  id
+    set(id, UiProperty::Width(UiSize::Percent(100.0)));
+    set(id, UiProperty::Height(UiSize::Percent(100.0)));
+    id
 }
 
 fn percent_of(level: Uint, steps: Uint) -> Float {
-  level as Float * 100.0 / steps as Float
+    level as Float * 100.0 / steps as Float
 }
 
 pub(package) struct SliderState {
-  min: Float,
-  max: Float,
-  steps: Uint,
-  // 今の刻み (0〜steps)。
-  level: Uint,
-  // 塗った帯。
-  fill: UiId,
-  // つまみの位置の目印 (つまみがあるとき)。
-  anchor: Option[UiId],
-  id: Option[String],
-  on_change: Option[fn(WindowHandle, UiEvent[Float])],
+    min: Float,
+    max: Float,
+    steps: Uint,
+    // 今の刻み (0〜steps)。
+    level: Uint,
+    // 塗った帯。
+    fill: UiId,
+    // つまみの位置の目印 (つまみがあるとき)。
+    anchor: Option[UiId],
+    id: Option[String],
+    on_change: Option[fn(WindowHandle, UiEvent[Float])],
 }
 
 // `v` (刻みの単位) を四捨五入して 0〜steps に収める。
 fn round_level(v: Float, steps: Uint) -> Uint {
-  if v <= 0.0 {
-    0
-  } else {
-    let k = (v + 0.5) as Uint;
-    if k > steps { steps } else { k }
-  }
+    if v <= 0.0 {
+        0
+    } else {
+        let k = (v + 0.5) as Uint;
+        if k > steps { steps } else { k }
+    }
 }
 
 // `index` 番目の目盛りの中の `x` (-50〜50。外にも出る) をつかんでいる。
 pub(package) fn slide(window: WindowHandle, s: SliderState, index: Uint, x: Cx) {
-  let fx: Float = x.into();
-  // 目盛りの単位での、全体の中の位置。
-  let pos = index as Float + 0.5 + fx / 100.0;
-  let level = round_level(pos, s.steps);
-  if level != s.level {
-    s.level = level;
-    let p = percent_of(level, s.steps);
-    set(s.fill, UiProperty::Width(UiSize::Percent(p)));
-    match s.anchor {
-      Some(a) => { set(a, UiProperty::MarginLeft(UiSize::Percent(p))); },
-      None => {},
+    let fx: Float = x.into();
+    // 目盛りの単位での、全体の中の位置。
+    let pos = index as Float + 0.5 + fx / 100.0;
+    let level = round_level(pos, s.steps);
+    if level != s.level {
+        s.level = level;
+        let p = percent_of(level, s.steps);
+        set(s.fill, UiProperty::Width(UiSize::Percent(p)));
+        match s.anchor {
+            Some(a) => { set(a, UiProperty::MarginLeft(UiSize::Percent(p))); },
+            None => {},
+        }
+        let value = s.min + (s.max - s.min) * level as Float / s.steps as Float;
+        match s.on_change {
+            Some(f) => { f(window, ui_event(s.id, value)); },
+            None => {},
+        }
     }
-    let value = s.min + (s.max - s.min) * level as Float / s.steps as Float;
-    match s.on_change {
-      Some(f) => { f(window, ui_event(s.id, value)); },
-      None => {},
-    }
-  }
 }
 
 // --- NumberInput --------------------------------------------------------------
@@ -484,113 +484,113 @@ pub(package) fn slide(window: WindowHandle, s: SliderState, index: Uint, x: Cx) 
 // (キーボードで数字を入れるのは、文字の入力 (IME) を足した後)
 
 pub struct NumberInput {
-  value: Int,
-  min: Int,
-  max: Int,
-  step: Int,
-  id: Option[String],
-  text_size: UiSize,
-  text_color: Color,
-  text_font: Option[Font],
-  button_color: Color,
-  value_width: Option[UiSize],
-  minus_look: Option[UiElement],
-  plus_look: Option[UiElement],
-  on_change: Option[fn(WindowHandle, UiEvent[Int])],
+    value: Int,
+    min: Int,
+    max: Int,
+    step: Int,
+    id: Option[String],
+    text_size: UiSize,
+    text_color: Color,
+    text_font: Option[Font],
+    button_color: Color,
+    value_width: Option[UiSize],
+    minus_look: Option[UiElement],
+    plus_look: Option[UiElement],
+    on_change: Option[fn(WindowHandle, UiEvent[Int])],
 }
 
 impl NumberInput {
-  // `min`〜`max` の整数。`-` / `+` で `step` (既定 1) ずつ変わる。
-  pub fn new(value: Int, min: Int, max: Int) -> Self {
-    Self {
-      value = value, min = min, max = max, step = 1, id = None,
-      text_size = UiSize::Vh(3.0), text_color = Color::white(), text_font = None, button_color = Color::new(80, 80, 120, 255),
-      value_width = None, minus_look = None, plus_look = None, on_change = None,
+    // `min`〜`max` の整数。`-` / `+` で `step` (既定 1) ずつ変わる。
+    pub fn new(value: Int, min: Int, max: Int) -> Self {
+        Self {
+            value = value, min = min, max = max, step = 1, id = None,
+            text_size = UiSize::Vh(3.0), text_color = Color::white(), text_font = None, button_color = Color::new(80, 80, 120, 255),
+            value_width = None, minus_look = None, plus_look = None, on_change = None,
+        }
     }
-  }
 
-  pub fn id(self, value: String) -> Self { self.id = Some(value); self }
-  pub fn step(self, value: Int) -> Self { self.step = value; self }
-  // 値の文字の大きさと色 (既定のボタンの文字にも使う)。
-  pub fn text_size(self, value: UiSize) -> Self { self.text_size = value; self }
-  pub fn text_color(self, value: Color) -> Self { self.text_color = value; self }
-  // 値と既定のボタンの文字のフォント。省くと親のもの。
-  pub fn text_font(self, value: Font) -> Self { self.text_font = Some(value); self }
-  // 既定のボタンの背景の色。
-  pub fn button_color(self, value: Color) -> Self { self.button_color = value; self }
-  // 値の欄の幅 (桁が変わっても並びが動かないように)。省くと値の文字の幅。
-  pub fn value_width(self, value: UiSize) -> Self { self.value_width = Some(value); self }
-  // `-` / `+` のボタンの見た目 (Box・Image など)。
-  pub fn minus_look(self, value: UiElement) -> Self { self.minus_look = Some(value); self }
-  pub fn plus_look(self, value: UiElement) -> Self { self.plus_look = Some(value); self }
-  pub fn on_change(self, f: fn(WindowHandle, UiEvent[Int])) -> Self { self.on_change = Some(f); self }
+    pub fn id(self, value: String) -> Self { self.id = Some(value); self }
+    pub fn step(self, value: Int) -> Self { self.step = value; self }
+    // 値の文字の大きさと色 (既定のボタンの文字にも使う)。
+    pub fn text_size(self, value: UiSize) -> Self { self.text_size = value; self }
+    pub fn text_color(self, value: Color) -> Self { self.text_color = value; self }
+    // 値と既定のボタンの文字のフォント。省くと親のもの。
+    pub fn text_font(self, value: Font) -> Self { self.text_font = Some(value); self }
+    // 既定のボタンの背景の色。
+    pub fn button_color(self, value: Color) -> Self { self.button_color = value; self }
+    // 値の欄の幅 (桁が変わっても並びが動かないように)。省くと値の文字の幅。
+    pub fn value_width(self, value: UiSize) -> Self { self.value_width = Some(value); self }
+    // `-` / `+` のボタンの見た目 (Box・Image など)。
+    pub fn minus_look(self, value: UiElement) -> Self { self.minus_look = Some(value); self }
+    pub fn plus_look(self, value: UiElement) -> Self { self.plus_look = Some(value); self }
+    pub fn on_change(self, f: fn(WindowHandle, UiEvent[Int])) -> Self { self.on_change = Some(f); self }
 
-  pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
-    let id = outer(reg, runtime::ui::ui_create_horizontal(), self.id);
-    set(id, UiProperty::Align(Align::Center));
-    set_font(id, self.text_font);
-    let label = runtime::ui::ui_create_box();
-    set(label, UiProperty::Text(int_to_string(self.value)));
-    set(label, UiProperty::TextSize(self.text_size));
-    set(label, UiProperty::TextColor(self.text_color));
-    set(label, UiProperty::TextAlign(TextAlign::Center));
-    set(label, UiProperty::PaddingLeft(scaled(self.text_size, 0.5)));
-    set(label, UiProperty::PaddingRight(scaled(self.text_size, 0.5)));
-    match self.value_width {
-      Some(w) => { set(label, UiProperty::Width(w)); },
-      None => {},
+    pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
+        let id = outer(reg, runtime::ui::ui_create_horizontal(), self.id);
+        set(id, UiProperty::Align(Align::Center));
+        set_font(id, self.text_font);
+        let label = runtime::ui::ui_create_box();
+        set(label, UiProperty::Text(int_to_string(self.value)));
+        set(label, UiProperty::TextSize(self.text_size));
+        set(label, UiProperty::TextColor(self.text_color));
+        set(label, UiProperty::TextAlign(TextAlign::Center));
+        set(label, UiProperty::PaddingLeft(scaled(self.text_size, 0.5)));
+        set(label, UiProperty::PaddingRight(scaled(self.text_size, 0.5)));
+        match self.value_width {
+            Some(w) => { set(label, UiProperty::Width(w)); },
+            None => {},
+        }
+        let state = NumberState {
+            value = self.value, min = self.min, max = self.max, label = label, id = self.id, on_change = self.on_change,
+        };
+        let minus = match self.minus_look { Some(l) => l, None => self.default_button("-") };
+        let plus = match self.plus_look { Some(l) => l, None => self.default_button("+") };
+        let minus_id = holder(reg, minus);
+        reg.set_behavior(minus_id, Behavior::Number(state, 0 - self.step));
+        let plus_id = holder(reg, plus);
+        reg.set_behavior(plus_id, Behavior::Number(state, self.step));
+        push(reg, id, minus_id);
+        push(reg, id, label);
+        push(reg, id, plus_id);
+        id
     }
-    let state = NumberState {
-      value = self.value, min = self.min, max = self.max, label = label, id = self.id, on_change = self.on_change,
-    };
-    let minus = match self.minus_look { Some(l) => l, None => self.default_button("-") };
-    let plus = match self.plus_look { Some(l) => l, None => self.default_button("+") };
-    let minus_id = holder(reg, minus);
-    reg.set_behavior(minus_id, Behavior::Number(state, 0 - self.step));
-    let plus_id = holder(reg, plus);
-    reg.set_behavior(plus_id, Behavior::Number(state, self.step));
-    push(reg, id, minus_id);
-    push(reg, id, label);
-    push(reg, id, plus_id);
-    id
-  }
 
-  fn default_button(self, text: String) -> UiElement {
-    Box::new().
-      width(scaled(self.text_size, 1.5)).
-      background_color(self.button_color).
-      corner_radius(scaled(self.text_size, 0.2)).
-      text(text).
-      text_size(self.text_size).
-      text_color(self.text_color).
-      text_align(TextAlign::Center).
-      into()
-  }
+    fn default_button(self, text: String) -> UiElement {
+        Box::new().
+            width(scaled(self.text_size, 1.5)).
+            background_color(self.button_color).
+            corner_radius(scaled(self.text_size, 0.2)).
+            text(text).
+            text_size(self.text_size).
+            text_color(self.text_color).
+            text_align(TextAlign::Center).
+            into()
+    }
 }
 
 impl NumberInput: Into[UiElement] {
-  fn into(self) -> UiElement { UiElement::NumberInput(self) }
+    fn into(self) -> UiElement { UiElement::NumberInput(self) }
 }
 
 pub(package) struct NumberState {
-  value: Int,
-  min: Int,
-  max: Int,
-  label: UiId,
-  id: Option[String],
-  on_change: Option[fn(WindowHandle, UiEvent[Int])],
+    value: Int,
+    min: Int,
+    max: Int,
+    label: UiId,
+    id: Option[String],
+    on_change: Option[fn(WindowHandle, UiEvent[Int])],
 }
 
 pub(package) fn step(window: WindowHandle, s: NumberState, delta: Int) {
-  let v = s.value + delta;
-  if v < s.min { v = s.min; }
-  if v > s.max { v = s.max; }
-  if v != s.value {
-    s.value = v;
-    set(s.label, UiProperty::Text(int_to_string(v)));
-    match s.on_change {
-      Some(f) => { f(window, ui_event(s.id, v)); },
-      None => {},
+    let v = s.value + delta;
+    if v < s.min { v = s.min; }
+    if v > s.max { v = s.max; }
+    if v != s.value {
+        s.value = v;
+        set(s.label, UiProperty::Text(int_to_string(v)));
+        match s.on_change {
+            Some(f) => { f(window, ui_event(s.id, v)); },
+            None => {},
+        }
     }
-  }
 }

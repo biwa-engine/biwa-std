@@ -22,42 +22,42 @@ import package::game::journal::SaveFile;
 
 // 実行中のゲームのバックログ (`WindowHandle::backlog`)。
 pub struct Backlog {
-  window: WindowHandle,
+    window: WindowHandle,
 }
 
 impl Backlog {
-  pub(package) fn new(window: WindowHandle) -> Self {
-    Self { window = window }
-  }
+    pub(package) fn new(window: WindowHandle) -> Self {
+        Self { window = window }
+    }
 
-  // 通ったチェックポイント。古いほうから並ぶ。今待っているチェックポイントは入らない。ゲームの外では空。
-  //
-  // 残す数は `DeveloperConfig::with_backlog_limit` で決まる。ロードすると、ロードした scene の先頭から
-  // 数え直す (それより前のチェックポイントはセーブに書かない)。
-  pub fn entries(self) -> Vec[BacklogEntry] {
-    self.window.session().backlog_entries()
-  }
+    // 通ったチェックポイント。古いほうから並ぶ。今待っているチェックポイントは入らない。ゲームの外では空。
+    //
+    // 残す数は `DeveloperConfig::with_backlog_limit` で決まる。ロードすると、ロードした scene の先頭から
+    // 数え直す (それより前のチェックポイントはセーブに書かない)。
+    pub fn entries(self) -> Vec[BacklogEntry] {
+        self.window.session().backlog_entries()
+    }
 }
 
 // バックログのチェックポイント 1 つ。
 pub struct BacklogEntry {
-  record: CheckpointRecord,
-  resume: SaveFile,
+    record: CheckpointRecord,
+    resume: SaveFile,
 }
 
 impl BacklogEntry {
-  pub(package) fn new(record: CheckpointRecord, resume: SaveFile) -> Self {
-    Self { record = record, resume = resume }
-  }
+    pub(package) fn new(record: CheckpointRecord, resume: SaveFile) -> Self {
+        Self { record = record, resume = resume }
+    }
 
-  // そのチェックポイントの記録。選択肢なら、選んだ番号 (`chosen`) も入る。
-  pub fn record(self) -> CheckpointRecord {
-    self.record
-  }
+    // そのチェックポイントの記録。選択肢なら、選んだ番号 (`chosen`) も入る。
+    pub fn record(self) -> CheckpointRecord {
+        self.record
+    }
 
-  // そのチェックポイントから再開するためのセーブ。`window.load_scene_page(Some(..))` に渡すと、そこまで戻る
-  // (ロードと同じく、その scene の先頭から早送りで再実行する)。選択肢なら、選ぶところに戻る。
-  pub fn resume_point(self) -> SaveData {
-    SaveData::new(self.resume)
-  }
+    // そのチェックポイントから再開するためのセーブ。`window.load_scene_page(Some(..))` に渡すと、そこまで戻る
+    // (ロードと同じく、その scene の先頭から早送りで再実行する)。選択肢なら、選ぶところに戻る。
+    pub fn resume_point(self) -> SaveData {
+        SaveData::new(self.resume)
+    }
 }

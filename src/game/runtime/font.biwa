@@ -16,35 +16,35 @@ import package::game::font::FontSource;
 import package::game::font::GenericFontFamily;
 
 pub(package) fn font_raw(font: Font) -> String {
-  let families = font.families();
-  let out = "";
-  let i = 0;
-  while i < families.len() {
-    if i > 0 {
-      out = out.concat("\n");
-    }
-    match families.get(i).unwrap().source() {
-      FontSource::Files(paths) => {
-        out = out.concat("files");
-        let j = 0;
-        while j < paths.len() {
-          out = out.concat("\t").concat(paths.get(j).unwrap());
-          j = j + 1;
+    let families = font.families();
+    let out = "";
+    let i = 0;
+    while i < families.len() {
+        if i > 0 {
+            out = out.concat("\n");
         }
-      },
-      FontSource::Generic(g) => {
-        out = out.concat("generic\t").concat(generic_raw(g));
-      },
+        match families.get(i).unwrap().source() {
+            FontSource::Files(paths) => {
+                out = out.concat("files");
+                let j = 0;
+                while j < paths.len() {
+                    out = out.concat("\t").concat(paths.get(j).unwrap());
+                    j = j + 1;
+                }
+            },
+            FontSource::Generic(g) => {
+                out = out.concat("generic\t").concat(generic_raw(g));
+            },
+        }
+        i = i + 1;
     }
-    i = i + 1;
-  }
-  out
+    out
 }
 
 fn generic_raw(g: GenericFontFamily) -> String {
-  match g {
-    GenericFontFamily::Serif => "serif",
-    GenericFontFamily::SansSerif => "sans-serif",
-    GenericFontFamily::Monospace => "monospace",
-  }
+    match g {
+        GenericFontFamily::Serif => "serif",
+        GenericFontFamily::SansSerif => "sans-serif",
+        GenericFontFamily::Monospace => "monospace",
+    }
 }

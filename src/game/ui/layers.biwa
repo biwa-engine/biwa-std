@@ -18,37 +18,37 @@ import package::game::runtime;
 // (`Layers::new(下, 上)`)。背景の Canvas の上にメッセージ枠を重ねる、
 // といった用途に使う。
 pub struct Layers {
-  children: Vec[UiElement],
-  id: Option[String],
+    children: Vec[UiElement],
+    id: Option[String],
 }
 
 impl Layers {
-  // 先頭が一番下のレイヤーになる。
-  pub fn new(children: UiElement...) -> Self {
-    Self { children = Vec::vec(children...), id = None }
-  }
+    // 先頭が一番下のレイヤーになる。
+    pub fn new(children: UiElement...) -> Self {
+        Self { children = Vec::vec(children...), id = None }
+    }
 
-  // 一番上にレイヤーを 1 枚足す。
+    // 一番上にレイヤーを 1 枚足す。
 
-  // すべての Element が持てる任意の識別子。
-  pub fn id(self, value: String) -> Self {
-    self.id = Some(value);
-    self
-  }
+    // すべての Element が持てる任意の識別子。
+    pub fn id(self, value: String) -> Self {
+        self.id = Some(value);
+        self
+    }
 
-  // 木を辿って syscall を発行する。子は下のレイヤーから順に積む。
-  pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
-    let id = runtime::ui::ui_create(self.into());
-    apply_id(id, self.id);
-    reg.add(id, self.id, FALSE);
-    reg.set_container(id);
-    push_children(id, self.children, reg);
-    id
-  }
+    // 木を辿って syscall を発行する。子は下のレイヤーから順に積む。
+    pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
+        let id = runtime::ui::ui_create(self.into());
+        apply_id(id, self.id);
+        reg.add(id, self.id, FALSE);
+        reg.set_container(id);
+        push_children(id, self.children, reg);
+        id
+    }
 }
 
 impl Layers: Into[UiElement] {
-  fn into(self) -> UiElement {
-    UiElement::Layers(self)
-  }
+    fn into(self) -> UiElement {
+        UiElement::Layers(self)
+    }
 }

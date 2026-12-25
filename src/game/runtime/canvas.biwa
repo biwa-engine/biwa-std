@@ -55,8 +55,8 @@ import package::time::Duration;
 // 読み込みは非同期だが、この呼び出しは待たない。読み込みに失敗しても id は返る (ゲーム側にできることが無いため)。
 [[native(arch="wasm")]]
 fn sys_canvas_object_create(
-  canvas_ui_id: Uint, path_ptr: Uint, path_len: Uint, parent: Uint, z_index: Int,
-  x: Float, y: Float, w: Float, h: Float, alpha: Float, theta: Float,
+    canvas_ui_id: Uint, path_ptr: Uint, path_len: Uint, parent: Uint, z_index: Int,
+    x: Float, y: Float, w: Float, h: Float, alpha: Float, theta: Float,
 ) -> Uint {{
   local.get 0
   local.get 1
@@ -73,34 +73,34 @@ fn sys_canvas_object_create(
 }}
 
 fn alpha_value(alpha: Alpha) -> Float {
-  let raw: Uint = alpha.into();
-  raw as Float
+    let raw: Uint = alpha.into();
+    raw as Float
 }
 
 // 親のグループの id。0 なら canvas の直下。
 fn parent_raw(parent: Option[CanvasObjectId]) -> Uint {
-  match parent {
-    Some(id) => id.as_raw(),
-    None => 0,
-  }
+    match parent {
+        Some(id) => id.as_raw(),
+        None => 0,
+    }
 }
 
 pub(package) fn canvas_object_create(
-  canvas: CanvasHandle, parent: Option[CanvasObjectId], path: String, z_index: ZIndex,
-  x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha, theta: Theta,
+    canvas: CanvasHandle, parent: Option[CanvasObjectId], path: String, z_index: ZIndex,
+    x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha, theta: Theta,
 ) -> CanvasObjectId {
-  let id = sys_canvas_object_create(
-    canvas.ui_id().as_raw(), path.host_ptr(), path.host_len(), parent_raw(parent), z_index.as_raw(),
-    x.into(), y.into(), w.into(), h.into(), alpha_value(alpha), theta.into());
-  package::string::host_release();
-  CanvasObjectId::new(id)
+    let id = sys_canvas_object_create(
+        canvas.ui_id().as_raw(), path.host_ptr(), path.host_len(), parent_raw(parent), z_index.as_raw(),
+        x.into(), y.into(), w.into(), h.into(), alpha_value(alpha), theta.into());
+    package::string::host_release();
+    CanvasObjectId::new(id)
 }
 
 // 単色の面を置く。`rgb` は 0xRRGGBB。
 [[native(arch="wasm")]]
 fn sys_canvas_color_create(
-  canvas_ui_id: Uint, parent: Uint, z_index: Int,
-  x: Float, y: Float, w: Float, h: Float, alpha: Float, theta: Float, rgb: Uint,
+    canvas_ui_id: Uint, parent: Uint, z_index: Int,
+    x: Float, y: Float, w: Float, h: Float, alpha: Float, theta: Float, rgb: Uint,
 ) -> Uint {{
   local.get 0
   local.get 1
@@ -117,18 +117,18 @@ fn sys_canvas_color_create(
 
 // 色の不透明度は面の不透明度 (`alpha`) に掛ける。
 pub(package) fn canvas_color_create(
-  canvas: CanvasHandle, parent: Option[CanvasObjectId], color: Color, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
+    canvas: CanvasHandle, parent: Option[CanvasObjectId], color: Color, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
 ) -> CanvasObjectId {
-  let rgb = (color.r() << 16) | (color.g() << 8) | color.b();
-  let a = alpha_value(alpha) * (color.a() as Float) / 255.0;
-  CanvasObjectId::new(sys_canvas_color_create(
-    canvas.ui_id().as_raw(), parent_raw(parent), z_index.as_raw(), x.into(), y.into(), w.into(), h.into(), a, 0.0, rgb))
+    let rgb = (color.r() << 16) | (color.g() << 8) | color.b();
+    let a = alpha_value(alpha) * (color.a() as Float) / 255.0;
+    CanvasObjectId::new(sys_canvas_color_create(
+        canvas.ui_id().as_raw(), parent_raw(parent), z_index.as_raw(), x.into(), y.into(), w.into(), h.into(), a, 0.0, rgb))
 }
 
 // グループ (オブジェクトの入れ物) を置く。
 [[native(arch="wasm")]]
 fn sys_canvas_group_create(
-  canvas_ui_id: Uint, parent: Uint, z_index: Int, x: Float, y: Float, alpha: Float, theta: Float,
+    canvas_ui_id: Uint, parent: Uint, z_index: Int, x: Float, y: Float, alpha: Float, theta: Float,
 ) -> Uint {{
   local.get 0
   local.get 1
@@ -141,8 +141,8 @@ fn sys_canvas_group_create(
 }}
 
 pub(package) fn canvas_group_create(canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: Cx, y: Cy) -> CanvasObjectId {
-  CanvasObjectId::new(sys_canvas_group_create(
-    canvas.ui_id().as_raw(), parent_raw(parent), z_index.as_raw(), x.into(), y.into(), 255.0, 0.0))
+    CanvasObjectId::new(sys_canvas_group_create(
+        canvas.ui_id().as_raw(), parent_raw(parent), z_index.as_raw(), x.into(), y.into(), 255.0, 0.0))
 }
 
 [[native(arch="wasm")]]
@@ -153,13 +153,13 @@ fn sys_canvas_object_set_blend(id: Uint, blend: Uint) {{
 }}
 
 pub(package) fn canvas_object_set_blend(id: CanvasObjectId, blend: Blend) {
-  let raw = match blend {
-    Blend::Normal => 0,
-    Blend::Add => 1,
-    Blend::Multiply => 2,
-    Blend::Screen => 3,
-  };
-  sys_canvas_object_set_blend(id.as_raw(), raw);
+    let raw = match blend {
+        Blend::Normal => 0,
+        Blend::Add => 1,
+        Blend::Multiply => 2,
+        Blend::Screen => 3,
+    };
+    sys_canvas_object_set_blend(id.as_raw(), raw);
 }
 
 // `after` ミリ秒後にオブジェクトを消す (グループなら中身ごと)。
@@ -173,7 +173,7 @@ fn sys_canvas_object_delete(id: Uint, after: Uint) {{
 }}
 
 pub(package) fn canvas_object_delete(id: CanvasObjectId, after: Duration) {
-  sys_canvas_object_delete(id.as_raw(), after.as_ms());
+    sys_canvas_object_delete(id.as_raw(), after.as_ms());
 }
 
 // 出力先の Canvas のオブジェクトをすべて今すぐ消す (scene の切れ目で std が呼ぶ)。
@@ -185,7 +185,7 @@ fn sys_canvas_clear(canvas_ui_id: Uint) {{
 }}
 
 pub(package) fn canvas_clear(canvas: UiId) {
-  sys_canvas_clear(canvas.as_raw());
+    sys_canvas_clear(canvas.as_raw());
 }
 
 // ---- アニメーション ----
@@ -194,7 +194,7 @@ pub(package) fn canvas_clear(canvas: UiId) {
 // `duration` が負ならずっと続く。`flags`: 1 は発火したときに、2 は始まったときに、そのパラメータで走っているものを止める。
 [[native(arch="wasm")]]
 fn sys_canvas_animation_attach(
-  id: Uint, param: Uint, composite: Uint, expr: Uint, after: Uint, duration: Int, flags: Uint,
+    id: Uint, param: Uint, composite: Uint, expr: Uint, after: Uint, duration: Int, flags: Uint,
 ) -> Uint {{
   local.get 0
   local.get 1
@@ -218,50 +218,50 @@ fn clear_on_fire() -> Uint { 1 }
 fn clear_on_start() -> Uint { 2 }
 
 impl CanvasParam {
-  fn as_raw(self) -> Uint {
-    match self {
-      CanvasParam::X => 0,
-      CanvasParam::Y => 1,
-      CanvasParam::W => 2,
-      CanvasParam::H => 3,
-      CanvasParam::Alpha => 4,
-      CanvasParam::Theta => 5,
-      CanvasParam::AnchorX => 6,
-      CanvasParam::AnchorY => 7,
-      CanvasParam::ScaleX => 8,
-      CanvasParam::ScaleY => 9,
+    fn as_raw(self) -> Uint {
+        match self {
+            CanvasParam::X => 0,
+            CanvasParam::Y => 1,
+            CanvasParam::W => 2,
+            CanvasParam::H => 3,
+            CanvasParam::Alpha => 4,
+            CanvasParam::Theta => 5,
+            CanvasParam::AnchorX => 6,
+            CanvasParam::AnchorY => 7,
+            CanvasParam::ScaleX => 8,
+            CanvasParam::ScaleY => 9,
+        }
     }
-  }
 }
 
 impl Composite {
-  fn as_raw(self) -> Uint {
-    match self {
-      Composite::Replace => 0,
-      Composite::Add => 1,
-      Composite::Multiply => 2,
+    fn as_raw(self) -> Uint {
+        match self {
+            Composite::Replace => 0,
+            Composite::Add => 1,
+            Composite::Multiply => 2,
+        }
     }
-  }
 }
 
 fn attach_raw(id: CanvasObjectId, param: CanvasParam, composite: Composite, expr: Expr, after: Duration, lasting: Lasting, flags: Uint) -> CanvasAnimationId {
-  let e = submit_expression(expr);
-  let duration: Int = match lasting {
-    Lasting::For(d) => d.as_ms() as Int,
-    Lasting::Forever => -1,
-  };
-  CanvasAnimationId::new(sys_canvas_animation_attach(id.as_raw(), param.as_raw(), composite.as_raw(), e, after.as_ms(), duration, flags))
+    let e = submit_expression(expr);
+    let duration: Int = match lasting {
+        Lasting::For(d) => d.as_ms() as Int,
+        Lasting::Forever => -1,
+    };
+    CanvasAnimationId::new(sys_canvas_animation_attach(id.as_raw(), param.as_raw(), composite.as_raw(), e, after.as_ms(), duration, flags))
 }
 
 // アニメーションを積み、ハンドルを返す。`clear` なら、発火したときにそのパラメータで走っているものを止める。
 pub(package) fn canvas_animation_attach(id: CanvasObjectId, animation: CanvasAnimation, clear: Bool) -> CanvasAnimationId {
-  let flags: Uint = 0;
-  if clear { flags = clear_on_fire(); }
-  attach_raw(id, animation.param(), animation.composite(), animation.expr(), animation.delay(), animation.lasting(), flags)
+    let flags: Uint = 0;
+    if clear { flags = clear_on_fire(); }
+    attach_raw(id, animation.param(), animation.composite(), animation.expr(), animation.delay(), animation.lasting(), flags)
 }
 
 pub(package) fn canvas_animation_detach(handle: CanvasAnimationId) {
-  sys_canvas_animation_detach(handle.as_raw());
+    sys_canvas_animation_detach(handle.as_raw());
 }
 
 // ---- チェーンの遷移 (`Transition`) を式にする ----
@@ -273,83 +273,83 @@ pub(package) fn canvas_animation_detach(handle: CanvasAnimationId) {
 // (同じパラメータを駆動し直すと前のアニメーションは打ち切られる、という今までの規則)。
 
 fn ratio(time_over: Duration) -> Expr {
-  Expr::time().div(Expr::num(time_over.as_ms() as Float))
+    Expr::time().div(Expr::num(time_over.as_ms() as Float))
 }
 
 fn add_transition_as[V, D](
-  id: CanvasObjectId, param: CanvasParam, transition: Transition[V, D], after: Duration, first: Bool,
-  value: fn(V) -> Float, diff: fn(D) -> Float,
+    id: CanvasObjectId, param: CanvasParam, transition: Transition[V, D], after: Duration, first: Bool,
+    value: fn(V) -> Float, diff: fn(D) -> Float,
 ) {
-  let amount = Expr::num(transition.as_fval_with(value, diff));
-  let start = Expr::start_value();
-  let p = Expr::progress();
-  let base_flags: Uint = 0;
-  if first { base_flags = clear_on_fire(); }
-  match transition {
-    Transition::None => {
-      attach_raw(id, param, Composite::Replace, start, after, Lasting::For(Duration::ms(0)), base_flags | clear_on_start());
-    },
-    Transition::Linear(once) => {
-      attach_raw(id, param, Composite::Replace, Expr::mix(start, amount, p), after, Lasting::For(once.duration()), base_flags);
-    },
-    Transition::EaseIn(once) => {
-      attach_raw(id, param, Composite::Replace, Expr::mix(start, amount, Expr::ease_in(p)), after, Lasting::For(once.duration()), base_flags);
-    },
-    Transition::EaseOut(once) => {
-      attach_raw(id, param, Composite::Replace, Expr::mix(start, amount, Expr::ease_out(p)), after, Lasting::For(once.duration()), base_flags);
-    },
-    Transition::EaseInOut(once) => {
-      attach_raw(id, param, Composite::Replace, Expr::mix(start, amount, Expr::ease_in_out(p)), after, Lasting::For(once.duration()), base_flags);
-    },
-    Transition::EaseOutIn(once) => {
-      attach_raw(id, param, Composite::Replace, Expr::mix(start, amount, Expr::ease_out_in(p)), after, Lasting::For(once.duration()), base_flags);
-    },
-    Transition::Sin(lo) => {
-      let wave = Expr::sin(Expr::tau().mul(ratio(lo.period())));
-      attach_raw(id, param, Composite::Add, amount.mul(wave), after, lasting_of(transition), base_flags);
-    },
-    Transition::Triangle(lo) => {
-      attach_raw(id, param, Composite::Add, amount.mul(Expr::triangle_wave(ratio(lo.period()))), after, lasting_of(transition), base_flags);
-    },
-    Transition::Square(lo) => {
-      attach_raw(id, param, Composite::Add, amount.mul(Expr::square_wave(ratio(lo.period()))), after, lasting_of(transition), base_flags);
-    },
-    Transition::Saw(lo) => {
-      attach_raw(id, param, Composite::Add, amount.mul(Expr::saw_wave(ratio(lo.period()))), after, lasting_of(transition), base_flags);
-    },
-  }
+    let amount = Expr::num(transition.as_fval_with(value, diff));
+    let start = Expr::start_value();
+    let p = Expr::progress();
+    let base_flags: Uint = 0;
+    if first { base_flags = clear_on_fire(); }
+    match transition {
+        Transition::None => {
+            attach_raw(id, param, Composite::Replace, start, after, Lasting::For(Duration::ms(0)), base_flags | clear_on_start());
+        },
+        Transition::Linear(once) => {
+            attach_raw(id, param, Composite::Replace, Expr::mix(start, amount, p), after, Lasting::For(once.duration()), base_flags);
+        },
+        Transition::EaseIn(once) => {
+            attach_raw(id, param, Composite::Replace, Expr::mix(start, amount, Expr::ease_in(p)), after, Lasting::For(once.duration()), base_flags);
+        },
+        Transition::EaseOut(once) => {
+            attach_raw(id, param, Composite::Replace, Expr::mix(start, amount, Expr::ease_out(p)), after, Lasting::For(once.duration()), base_flags);
+        },
+        Transition::EaseInOut(once) => {
+            attach_raw(id, param, Composite::Replace, Expr::mix(start, amount, Expr::ease_in_out(p)), after, Lasting::For(once.duration()), base_flags);
+        },
+        Transition::EaseOutIn(once) => {
+            attach_raw(id, param, Composite::Replace, Expr::mix(start, amount, Expr::ease_out_in(p)), after, Lasting::For(once.duration()), base_flags);
+        },
+        Transition::Sin(lo) => {
+            let wave = Expr::sin(Expr::tau().mul(ratio(lo.period())));
+            attach_raw(id, param, Composite::Add, amount.mul(wave), after, lasting_of(transition), base_flags);
+        },
+        Transition::Triangle(lo) => {
+            attach_raw(id, param, Composite::Add, amount.mul(Expr::triangle_wave(ratio(lo.period()))), after, lasting_of(transition), base_flags);
+        },
+        Transition::Square(lo) => {
+            attach_raw(id, param, Composite::Add, amount.mul(Expr::square_wave(ratio(lo.period()))), after, lasting_of(transition), base_flags);
+        },
+        Transition::Saw(lo) => {
+            attach_raw(id, param, Composite::Add, amount.mul(Expr::saw_wave(ratio(lo.period()))), after, lasting_of(transition), base_flags);
+        },
+    }
 }
 
 // 周期系が続く時間 (`loop_end` は発火からの時刻なので、遅れの 0 から測る)。
 fn lasting_of[V, D](transition: Transition[V, D]) -> Lasting {
-  match transition.loop_end(Duration::ms(0)) {
-    Some(until) => Lasting::For(until),
-    None => Lasting::Forever,
-  }
+    match transition.loop_end(Duration::ms(0)) {
+        Some(until) => Lasting::For(until),
+        None => Lasting::Forever,
+    }
 }
 
 pub(package) fn canvas_object_add_x_transition(id: CanvasObjectId, transition: CanvasObjectXTransition, after: Duration, first: Bool) {
-  add_transition_as(id, CanvasParam::X, transition, after, first, fn (v: Cx) -> Float { v.into() }, fn (d: Cw) -> Float { d.into() });
+    add_transition_as(id, CanvasParam::X, transition, after, first, fn(v: Cx) -> Float { v.into() }, fn(d: Cw) -> Float { d.into() });
 }
 
 pub(package) fn canvas_object_add_y_transition(id: CanvasObjectId, transition: CanvasObjectYTransition, after: Duration, first: Bool) {
-  add_transition_as(id, CanvasParam::Y, transition, after, first, fn (v: Cy) -> Float { v.into() }, fn (d: Ch) -> Float { d.into() });
+    add_transition_as(id, CanvasParam::Y, transition, after, first, fn(v: Cy) -> Float { v.into() }, fn(d: Ch) -> Float { d.into() });
 }
 
 pub(package) fn canvas_object_add_w_transition(id: CanvasObjectId, transition: CanvasObjectWTransition, after: Duration, first: Bool) {
-  add_transition_as(id, CanvasParam::W, transition, after, first, fn (v: Cw) -> Float { v.into() }, fn (d: Cw) -> Float { d.into() });
+    add_transition_as(id, CanvasParam::W, transition, after, first, fn(v: Cw) -> Float { v.into() }, fn(d: Cw) -> Float { d.into() });
 }
 
 pub(package) fn canvas_object_add_h_transition(id: CanvasObjectId, transition: CanvasObjectHTransition, after: Duration, first: Bool) {
-  add_transition_as(id, CanvasParam::H, transition, after, first, fn (v: Ch) -> Float { v.into() }, fn (d: Ch) -> Float { d.into() });
+    add_transition_as(id, CanvasParam::H, transition, after, first, fn(v: Ch) -> Float { v.into() }, fn(d: Ch) -> Float { d.into() });
 }
 
 pub(package) fn canvas_object_add_alpha_transition(id: CanvasObjectId, transition: CanvasObjectAlphaTransition, after: Duration, first: Bool) {
-  add_transition_as(id, CanvasParam::Alpha, transition, after, first, alpha_value, alpha_value);
+    add_transition_as(id, CanvasParam::Alpha, transition, after, first, alpha_value, alpha_value);
 }
 
 pub(package) fn canvas_object_add_theta_transition(id: CanvasObjectId, transition: CanvasObjectThetaTransition, after: Duration, first: Bool) {
-  add_transition_as(id, CanvasParam::Theta, transition, after, first, fn (v: Theta) -> Float { v.into() }, fn (d: Theta) -> Float { d.into() });
+    add_transition_as(id, CanvasParam::Theta, transition, after, first, fn(v: Theta) -> Float { v.into() }, fn(d: Theta) -> Float { d.into() });
 }
 
 // ---- 転換 ----
@@ -374,28 +374,28 @@ fn sys_canvas_transition_add(canvas_ui_id: Uint, kind: Uint, rule_ptr: Uint, rul
 }}
 
 pub(package) fn canvas_transition_freeze(canvas: CanvasHandle) {
-  sys_canvas_transition_freeze(canvas.ui_id().as_raw());
+    sys_canvas_transition_freeze(canvas.ui_id().as_raw());
 }
 
 pub(package) fn canvas_transition_add(canvas: CanvasHandle, transition: CanvasTransition) {
-  let id = canvas.ui_id().as_raw();
-  match transition {
-    CanvasTransition::Crossfade(d) => {
-      sys_canvas_transition_add(id, 0, 0, 0, 0.0, d.as_ms());
-    },
-    CanvasTransition::Wipe(direction, d) => {
-      let dir = match direction {
-        WipeDirection::LeftToRight => 0.0,
-        WipeDirection::RightToLeft => 1.0,
-        WipeDirection::TopToBottom => 2.0,
-        WipeDirection::BottomToTop => 3.0,
-      };
-      sys_canvas_transition_add(id, 1, 0, 0, dir, d.as_ms());
-    },
-    CanvasTransition::Rule(image, vague, d) => {
-      let path = image.path();
-      sys_canvas_transition_add(id, 2, path.host_ptr(), path.host_len(), vague, d.as_ms());
-      package::string::host_release();
-    },
-  }
+    let id = canvas.ui_id().as_raw();
+    match transition {
+        CanvasTransition::Crossfade(d) => {
+            sys_canvas_transition_add(id, 0, 0, 0, 0.0, d.as_ms());
+        },
+        CanvasTransition::Wipe(direction, d) => {
+            let dir = match direction {
+                WipeDirection::LeftToRight => 0.0,
+                WipeDirection::RightToLeft => 1.0,
+                WipeDirection::TopToBottom => 2.0,
+                WipeDirection::BottomToTop => 3.0,
+            };
+            sys_canvas_transition_add(id, 1, 0, 0, dir, d.as_ms());
+        },
+        CanvasTransition::Rule(image, vague, d) => {
+            let path = image.path();
+            sys_canvas_transition_add(id, 2, path.host_ptr(), path.host_len(), vague, d.as_ms());
+            package::string::host_release();
+        },
+    }
 }

@@ -20,19 +20,19 @@
 // - `font` はフォントの候補の列 (`runtime::font` の形式)。空なら MessageArea の `text_font` を受け継ぐ
 [[native(arch="wasm")]]
 fn sys_message_push_text(
-  ui_id: Uint,
-  text_ptr: Uint,
-  text_len: Uint,
-  speed: Float,
-  size_unit: Uint,
-  size_value: Float,
-  weight: Uint,
-  r: Uint,
-  g: Uint,
-  b: Uint,
-  a: Uint,
-  font_ptr: Uint,
-  font_len: Uint,
+    ui_id: Uint,
+    text_ptr: Uint,
+    text_len: Uint,
+    speed: Float,
+    size_unit: Uint,
+    size_value: Float,
+    weight: Uint,
+    r: Uint,
+    g: Uint,
+    b: Uint,
+    a: Uint,
+    font_ptr: Uint,
+    font_len: Uint,
 ) {{
   local.get 0
   local.get 1
@@ -86,33 +86,33 @@ import package::game::runtime::font::font_raw;
 // 引数はすべて解決済みの絶対値である (設定の解決は `std::game::message` の仕事)。
 // `Size` は (単位, 値) に、色は 4 成分に割って渡す (`sys_message_push_text` を参照)。
 pub(package) fn message_push_text(
-  message_area: UiId, text: String, speed: Float, size: Size, weight: TextWeight, color: Color, font: Option[Font],
+    message_area: UiId, text: String, speed: Float, size: Size, weight: TextWeight, color: Color, font: Option[Font],
 ) {
-  let font_s = match font {
-    Some(f) => font_raw(f),
-    None => "",
-  };
-  match size {
-    Size::Vw(v) => {
-      sys_message_push_text(
-        message_area.as_raw(), text.host_ptr(), text.host_len(), speed, 0, v, weight.weight(),
-        color.r(), color.g(), color.b(), color.a(), font_s.host_ptr(), font_s.host_len());
+    let font_s = match font {
+        Some(f) => font_raw(f),
+        None => "",
+    };
+    match size {
+        Size::Vw(v) => {
+            sys_message_push_text(
+                message_area.as_raw(), text.host_ptr(), text.host_len(), speed, 0, v, weight.weight(),
+                color.r(), color.g(), color.b(), color.a(), font_s.host_ptr(), font_s.host_len());
+        },
+        Size::Vh(v) => {
+            sys_message_push_text(
+                message_area.as_raw(), text.host_ptr(), text.host_len(), speed, 1, v, weight.weight(),
+                color.r(), color.g(), color.b(), color.a(), font_s.host_ptr(), font_s.host_len());
+        },
     }
-    Size::Vh(v) => {
-      sys_message_push_text(
-        message_area.as_raw(), text.host_ptr(), text.host_len(), speed, 1, v, weight.weight(),
-        color.r(), color.g(), color.b(), color.a(), font_s.host_ptr(), font_s.host_len());
-    }
-  }
-  package::string::host_release();
+    package::string::host_release();
 }
 
 pub(package) fn message_flush(message_area: UiId) {
-  sys_message_flush(message_area.as_raw());
+    sys_message_flush(message_area.as_raw());
 }
 
 pub(package) fn message_clear(message_area: UiId) {
-  sys_message_clear(message_area.as_raw());
+    sys_message_clear(message_area.as_raw());
 }
 
 // 文字送りを完了させる。途中だったら TRUE。
@@ -130,9 +130,9 @@ fn sys_message_is_revealing(ui_id: Uint) -> Uint {{
 }}
 
 pub(package) fn message_reveal_all(message_area: UiId) -> Bool {
-  sys_message_reveal_all(message_area.as_raw()) == 1
+    sys_message_reveal_all(message_area.as_raw()) == 1
 }
 
 pub(package) fn message_is_revealing(message_area: UiId) -> Bool {
-  sys_message_is_revealing(message_area.as_raw()) == 1
+    sys_message_is_revealing(message_area.as_raw()) == 1
 }

@@ -28,91 +28,91 @@ fn sys_canvas_animation_push_expression(expr: Uint, op: Uint, value: Float) {{
 }}
 
 impl ExprVar {
-  fn as_raw(self) -> Uint {
-    match self {
-      ExprVar::Time => 1,
-      ExprVar::Progress => 2,
-      ExprVar::StartValue => 3,
+    fn as_raw(self) -> Uint {
+        match self {
+            ExprVar::Time => 1,
+            ExprVar::Progress => 2,
+            ExprVar::StartValue => 3,
+        }
     }
-  }
 }
 
 impl BinaryOp {
-  fn as_raw(self) -> Uint {
-    match self {
-      BinaryOp::Add => 10,
-      BinaryOp::Sub => 11,
-      BinaryOp::Mul => 12,
-      BinaryOp::Div => 13,
-      BinaryOp::Pow => 14,
-      BinaryOp::Rem => 15,
-      BinaryOp::Min => 16,
-      BinaryOp::Max => 17,
+    fn as_raw(self) -> Uint {
+        match self {
+            BinaryOp::Add => 10,
+            BinaryOp::Sub => 11,
+            BinaryOp::Mul => 12,
+            BinaryOp::Div => 13,
+            BinaryOp::Pow => 14,
+            BinaryOp::Rem => 15,
+            BinaryOp::Min => 16,
+            BinaryOp::Max => 17,
+        }
     }
-  }
 }
 
 impl UnaryOp {
-  fn as_raw(self) -> Uint {
-    match self {
-      UnaryOp::Neg => 20,
-      UnaryOp::Abs => 21,
-      UnaryOp::Sin => 22,
-      UnaryOp::Cos => 23,
-      UnaryOp::Exp => 24,
-      UnaryOp::Ln => 25,
-      UnaryOp::Sqrt => 26,
-      UnaryOp::Floor => 27,
-      UnaryOp::EaseIn => 40,
-      UnaryOp::EaseOut => 41,
-      UnaryOp::EaseInOut => 42,
-      UnaryOp::EaseOutIn => 43,
-      UnaryOp::TriangleWave => 50,
-      UnaryOp::SquareWave => 51,
-      UnaryOp::SawWave => 52,
+    fn as_raw(self) -> Uint {
+        match self {
+            UnaryOp::Neg => 20,
+            UnaryOp::Abs => 21,
+            UnaryOp::Sin => 22,
+            UnaryOp::Cos => 23,
+            UnaryOp::Exp => 24,
+            UnaryOp::Ln => 25,
+            UnaryOp::Sqrt => 26,
+            UnaryOp::Floor => 27,
+            UnaryOp::EaseIn => 40,
+            UnaryOp::EaseOut => 41,
+            UnaryOp::EaseInOut => 42,
+            UnaryOp::EaseOutIn => 43,
+            UnaryOp::TriangleWave => 50,
+            UnaryOp::SquareWave => 51,
+            UnaryOp::SawWave => 52,
+        }
     }
-  }
 }
 
 impl TernaryOp {
-  fn as_raw(self) -> Uint {
-    match self {
-      TernaryOp::Clamp => 30,
-      TernaryOp::Mix => 31,
+    fn as_raw(self) -> Uint {
+        match self {
+            TernaryOp::Clamp => 30,
+            TernaryOp::Mix => 31,
+        }
     }
-  }
 }
 
 // 木を帰りがけ順にたどり、後置記法の命令として積む (引数を左から積み、最後に演算)。
 fn push_tree(e: Uint, expr: Expr) {
-  match expr.node() {
-    ExprNode::Const(v) => {
-      sys_canvas_animation_push_expression(e, 0, v);
-    },
-    ExprNode::Var(v) => {
-      sys_canvas_animation_push_expression(e, v.as_raw(), 0.0);
-    },
-    ExprNode::Unary(op, x) => {
-      push_tree(e, x);
-      sys_canvas_animation_push_expression(e, op.as_raw(), 0.0);
-    },
-    ExprNode::Binary(op, a, b) => {
-      push_tree(e, a);
-      push_tree(e, b);
-      sys_canvas_animation_push_expression(e, op.as_raw(), 0.0);
-    },
-    ExprNode::Ternary(op, a, b, c) => {
-      push_tree(e, a);
-      push_tree(e, b);
-      push_tree(e, c);
-      sys_canvas_animation_push_expression(e, op.as_raw(), 0.0);
-    },
-  }
+    match expr.node() {
+        ExprNode::Const(v) => {
+            sys_canvas_animation_push_expression(e, 0, v);
+        },
+        ExprNode::Var(v) => {
+            sys_canvas_animation_push_expression(e, v.as_raw(), 0.0);
+        },
+        ExprNode::Unary(op, x) => {
+            push_tree(e, x);
+            sys_canvas_animation_push_expression(e, op.as_raw(), 0.0);
+        },
+        ExprNode::Binary(op, a, b) => {
+            push_tree(e, a);
+            push_tree(e, b);
+            sys_canvas_animation_push_expression(e, op.as_raw(), 0.0);
+        },
+        ExprNode::Ternary(op, a, b, c) => {
+            push_tree(e, a);
+            push_tree(e, b);
+            push_tree(e, c);
+            sys_canvas_animation_push_expression(e, op.as_raw(), 0.0);
+        },
+    }
 }
 
 // 式を runtime に渡し、その番号を返す。組みかけの式はこの関数の中に閉じる。
 pub(package) fn submit_expression(expr: Expr) -> Uint {
-  let e = sys_canvas_animation_create_expression();
-  push_tree(e, expr);
-  e
+    let e = sys_canvas_animation_create_expression();
+    push_tree(e, expr);
+    e
 }

@@ -16,20 +16,20 @@ pub(package) mod fs;
 //
 // エンジンとの ABI は可能な限りこのモジュールに隠蔽し、
 // std の他のモジュールでは抽象化された状態で扱えるようにする
-// 
-// 
+//
+//
 // ## 呼び出し規則
-// 
+//
 // std の他のモジュールでは、このモジュール内で定義された関数の呼び出し時には、
 // syscallの薄いラッパそのものを呼び出していることが分かるように、
-// 
+//
 // runtime::foo()
-// 
+//
 // の形で呼び出す。
 // つまり、importするのはruntimeモジュール自体のみにする。
-// 
+//
 // ## 命名,定義規則
-// 
+//
 // - runtime から import するホスト関数: sys_foo_bar (fooはsubsystemの種類, barは具体の操作名)
 // - その呼び出しをするだけの薄いラッパ関数: 同名のsys_foo_bar, runtime::fooでprivateで定義
 // - さらにその呼び出しをしstdの型に持ち込むラッパ関数: foo_bar, runtime::fooでpub(package)で定義(mod runtimeがmod game内のprivateなので外から呼ばれることはない)
@@ -138,5 +138,3 @@ pub(package) mod fs;
 // (文字列との変換は `std::string` にある)
 
 // 数値の型どうしの変換は `as` で書く (`x as Float`)。
-
-

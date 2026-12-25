@@ -26,25 +26,25 @@ import package::option::Option;
 //
 // Yields elements one by one, then `None`.
 pub trait Iterator {
-  type Item;
-  fn next(self) -> Option[Self::Item];
+    type Item;
+    fn next(self) -> Option[Self::Item];
 }
 
 // `for` で回せるもの。イテレータを作る。
 //
 // Something `for` can loop over: it makes an iterator.
 pub trait Iterable {
-  type Iter: Iterator;
-  fn iter(self) -> Self::Iter;
+    type Iter: Iterator;
+    fn iter(self) -> Self::Iter;
 }
 
 // `for` の展開先。利用者が直接呼ぶものではない。
 [[lang="iterator_from_iterable"]]
 fn iterator_from_iterable[I: Iterable](iterable: I) -> I::Iter {
-  iterable.iter()
+    iterable.iter()
 }
 
 [[lang="iterator_next"]]
 fn iterator_next[I: Iterator](iter: I) -> Option[I::Item] {
-  iter.next()
+    iter.next()
 }

@@ -36,7 +36,7 @@ import package::string::from_utf8;
 //
 // Writes a value as text for the user.
 pub trait Display {
-  fn fmt(self, f: Formatter);
+    fn fmt(self, f: Formatter);
 }
 
 // `Display::fmt` の書き込み先。伸びる UTF-8 のバッファ。
@@ -45,115 +45,115 @@ pub trait Display {
 //
 // The destination of `Display::fmt`: a growing UTF-8 buffer.
 pub struct Formatter {
-  buf: Bytes,
-  len: Uint,
+    buf: Bytes,
+    len: Uint,
 }
 
 impl Formatter {
-  pub(package) fn new() -> Self {
-    Self { buf = bytes_new(16), len = 0 }
-  }
+    pub(package) fn new() -> Self {
+        Self { buf = bytes_new(16), len = 0 }
+    }
 
-  // 文字列をそのまま書く。
-  pub fn write_str(self, s: String) {
-    self.write_range(s, 0, s.byte_len());
-  }
+    // 文字列をそのまま書く。
+    pub fn write_str(self, s: String) {
+        self.write_range(s, 0, s.byte_len());
+    }
 
-  // `format` と同じ規則で書く。`{}` に `args` を順に入れ、`{{` / `}}` は `{` / `}` にする。
-  //
-  // 書式は寛容に扱う: `{}` が引数より多ければ余りは空、引数が余れば捨てる。
-  // 対になっていない `{` / `}` (`{x}` など) はそのまま書く。
-  pub fn write_fmt(self, fmt: String, args: dyn Display...) {
-    let n = fmt.byte_len();
-    let i: Uint = 0;
-    // まだ写していない地の文の先頭。
-    let start: Uint = 0;
-    let next: Uint = 0;
-    while i < n {
-      let b = fmt.byte_at(i);
-      let after: Uint = 0;
-      if i + 1 < n {
-        after = fmt.byte_at(i + 1);
-      }
-      if b == 123 && after == 125 {
-        // `{}`: ここまでの地の文を写し、次の引数を書く。
-        self.write_range(fmt, start, i - start);
-        if next < args.len() {
-          args.get(next).unwrap().fmt(self);
+    // `format` と同じ規則で書く。`{}` に `args` を順に入れ、`{{` / `}}` は `{` / `}` にする。
+    //
+    // 書式は寛容に扱う: `{}` が引数より多ければ余りは空、引数が余れば捨てる。
+    // 対になっていない `{` / `}` (`{x}` など) はそのまま書く。
+    pub fn write_fmt(self, fmt: String, args: dyn Display...) {
+        let n = fmt.byte_len();
+        let i: Uint = 0;
+        // まだ写していない地の文の先頭。
+        let start: Uint = 0;
+        let next: Uint = 0;
+        while i < n {
+            let b = fmt.byte_at(i);
+            let after: Uint = 0;
+            if i + 1 < n {
+                after = fmt.byte_at(i + 1);
+            }
+            if b == 123 && after == 125 {
+                // `{}`: ここまでの地の文を写し、次の引数を書く。
+                self.write_range(fmt, start, i - start);
+                if next < args.len() {
+                    args.get(next).unwrap().fmt(self);
+                }
+                next += 1;
+                i += 2;
+                start = i;
+            } else {
+                if (b == 123 && after == 123) || (b == 125 && after == 125) {
+                    // `{{` / `}}`: 1 つ目までを写し、2 つ目を飛ばす。
+                    self.write_range(fmt, start, i - start + 1);
+                    i += 2;
+                    start = i;
+                } else {
+                    i += 1;
+                }
+            }
         }
-        next += 1;
-        i += 2;
-        start = i;
-      } else {
-        if (b == 123 && after == 123) || (b == 125 && after == 125) {
-          // `{{` / `}}`: 1 つ目までを写し、2 つ目を飛ばす。
-          self.write_range(fmt, start, i - start + 1);
-          i += 2;
-          start = i;
-        } else {
-          i += 1;
+        self.write_range(fmt, start, n - start);
+    }
+
+    // `s` の `start` バイト目から `len` バイトを書く。
+    fn write_range(self, s: String, start: Uint, len: Uint) {
+        if len > 0 {
+            self.reserve(len);
+            s.write_range_into(start, len, self.buf, self.len);
+            self.len += len;
         }
-      }
     }
-    self.write_range(fmt, start, n - start);
-  }
 
-  // `s` の `start` バイト目から `len` バイトを書く。
-  fn write_range(self, s: String, start: Uint, len: Uint) {
-    if len > 0 {
-      self.reserve(len);
-      s.write_range_into(start, len, self.buf, self.len);
-      self.len += len;
+    // 末尾に `extra` バイト書ける場所を用意する (倍々で伸ばす)。
+    fn reserve(self, extra: Uint) {
+        let need = self.len + extra;
+        let cap = bytes_len(self.buf);
+        if need > cap {
+            let next = cap * 2;
+            if next < need {
+                next = need;
+            }
+            let grown = bytes_new(next);
+            bytes_copy(grown, 0, self.buf, 0, self.len);
+            self.buf = grown;
+        }
     }
-  }
 
-  // 末尾に `extra` バイト書ける場所を用意する (倍々で伸ばす)。
-  fn reserve(self, extra: Uint) {
-    let need = self.len + extra;
-    let cap = bytes_len(self.buf);
-    if need > cap {
-      let next = cap * 2;
-      if next < need {
-        next = need;
-      }
-      let grown = bytes_new(next);
-      bytes_copy(grown, 0, self.buf, 0, self.len);
-      self.buf = grown;
+    // 書いた中身の文字列。
+    pub(package) fn finish(self) -> String {
+        from_utf8(self.buf, 0, self.len)
     }
-  }
-
-  // 書いた中身の文字列。
-  pub(package) fn finish(self) -> String {
-    from_utf8(self.buf, 0, self.len)
-  }
 }
 
 // `fmt` の `{}` に `args` を順に入れた文字列 (規則は `Formatter::write_fmt`)。
 //
 // Formats `args` into the `{}` of `fmt`.
 pub fn format(fmt: String, args: dyn Display...) -> String {
-  let f = Formatter::new();
-  f.write_fmt(fmt, args...);
-  f.finish()
+    let f = Formatter::new();
+    f.write_fmt(fmt, args...);
+    f.finish()
 }
 
 impl Int: Display {
-  fn fmt(self, f: Formatter) { f.write_str(int_to_string(self)); }
+    fn fmt(self, f: Formatter) { f.write_str(int_to_string(self)); }
 }
 
 impl Uint: Display {
-  fn fmt(self, f: Formatter) { f.write_str(uint_to_string(self)); }
+    fn fmt(self, f: Formatter) { f.write_str(uint_to_string(self)); }
 }
 
 impl Float: Display {
-  fn fmt(self, f: Formatter) { f.write_str(float_to_string(self)); }
+    fn fmt(self, f: Formatter) { f.write_str(float_to_string(self)); }
 }
 
 // biwa のリテラルと同じく `TRUE` / `FALSE`。
 impl Bool: Display {
-  fn fmt(self, f: Formatter) { f.write_str(bool_to_string(self)); }
+    fn fmt(self, f: Formatter) { f.write_str(bool_to_string(self)); }
 }
 
 impl String: Display {
-  fn fmt(self, f: Formatter) { f.write_str(self); }
+    fn fmt(self, f: Formatter) { f.write_str(self); }
 }

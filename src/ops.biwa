@@ -5,18 +5,18 @@
 // `Map` のキーの比較などに使う。
 // TODO: `==` をこの trait に結びつける (今の `==` はプリミティブにしか使えない)。
 pub trait Eq {
-  fn eq(self, other: Self) -> Bool;
+    fn eq(self, other: Self) -> Bool;
 }
 
 // `Uint` は今 `Int` と同じ型なので、これで両方を覆う。
 impl Int: Eq {
-  fn eq(self, other: Self) -> Bool { self == other }
+    fn eq(self, other: Self) -> Bool { self == other }
 }
 
 impl Float: Eq {
-  fn eq(self, other: Self) -> Bool { self == other }
+    fn eq(self, other: Self) -> Bool { self == other }
 }
 
 impl Bool: Eq {
-  fn eq(self, other: Self) -> Bool { self == other }
+    fn eq(self, other: Self) -> Bool { self == other }
 }
