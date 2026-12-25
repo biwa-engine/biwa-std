@@ -1,25 +1,27 @@
-// 値の直列化 (`docs/serialize.md`)。セーブデータ (`Game[S]` の `S`) を書くのに使う。
-//
-// - `Serialize` / `Deserialize` は値の側の trait。struct / enum は定義に `[[serialize]]` を付けると、コンパイラが impl を生成する。
-// - `Serializer` / `Deserializer` は形式の側の trait。std はバイト列の形式 (`ByteSerializer` / `ByteDeserializer`) を実装する。
-//   YAML・JSON などの形式は、これらの trait を実装すれば足せる (サードパーティのライブラリでもよい)。
-// - 基本の型 (`Int`・`Float`・`Bool`・`String`) と `Vec[T]`・`Map[K, V]`・`Serialized` は std が実装する。
-//   `Uint` は trait の impl では `Int` と同じ型なので、`Int` と同じに書く。`Option[T]`・`Result[V, E]` は `[[serialize]]` で生成している。
-// - 関数・ホストの id (`UiId` など)・`Game[S]` は直列化できない (`Serialize` を実装しない)。
-//
+//! 値の直列化 (`docs/serialize.md`)。セーブデータ (`Game[S]` の `S`) を書くのに使う。
+//!
+//! - `Serialize` / `Deserialize` は値の側の trait。struct / enum は定義に `[[serialize]]` を付けると、コンパイラが impl を生成する。
+//! - `Serializer` / `Deserializer` は形式の側の trait。std はバイト列の形式 (`ByteSerializer` / `ByteDeserializer`) を実装する。
+//!   YAML・JSON などの形式は、これらの trait を実装すれば足せる (サードパーティのライブラリでもよい)。
+//! - 基本の型 (`Int`・`Float`・`Bool`・`String`) と `Vec[T]`・`Map[K, V]`・`Serialized` は std が実装する。
+//!   `Uint` は trait の impl では `Int` と同じ型なので、`Int` と同じに書く。`Option[T]`・`Result[V, E]` は `[[serialize]]` で生成している。
+//! - 関数・ホストの id (`UiId` など)・`Game[S]` は直列化できない (`Serialize` を実装しない)。
+//!
 // 生成したコードは、利用者の import に依らないよう、trait のメソッドを直接呼ばず、下の自由関数 (`struct_begin`・`read_next_field`
 // など) を絶対パスで呼ぶ。
 //
-// バイト列の形式 (`ByteSerializer`) は自己記述で、フィールドとバリアントを**名前で**識別する。
-//
-//   値   := tag:u8 中身
-//   Int  (1) := i32 (`Uint` も)                       Float (3) := f32 のビット列   (2 は欠番)
-//   Bool (4) := u8           String (5) := 長さ:i32 UTF-8
-//   Struct (6)  := 個数:i32 (名前:String 値)*
-//   Variant (7) := 名前:String 個数:i32 (名前:String 値)*      (位置で書くペイロードの名前は `_0`, `_1`, ..)
-//   Seq (8)     := 個数:i32 値*
-//   Map (9)     := 個数:i32 (キー 値)*
-//   Bytes (10)  := 長さ:i32 バイト列   (`Serialized` を入れ子にするのに使う)
+//! バイト列の形式 (`ByteSerializer`) は自己記述で、フィールドとバリアントを**名前で**識別する。
+//!
+//! ```text
+//!   値   := tag:u8 中身
+//!   Int  (1) := i32 (`Uint` も)                       Float (3) := f32 のビット列   (2 は欠番)
+//!   Bool (4) := u8           String (5) := 長さ:i32 UTF-8
+//!   Struct (6)  := 個数:i32 (名前:String 値)*
+//!   Variant (7) := 名前:String 個数:i32 (名前:String 値)*      (位置で書くペイロードの名前は `_0`, `_1`, ..)
+//!   Seq (8)     := 個数:i32 値*
+//!   Map (9)     := 個数:i32 (キー 値)*
+//!   Bytes (10)  := 長さ:i32 バイト列   (`Serialized` を入れ子にするのに使う)
+//! ```
 
 import package::option::Option;
 import package::option::Option::Some;
@@ -45,62 +47,62 @@ pub trait Deserialize {
 
 // ---- 形式の側 ----
 
-// 値を書き出す形式。struct は `begin_struct` → (`field` と値)* → `end_struct` の順に呼ばれる。
-// 個数は前もって渡すが、形式が使わなくてもよい (JSON など)。
+/// 値を書き出す形式。struct は `begin_struct` → (`field` と値)* → `end_struct` の順に呼ばれる。
+/// 個数は前もって渡すが、形式が使わなくてもよい (JSON など)。
 pub trait Serializer {
     fn write_int(self, v: Int);
     fn write_float(self, v: Float);
     fn write_bool(self, v: Bool);
     fn write_string(self, v: String);
-    // 直列化した値 (`Serialized`) を入れ子にする。テキストの形式なら base64 などで書く。
+    /// 直列化した値 (`Serialized`) を入れ子にする。テキストの形式なら base64 などで書く。
     fn write_bytes(self, v: Serialized);
     fn begin_struct(self, type_name: String, count: Uint);
     fn field(self, name: String);
     fn end_struct(self);
-    // enum のバリアント。ペイロードは struct と同じく (`field` と値)* (位置で書くものの名前は `_0`, `_1`, ..)。
+    /// enum のバリアント。ペイロードは struct と同じく (`field` と値)* (位置で書くものの名前は `_0`, `_1`, ..)。
     fn begin_variant(self, type_name: String, name: String, count: Uint);
     fn end_variant(self);
     fn begin_seq(self, count: Uint);
     fn end_seq(self);
-    // map は (キー 値)* の順に書かれる。
+    /// map は (キー 値)* の順に書かれる。
     fn begin_map(self, count: Uint);
     fn end_map(self);
 }
 
-// 値を読み出す形式。誤りは最初の 1 つを中に覚え (`fail`)、以降の読み出しは既定の値を返してよい。
-// 読む側は最後に `failed()` を見る。
+/// 値を読み出す形式。誤りは最初の 1 つを中に覚え (`fail`)、以降の読み出しは既定の値を返してよい。
+/// 読む側は最後に `failed()` を見る。
 pub trait Deserializer {
     fn read_int(self) -> Int;
     fn read_float(self) -> Float;
     fn read_bool(self) -> Bool;
     fn read_string(self) -> String;
     fn read_bytes(self) -> Serialized;
-    // struct を読み始める。`next_field` が TRUE の間、`field_name` のフィールドの値が続く (知らないものは `skip`)。
+    /// struct を読み始める。`next_field` が TRUE の間、`field_name` のフィールドの値が続く (知らないものは `skip`)。
     fn begin_struct(self, type_name: String);
     fn next_field(self) -> Bool;
     fn field_name(self) -> String;
     fn end_struct(self);
-    // enum のバリアントを読み始める。`variant_name` がその名前で、ペイロードは struct と同じく `next_field` で読む。
+    /// enum のバリアントを読み始める。`variant_name` がその名前で、ペイロードは struct と同じく `next_field` で読む。
     fn begin_variant(self, type_name: String);
     fn variant_name(self) -> String;
     fn end_variant(self);
-    // 列。`next_element` が TRUE の間、値が続く。
+    /// 列。`next_element` が TRUE の間、値が続く。
     fn begin_seq(self);
     fn next_element(self) -> Bool;
     fn end_seq(self);
-    // map。`next_entry` が TRUE の間、キーと値が続く。
+    /// map。`next_entry` が TRUE の間、キーと値が続く。
     fn begin_map(self);
     fn next_entry(self) -> Bool;
     fn end_map(self);
-    // 次の値を読み飛ばす。
+    /// 次の値を読み飛ばす。
     fn skip(self);
     fn fail(self, message: String);
     fn failed(self) -> Bool;
-    // 覚えている誤り (`failed()` のときだけ意味がある)。
+    /// 覚えている誤り (`failed()` のときだけ意味がある)。
     fn error(self) -> DeserializeError;
 }
 
-// 読めなかった理由。
+/// 読めなかった理由。
 pub struct DeserializeError {
     message: String,
 }
@@ -112,7 +114,7 @@ impl DeserializeError {
 
 // ---- バイト列 ----
 
-// 直列化した値 (バイト列)。`to_bytes` で作り、`from_bytes` で戻す。中身のバイト列は std の中だけで扱う。
+/// 直列化した値 (バイト列)。`to_bytes` で作り、`from_bytes` で戻す。中身のバイト列は std の中だけで扱う。
 pub struct Serialized {
     buf: ByteBuf,
 }
@@ -120,30 +122,30 @@ pub struct Serialized {
 impl Serialized {
     pub(package) fn buf(self) -> ByteBuf { self.buf }
     pub(package) fn of(buf: ByteBuf) -> Self { Self { buf = buf } }
-    // バイト数。
+    /// バイト数。
     pub fn len(self) -> Uint { self.buf.len() }
 }
 
-// バイト列の形式で直列化する。
+/// バイト列の形式で直列化する。
 pub fn to_bytes[T: Serialize](value: T) -> Serialized {
     let w = ByteSerializer::new();
     value.serialize(w);
     w.finish()
 }
 
-// バイト列の形式から戻す。
+/// バイト列の形式から戻す。
 pub fn from_bytes[T: Deserialize](data: Serialized) -> Result[T, DeserializeError] {
     T::deserialize(ByteDeserializer::new(data))
 }
 
-// バイト列の形式で書く `Serializer`。
+/// バイト列の形式で書く `Serializer`。
 pub struct ByteSerializer {
     buf: ByteBuf,
 }
 
 impl ByteSerializer {
     pub fn new() -> Self { Self { buf = ByteBuf::new() } }
-    // 書いたもの。
+    /// 書いたもの。
     pub fn finish(self) -> Serialized { Serialized { buf = self.buf } }
 }
 
@@ -175,15 +177,15 @@ impl ByteSerializer: Serializer {
     fn end_map(self) {}
 }
 
-// バイト列の形式から読む `Deserializer`。
+/// バイト列の形式から読む `Deserializer`。
 pub struct ByteDeserializer {
     buf: ByteBuf,
     pos: Uint,
     error: Option[DeserializeError],
-    // 直近に読んだフィールドの名前・バリアントの名前。
+    /// 直近に読んだフィールドの名前・バリアントの名前。
     field: String,
     variant: String,
-    // 読みかけの struct・バリアント・列・map の、残りの要素の数 (入れ子の深さぶん)。
+    /// 読みかけの struct・バリアント・列・map の、残りの要素の数 (入れ子の深さぶん)。
     remaining: Vec[Uint],
 }
 
@@ -223,7 +225,7 @@ impl ByteDeserializer {
         }
     }
 
-    // 次の値の種類が `tag` であることを確かめて読み進める。
+    /// 次の値の種類が `tag` であることを確かめて読み進める。
     fn expect(self, tag: Uint, what: String) -> Bool {
         if self.failed() {
             FALSE
@@ -238,7 +240,7 @@ impl ByteDeserializer {
         }
     }
 
-    // 読みかけのものの残りを 1 つ減らす。残っていなければ FALSE。
+    /// 読みかけのものの残りを 1 つ減らす。残っていなければ FALSE。
     fn next_item(self) -> Bool {
         if self.failed() {
             FALSE
@@ -258,7 +260,7 @@ impl ByteDeserializer {
         }
     }
 
-    // 読みかけのものを閉じる。読まなかった要素は読み飛ばす (`per_item` は 1 つの要素の値の数。`named` なら名前も読む)。
+    /// 読みかけのものを閉じる。読まなかった要素は読み飛ばす (`per_item` は 1 つの要素の値の数。`named` なら名前も読む)。
     fn close(self, named: Bool, per_item: Uint) {
         match self.remaining.pop() {
             Some(n) => {
@@ -424,7 +426,7 @@ pub fn read_unknown_variant[V, R: Deserializer](r: R, type_name: String) -> Resu
     Err(r.error())
 }
 
-// 生成したコードがフィールドの値を入れておく枠。
+/// 生成したコードがフィールドの値を入れておく枠。
 pub struct Slot[T] {
     value: Option[T],
 }
@@ -432,14 +434,14 @@ pub struct Slot[T] {
 impl[T] Slot[T] {
     pub fn new() -> Self { Self { value = None } }
 
-    // 枠が空なら誤りにする。
+    /// 枠が空なら誤りにする。
     pub fn require[R: Deserializer](self, r: R, type_name: String, field: String) {
         if self.value.is_none() {
             r.fail("missing field ".concat(field).concat(" of ").concat(type_name));
         }
     }
 
-    // 中身を取り出す。`require` の後、失敗していないときだけ呼ぶ。
+    /// 中身を取り出す。`require` の後、失敗していないときだけ呼ぶ。
     pub fn take(self) -> T { self.value.unwrap() }
 }
 

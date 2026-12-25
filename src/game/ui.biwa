@@ -72,50 +72,52 @@ import widgets::NumberState;
 
 // --- Window の寿命のものの束 (`WindowHandle`) ----------------------------------
 //
-// これは `docs/ui-api.md` の UI Element `Window` とは別物である。
 // UI Element の `Window` (root element) は本ファイル下部の「UI Element」節にある。
-//
-// `WindowHandle` は、Window (= アプリケーション全体) の寿命を持つ値の束である。
-// `Window::show()` が作り、UI のハンドラ (`on_click`・`on_load` など) に渡す。
-// ゲーム (`Game[S]`) はプレイの間これを持ち続け、Window への副作用の経路にする
-// (scene からは `game.window` として使われる)。
 //
 // UI の要素の表 (押したときの動き)・Page の遷移・実行中のゲーム (セーブのため) もここにある。
 // どれも std の中だけの値で、ランタイムは知らない。
 //
-// **共有の意味**: struct は参照なので、`Game` が持つ `WindowHandle` と、そこから取り出した
-// struct を書き換えれば、同じ Window を指す他の持ち主からも変わって見える
-// (Biwa には mutability の区別が無いので、参照の共有は mutable な参照の共有である。
-// `docs/biwa-lang-type-system.md`)。
-// そのため std の中で `WindowHandle { canvas = h.canvas, .. }` のように**作り直してはいけない**
+// std の中で `WindowHandle { canvas = h.canvas, .. }` のように**作り直してはいけない**
 // (別の struct になり、共有が切れる)。受け取ったものをそのまま渡すこと。
 //
 // **入れてよいのは Window の寿命のものだけ**である。ゲームの状態 `S` や、
 // キャラごとのボイスのバスのような 1 回のプレイ (`Game`) の寿命のものは `Game` に置く
 // (2 回目以降のプレイでは、Window の寿命のものだけが引き継がれる。memo の音の仕様 D30)。
 // 型引数 `S` を持たないのもこのためである。
+
+/// `WindowHandle` は、Window (= アプリケーション全体) の寿命を持つ値の束である。
+/// `Window::show()` が作り、UI のハンドラ (`on_click`・`on_load` など) に渡す。
+/// ゲーム (`Game[S]`) はプレイの間これを持ち続け、Window への副作用の経路にする
+/// (scene からは `game.window` として使われる)。
+///
+/// これは `docs/ui-api.md` の UI Element `Window` とは別物である。
+///
+/// **共有の意味**: struct は参照なので、`Game` が持つ `WindowHandle` と、そこから取り出した
+/// struct を書き換えれば、同じ Window を指す他の持ち主からも変わって見える
+/// (Biwa には mutability の区別が無いので、参照の共有は mutable な参照の共有である。
+/// `docs/biwa-lang-type-system.md`)。
 pub struct WindowHandle {
-    // Canvas API の出力先 (Window の ScenePage の Canvas)。
+    /// Canvas API の出力先 (Window の ScenePage の Canvas)。
     canvas: CanvasHandle,
-    // Content API の出力先 (Window の ScenePage の MessageArea)。
+    /// Content API の出力先 (Window の ScenePage の MessageArea)。
     message_area: MessageAreaHandle,
-    // `#select` の選択肢の出力先 (Window の ScenePage の SelectorArea)。
+    /// `#select` の選択肢の出力先 (Window の ScenePage の SelectorArea)。
     selector_area: SelectorAreaHandle,
-    // ゲームの設定 (`Window::config`)。プレイヤーが変える `UserConfig` もここにあり、プレイをまたいで続く。
+    /// ゲームの設定 (`Window::config`)。プレイヤーが変える `UserConfig` もここにあり、プレイをまたいで続く。
     config: Config,
-    // 音のバスの木 (`Window::sound`。既定は `SoundBuses::standard()`)。出力に繋がっていて、プレイをまたいで続く。
+    /// 音のバスの木 (`Window::sound`。既定は `SoundBuses::standard()`)。出力に繋がっていて、プレイをまたいで続く。
     sound: SoundBuses,
-    // UI の要素の表 (押したときの動き・id)。
+    /// UI の要素の表 (押したときの動き・id)。
     registry: UiRegistry,
-    // Page の遷移。
+    /// Page の遷移。
     nav: Navigator,
-    // 実行中のゲーム (セーブのため)。
+    /// 実行中のゲーム (セーブのため)。
     session: Session,
 }
 
 impl WindowHandle {
-    // `Window::show()` だけが作る。出力先は ScenePage が必ず受け取るものなので `Option` ではない
-    // (ScenePage の子孫に実体が置かれているかはエンジンが確かめる)。
+    /// `Window::show()` だけが作る。出力先は ScenePage が必ず受け取るものなので `Option` ではない
+    /// (ScenePage の子孫に実体が置かれているかはエンジンが確かめる)。
     pub(super) fn new(
         canvas: CanvasId, message_area: MessageAreaId, selector_area: SelectorAreaId, config: Config, sound: SoundBuses,
     ) -> Self {
@@ -132,43 +134,43 @@ impl WindowHandle {
         }
     }
 
-    // その名前の Page を見せる (`Page::new` の名前)。今のハンドラが返ってから行う (予約する)。
-    //
-    // ゲームの実行中は、ゲームの画面 (ScenePage) の手前に重ねて見せ、ゲームは待ちのまま続く。
-    // その名前の Page が無ければ止める。
+    /// その名前の Page を見せる (`Page::new` の名前)。今のハンドラが返ってから行う (予約する)。
+    ///
+    /// ゲームの実行中は、ゲームの画面 (ScenePage) の手前に重ねて見せ、ゲームは待ちのまま続く。
+    /// その名前の Page が無ければ止める。
     pub fn load_page(self, name: String) {
         self.nav.pending = Some(Navigation::Page(name));
     }
 
-    // ゲームの画面 (ScenePage) を見せる。今のハンドラが返ってから行う (予約する)。
-    //
-    // - ゲームの外: ScenePage を見せ、その `on_load` を `save` と一緒に呼ぶ (そこでゲームを始める)。
-    // - ゲームの実行中: `None` なら、重ねていた Page を隠してゲームの画面に戻る。`Some(save)` ならそのセーブをロードする。
+    /// ゲームの画面 (ScenePage) を見せる。今のハンドラが返ってから行う (予約する)。
+    ///
+    /// - ゲームの外: ScenePage を見せ、その `on_load` を `save` と一緒に呼ぶ (そこでゲームを始める)。
+    /// - ゲームの実行中: `None` なら、重ねていた Page を隠してゲームの画面に戻る。`Some(save)` ならそのセーブをロードする。
     pub fn load_scene_page(self, save: Option[SaveData]) {
         self.nav.pending = Some(Navigation::Scene(save));
     }
 
-    // 今見せている画面の 1 つ前に見せていた画面。初めの画面 (`Window::show()` が最初に見せたもの) なら None。
-    //
-    // `on_load` の中で呼べば、どこから来たかが分かる。ゲームの手前に重ねた Page (メニューなど) を
-    // 開くと前は `PageRef::Scene` になり、そこから戻ったり、ゲームが終わって重ねていた Page が
-    // 隠れたりすれば、ゲームの画面に移ったと数える。
-    //
-    // ```biwa
-    // // タイトル側の Page を行き来する間は BGM を流し続ける
-    // Page::new("main", ..).on_load(fn (window: WindowHandle) {
-    //   match window.previous_page() {
-    //     Some(PageRef::Page(_)) => {},
-    //     _ => { /* ゲームから戻った・起動した: BGM を流し始める */ },
-    //   }
-    // })
-    // ```
+    /// 今見せている画面の 1 つ前に見せていた画面。初めの画面 (`Window::show()` が最初に見せたもの) なら None。
+    ///
+    /// `on_load` の中で呼べば、どこから来たかが分かる。ゲームの手前に重ねた Page (メニューなど) を
+    /// 開くと前は `PageRef::Scene` になり、そこから戻ったり、ゲームが終わって重ねていた Page が
+    /// 隠れたりすれば、ゲームの画面に移ったと数える。
+    ///
+    /// ```biwa
+    /// // タイトル側の Page を行き来する間は BGM を流し続ける
+    /// Page::new("main", ..).on_load(fn (window: WindowHandle) {
+    ///   match window.previous_page() {
+    ///     Some(PageRef::Page(_)) => {},
+    ///     _ => { /* ゲームから戻った・起動した: BGM を流し始める */ },
+    ///   }
+    /// })
+    /// ```
     pub fn previous_page(self) -> Option[PageRef] {
         self.nav.previous
     }
 
-    // 実行中のゲームをやめる。`Game::exec` から返り、ScenePage の `on_load` の続きが走る。
-    // ゲームの外では何もしない。
+    /// 実行中のゲームをやめる。`Game::exec` から返り、ScenePage の `on_load` の続きが走る。
+    /// ゲームの外では何もしない。
     pub fn quit_game(self) {
         if self.session.is_running() {
             self.nav.pending = None;
@@ -176,21 +178,21 @@ impl WindowHandle {
         }
     }
 
-    // セーブのスロット。
+    /// セーブのスロット。
     pub fn save_slots(self) -> SaveSlots {
         SaveSlots::new(self)
     }
 
-    // 実行中のゲームのバックログ (通ったページ)。ゲームの外では空。
+    /// 実行中のゲームのバックログ (通ったページ)。ゲームの外では空。
     pub fn backlog(self) -> Backlog {
         Backlog::new(self)
     }
 
-    // `id` (`.id(..)` で付けたもの) の要素。無ければ None。同じ id が 2 つあれば、後から作った方。
-    //
-    // ```biwa
-    // window.get_element_by_id("score").inspect(fn(e: UiHandle) { e.set_text("100"); });
-    // ```
+    /// `id` (`.id(..)` で付けたもの) の要素。無ければ None。同じ id が 2 つあれば、後から作った方。
+    ///
+    /// ```biwa
+    /// window.get_element_by_id("score").inspect(fn(e: UiHandle) { e.set_text("100"); });
+    /// ```
     pub fn get_element_by_id(self, id: String) -> Option[UiHandle] {
         match self.registry.find(id) {
             Some(ui) => Some(UiHandle { ui = ui, has_text = self.registry.has_text(ui), reg = self.registry }),
@@ -231,12 +233,12 @@ impl WindowHandle {
         self.selector_area
     }
 
-    // 返るのは Window が持つものそのもの (コピーではない) なので、書き換えれば Window の側にも効く。
+    /// 返るのは Window が持つものそのもの (コピーではない) なので、書き換えれば Window の側にも効く。
     pub fn config(self) -> Config {
         self.config
     }
 
-    // 音のバスの木と音量の設定。返るのは Window が持つものそのもの (設定画面のハンドラから音量を変えられる)。
+    /// 音のバスの木と音量の設定。返るのは Window が持つものそのもの (設定画面のハンドラから音量を変えられる)。
     pub fn sound(self) -> GameSound {
         GameSound::new(self.sound, self.config)
     }
@@ -245,8 +247,8 @@ impl WindowHandle {
     // fn height(self) -> Uint;
 }
 
-// Canvas API の出力先。UI Element `Canvas` の ui_id を持つだけの薄い struct。
-// 描画の API を持ち、`WindowHandle` の中にある。
+/// Canvas API の出力先。UI Element `Canvas` の ui_id を持つだけの薄い struct。
+/// 描画の API を持ち、`WindowHandle` の中にある。
 pub struct CanvasHandle {
     ui_id: UiId,
 }
@@ -256,60 +258,60 @@ impl CanvasHandle {
         self.ui_id
     }
 
-    // 画像を置く。
+    /// 画像を置く。
     pub fn show(
         self, image: Image, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
     ) -> CanvasObject {
         CanvasObject::create(image, self, None, z_index, x, y, w, h, alpha)
     }
 
-    // 単色の面を置く (暗転の黒・フラッシュの白など)。
+    /// 単色の面を置く (暗転の黒・フラッシュの白など)。
     pub fn fill(
         self, color: Color, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
     ) -> CanvasObject {
         CanvasObject::create_color(color, self, None, z_index, x, y, w, h, alpha)
     }
 
-    // グループ (オブジェクトの入れ物) を置く。中身は `CanvasGroup::show` / `fill` / `group` で置き、
-    // グループの位置・回転・拡大・不透明度が中身にも掛かる (画面の揺れ・立ち絵の部品をまとめて動かす)。
+    /// グループ (オブジェクトの入れ物) を置く。中身は `CanvasGroup::show` / `fill` / `group` で置き、
+    /// グループの位置・回転・拡大・不透明度が中身にも掛かる (画面の揺れ・立ち絵の部品をまとめて動かす)。
     pub fn group(self, z_index: ZIndex, x: Cx, y: Cy) -> CanvasGroup {
         CanvasGroup::create(self, None, z_index, x, y)
     }
 }
 
-// Content API の出力先。UI Element `MessageArea` の ui_id を持つだけの薄い struct。
-// `WindowHandle` の中にある。
-//
-// syscall には出力先としてこの ui_id を第一引数で渡す。
+/// Content API の出力先。UI Element `MessageArea` の ui_id を持つだけの薄い struct。
+/// `WindowHandle` の中にある。
+///
+/// syscall には出力先としてこの ui_id を第一引数で渡す。
 pub(super) struct MessageAreaHandle {
     ui_id: UiId,
 }
 
 impl MessageAreaHandle {
-    // テキストを 1 つ積む。まだ描画されない。
-    //
-    // 引数はすべて**解決済みの絶対値**である。設定を読んで
-    // ここに渡す形にするのは `std::game::message` の仕事で、
-    // ここは設定を知らない。
-    //
-    // `font` が None なら MessageArea (とその祖先) の `text_font` を受け継ぐ。
+    /// テキストを 1 つ積む。まだ描画されない。
+    ///
+    /// 引数はすべて**解決済みの絶対値**である。設定を読んで
+    /// ここに渡す形にするのは `std::game::message` の仕事で、
+    /// ここは設定を知らない。
+    ///
+    /// `font` が None なら MessageArea (とその祖先) の `text_font` を受け継ぐ。
     pub(super) fn push_text(
         self, text: String, speed: Float, size: Size, weight: TextWeight, color: Color, font: Option[Font],
     ) {
         runtime::message::message_push_text(self.ui_id, text, speed, size, weight, color, font);
     }
 
-    // 積まれたものをまとめて出し始める。
+    /// 積まれたものをまとめて出し始める。
     pub(super) fn flush(self) {
         runtime::message::message_flush(self.ui_id);
     }
 
-    // 枠を空にする。呼ぶ時機を決めるのは std であってエンジンではない。
+    /// 枠を空にする。呼ぶ時機を決めるのは std であってエンジンではない。
     pub(super) fn clear(self) {
         runtime::message::message_clear(self.ui_id);
     }
 
-    // 文字送りを完了させる。途中だったら TRUE。
+    /// 文字送りを完了させる。途中だったら TRUE。
     pub(super) fn reveal_all(self) -> Bool {
         runtime::message::message_reveal_all(self.ui_id)
     }
@@ -322,8 +324,8 @@ impl MessageAreaHandle {
     // fn set_talker_image(self, image: Image);
 }
 
+/// All of these `Float` value must be positive.
 pub enum Size {
-    // All of these `Float` value must be positive.
     Vw(Float), // 100.0 means 100 % of viewport width.
     Vh(Float), // 100.0 means 100 % of viewport height.
 
@@ -359,7 +361,7 @@ impl Size {
 // 型で表すためで、`docs/ui-api.md` の XML-based Syntax 節が
 // `UiElement` と `UiPage` (= ここでの `Page`) を別の型として扱っているのに合わせた。
 
-// UI Element の property。番号と値の詰め方 (エンジンとの ABI) は `runtime::ui::ui_set_property` が持つ。
+/// UI Element の property。番号と値の詰め方 (エンジンとの ABI) は `runtime::ui::ui_set_property` が持つ。
 pub(super) enum UiProperty {
     Width(UiSize),
     Height(UiSize),
@@ -376,86 +378,86 @@ pub(super) enum UiProperty {
     TextSize(UiSize),
     TextWeight(Uint),
     TextColor(Color),
-    // 見えるか (`visibility`)。子も隠れる。
+    /// 見えるか (`visibility`)。子も隠れる。
     Visibility(Visibility),
-    // Box の並べる向き。TRUE なら横 (row)、FALSE なら縦 (column)。
+    /// Box の並べる向き。TRUE なら横 (row)、FALSE なら縦 (column)。
     Direction(Bool),
     TextAlign(TextAlign),
     Align(Align),
     Justify(Justify),
     BorderWidth(UiSize),
     BorderColor(Color),
-    // 角丸の半径と、どの角か (`corner_*` の和。0 ならすべて)。
+    /// 角丸の半径と、どの角か (`corner_*` の和。0 ならすべて)。
     CornerRadius(UiSize, Uint),
     TextOverflow(TextOverflow),
     LineHeight(Float),
-    // 不透明度 (0〜1)。子も含めて薄くする。
+    /// 不透明度 (0〜1)。子も含めて薄くする。
     Opacity(Float),
-    // 描く大きさの倍率。要素の中央を中心に、子も含めて拡大する (レイアウトは変えない)。
+    /// 描く大きさの倍率。要素の中央を中心に、子も含めて拡大する (レイアウトは変えない)。
     Scale(Float),
-    // 子がはみ出したときの扱い (ABI 11)。
+    /// 子がはみ出したときの扱い (ABI 11)。
     Overflow(Overflow),
-    // スクロールの寄せ方 (ABI 11)。
+    /// スクロールの寄せ方 (ABI 11)。
     ScrollAnchor(ScrollAnchor),
     Text(String),
-    // フォントの候補の列。子に受け継ぐ。
+    /// フォントの候補の列。子に受け継ぐ。
     TextFont(Font),
     BackgroundImage(String),
     Image(String),
     Id(String),
 }
 
-// 見えるか (`visibility`)。子に受け継ぐ。
+/// 見えるか (`visibility`)。子に受け継ぐ。
 pub enum Visibility {
     Visible,
-    // 描かず、押せない。場所は占める。
+    /// 描かず、押せない。場所は占める。
     Hidden,
-    // 描かず、押せず、場所も取らない (CSS の `display: none`)。
+    /// 描かず、押せず、場所も取らない (CSS の `display: none`)。
     Collapsed,
 }
 
-// 子がはみ出したときの扱い (CSS の `overflow`。`.overflow(..)`)。子に受け継がない。
+/// 子がはみ出したときの扱い (CSS の `overflow`。`.overflow(..)`)。子に受け継がない。
 pub enum Overflow {
-    // はみ出したまま描く (既定)。
+    /// はみ出したまま描く (既定)。
     Visible,
-    // padding の外にはみ出した子を切る。
+    /// padding の外にはみ出した子を切る。
     Hidden,
-    // 縦にスクロールする (横にはみ出した分は切る)。ポインタを乗せてホイールを回すとスクロールし、そのホイールはゲームに渡さない。
-    // 子は縮めない (はみ出した分はスクロールで見せる)。高さ (`height`) を決めておくこと。
+    /// 縦にスクロールする (横にはみ出した分は切る)。ポインタを乗せてホイールを回すとスクロールし、そのホイールはゲームに渡さない。
+    /// 子は縮めない (はみ出した分はスクロールで見せる)。高さ (`height`) を決めておくこと。
     Scroll,
 }
 
-// スクロールする要素 (`Overflow::Scroll`) が、どこを見せるか (`.scroll_anchor(..)`)。
+/// スクロールする要素 (`Overflow::Scroll`) が、どこを見せるか (`.scroll_anchor(..)`)。
 pub enum ScrollAnchor {
-    // 上から (既定)。
+    /// 上から (既定)。
     Start,
-    // いちばん下に寄せる。見えるようになったときと、いちばん下にいる間に中身が変わったときに、いちばん下を見せる
-    // (バックログやログのように、新しいものを下に足す一覧に使う)。
+    /// いちばん下に寄せる。見えるようになったときと、いちばん下にいる間に中身が変わったときに、いちばん下を見せる
+    /// (バックログやログのように、新しいものを下に足す一覧に使う)。
     End,
 }
 
-// 文字の揃え (CSS の `text-align`)。子に受け継ぐ。
+/// 文字の揃え (CSS の `text-align`)。子に受け継ぐ。
 pub enum TextAlign {
     Left,
     Center,
     Right,
 }
 
-// はみ出した文字をどうするか (CSS の `text-overflow` にあたる。その要素の文字だけで、子要素には関わらない)。子に受け継ぐ。
+/// はみ出した文字をどうするか (CSS の `text-overflow` にあたる。その要素の文字だけで、子要素には関わらない)。子に受け継ぐ。
 pub enum TextOverflow {
-    // 箱の外にはみ出した文字を切る (既定)。
+    /// 箱の外にはみ出した文字を切る (既定)。
     Hidden,
-    // 切らずに描く。
+    /// 切らずに描く。
     Visible,
 }
 
-// 角の番号 (`UiProperty::CornerRadius` の和)。
+/// 角の番号 (`UiProperty::CornerRadius` の和)。
 fn corner_top_left() -> Uint { 1 }
 fn corner_top_right() -> Uint { 2 }
 fn corner_bottom_right() -> Uint { 4 }
 fn corner_bottom_left() -> Uint { 8 }
 
-// 子の交差軸の揃え (CSS の `align-items`)。Horizontal なら縦、Vertical なら横の揃え。既定は `Stretch`。
+/// 子の交差軸の揃え (CSS の `align-items`)。Horizontal なら縦、Vertical なら横の揃え。既定は `Stretch`。
 pub enum Align {
     Start,
     Center,
@@ -463,21 +465,21 @@ pub enum Align {
     Stretch,
 }
 
-// 子の主軸の並べ方 (CSS の `justify-content`)。Horizontal なら横、Vertical なら縦の並べ方。既定は `Start`。
+/// 子の主軸の並べ方 (CSS の `justify-content`)。Horizontal なら横、Vertical なら縦の並べ方。既定は `Start`。
 pub enum Justify {
     Start,
     Center,
     End,
-    // 両端に寄せ、間を等しく空ける。
+    /// 両端に寄せ、間を等しく空ける。
     SpaceBetween,
-    // 子の両側に等しく空ける (端は間の半分)。
+    /// 子の両側に等しく空ける (端は間の半分)。
     SpaceAround,
-    // 端も間も等しく空ける。
+    /// 端も間も等しく空ける。
     SpaceEvenly,
 }
 
-// 要素ごとに付けられるものが違う、見た目の property の束 (`.text_align(..)` などのビルダーが設定する)。
-// 設定していないもの (None) は発行しない。
+/// 要素ごとに付けられるものが違う、見た目の property の束 (`.text_align(..)` などのビルダーが設定する)。
+/// 設定していないもの (None) は発行しない。
 struct UiExtra {
     text_align: Option[TextAlign],
     line_height: Option[Float],
@@ -488,7 +490,7 @@ struct UiExtra {
     text_overflow: Option[TextOverflow],
     overflow: Option[Overflow],
     scroll_anchor: Option[ScrollAnchor],
-    // すべての角 (`corner_radius`) と、角ごと (左上・右上・右下・左下)。角ごとの指定が勝つ。
+    /// すべての角 (`corner_radius`) と、角ごと (左上・右上・右下・左下)。角ごとの指定が勝つ。
     corner_radius: Option[UiSize],
     corner_radius_top_left: Option[UiSize],
     corner_radius_top_right: Option[UiSize],
@@ -496,14 +498,14 @@ struct UiExtra {
     corner_radius_bottom_left: Option[UiSize],
     opacity: Option[Float],
     scale: Option[Float],
-    // 状態ごとの値 (`.style(..)`) と遷移 (`.transition(..)`)。設定した順。
+    /// 状態ごとの値 (`.style(..)`) と遷移 (`.transition(..)`)。設定した順。
     styles: Vec[StateStyle],
     transitions: Vec[StateTransition],
-    // ポインタが乗った・離れた (`.on_hover(..)`)。
+    /// ポインタが乗った・離れた (`.on_hover(..)`)。
     on_hover: Option[fn(WindowHandle, UiEvent[Bool])],
-    // 見えるようになった (`.on_load(..)`)。
+    /// 見えるようになった (`.on_load(..)`)。
     on_load: Option[fn(WindowHandle, UiHandle)],
-    // 押せない (`.disabled(..)`)。
+    /// 押せない (`.disabled(..)`)。
     disabled: Bool,
 }
 
@@ -538,7 +540,7 @@ struct StateTransition {
     transition: UiTransition,
 }
 
-// 状態ごとの値・遷移・hover のハンドラ・押せないこと (`UiExtra` のうち、状態にかかわるもの) を発行する。
+/// 状態ごとの値・遷移・hover のハンドラ・押せないこと (`UiExtra` のうち、状態にかかわるもの) を発行する。
 fn apply_states(reg: UiRegistry, id: UiId, e: UiExtra) {
     match e.opacity { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::Opacity(v)); }, None => {} }
     match e.scale { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::Scale(v)); }, None => {} }
@@ -563,7 +565,7 @@ fn apply_states(reg: UiRegistry, id: UiId, e: UiExtra) {
     if e.disabled { reg.set_disabled(id, TRUE); }
 }
 
-// 状態ごとの値で設定した property のうち、補間できるもの (`UiTransition::all`)。
+/// 状態ごとの値で設定した property のうち、補間できるもの (`UiTransition::all`)。
 fn styled_targets(e: UiExtra) -> Vec[UiTransitionTarget] {
     let out: Vec[UiTransitionTarget] = Vec::new();
     for s in e.styles {
@@ -646,7 +648,7 @@ fn apply_corner(id: UiId, radius: Option[UiSize], corners: Uint) {
 // 状態が重なったときは、要素の状態をすべて含む指定のうち、含む状態が多いものを使う。
 // 数が同じなら Disabled > Active > Focus > Hover > Checked の順に強い。
 
-// 要素の状態。
+/// 要素の状態。
 pub enum UiState {
     Hover,
     Active,
@@ -655,7 +657,7 @@ pub enum UiState {
     Checked,
 }
 
-// 状態ごとに変えられる property の束 (`.style(..)`)。名前と値は要素の同じ名前のメソッドと同じ。
+/// 状態ごとに変えられる property の束 (`.style(..)`)。名前と値は要素の同じ名前のメソッドと同じ。
 pub struct UiStyle {
     props: Vec[UiProperty],
 }
@@ -677,7 +679,7 @@ impl UiStyle {
     pub fn padding_bottom(self, value: UiSize) -> Self { self.with(UiProperty::PaddingBottom(value)) }
     pub fn background_color(self, value: Color) -> Self { self.with(UiProperty::BackgroundColor(value)) }
     pub fn background_image(self, value: String) -> Self { self.with(UiProperty::BackgroundImage(value)) }
-    // 文字を変える (文字を持てる要素だけ)。
+    /// 文字を変える (文字を持てる要素だけ)。
     pub fn text(self, value: String) -> Self { self.with(UiProperty::Text(value)) }
     pub fn text_font(self, value: Font) -> Self { self.with(UiProperty::TextFont(value)) }
     pub fn text_size(self, value: UiSize) -> Self { self.with(UiProperty::TextSize(value)) }
@@ -687,26 +689,26 @@ impl UiStyle {
     pub fn line_height(self, value: Float) -> Self { self.with(UiProperty::LineHeight(value)) }
     pub fn border_width(self, value: UiSize) -> Self { self.with(UiProperty::BorderWidth(value)) }
     pub fn border_color(self, value: Color) -> Self { self.with(UiProperty::BorderColor(value)) }
-    // すべての角の角丸の半径。
+    /// すべての角の角丸の半径。
     pub fn corner_radius(self, value: UiSize) -> Self { self.with(UiProperty::CornerRadius(value, 0)) }
     pub fn opacity(self, value: Float) -> Self { self.with(UiProperty::Opacity(value)) }
     pub fn scale(self, value: Float) -> Self { self.with(UiProperty::Scale(value)) }
-    // `UiImage` の画像を変える。
+    /// `UiImage` の画像を変える。
     pub fn image(self, value: String) -> Self { self.with(UiProperty::Image(value)) }
 }
 
-// 値の変わり方 (時間に対する進み方)。
+/// 値の変わり方 (時間に対する進み方)。
 pub enum UiEasing {
     Linear,
-    // ゆっくり始まり、速く終わる。
+    /// ゆっくり始まり、速く終わる。
     EaseIn,
-    // 速く始まり、ゆっくり終わる。
+    /// 速く始まり、ゆっくり終わる。
     EaseOut,
     EaseInOut,
     EaseOutIn,
 }
 
-// 遷移の対象の property。
+/// 遷移の対象の property。
 pub(super) enum UiTransitionTarget {
     Width,
     Height,
@@ -736,12 +738,12 @@ impl UiTransitionTarget {
     }
 }
 
-// 遷移 (`.transition(..)`)。値が変わったとき、対象の property を `easing` で `duration` かけて変える。
-//
-// 使われるのは、移った先の状態の遷移である (CSS と同じ)。`.transition(t)` (状態なし) はふつうの状態へ戻るとき、
-// `.transition(t, UiState::Hover)` は hover になったときに使う。
-// 補間できるのは色と大きさ・数 (幅・余白・文字の大きさと太さ・枠・角丸・行の高さ・不透明度・拡大)。
-// 単位の違う大きさどうしと、他の property はすぐに変わる。
+/// 遷移 (`.transition(..)`)。値が変わったとき、対象の property を `easing` で `duration` かけて変える。
+///
+/// 使われるのは、移った先の状態の遷移である (CSS と同じ)。`.transition(t)` (状態なし) はふつうの状態へ戻るとき、
+/// `.transition(t, UiState::Hover)` は hover になったときに使う。
+/// 補間できるのは色と大きさ・数 (幅・余白・文字の大きさと太さ・枠・角丸・行の高さ・不透明度・拡大)。
+/// 単位の違う大きさどうしと、他の property はすぐに変わる。
 pub struct UiTransition {
     easing: UiEasing,
     duration: Duration,
@@ -756,11 +758,11 @@ impl UiTransition {
 
     fn with(self, t: UiTransitionTarget) -> Self { self.targets.push(t); self }
 
-    // その要素のどこかの状態 (`.style(..)`) で値を設定した property のうち、補間できるものすべて。
+    /// その要素のどこかの状態 (`.style(..)`) で値を設定した property のうち、補間できるものすべて。
     pub fn all(self) -> Self { self.all = TRUE; self }
     pub fn width(self) -> Self { self.with(UiTransitionTarget::Width) }
     pub fn height(self) -> Self { self.with(UiTransitionTarget::Height) }
-    // 四辺の余白。
+    /// 四辺の余白。
     pub fn margin(self) -> Self {
         self.with(UiTransitionTarget::MarginLeft).with(UiTransitionTarget::MarginRight).
             with(UiTransitionTarget::MarginTop).with(UiTransitionTarget::MarginBottom)
@@ -781,8 +783,8 @@ impl UiTransition {
     pub fn scale(self) -> Self { self.with(UiTransitionTarget::Scale) }
 }
 
-// UI のレイアウトで使う大きさ。Message Window の `Size` (vw/vh のみ) と違い、
-// 親要素に対する割合 (`percent`) も持つので、あえて別の型にしてある。
+/// UI のレイアウトで使う大きさ。Message Window の `Size` (vw/vh のみ) と違い、
+/// 親要素に対する割合 (`percent`) も持つので、あえて別の型にしてある。
 pub enum UiSize {
     Vw(Float),
     Vh(Float),
@@ -793,16 +795,16 @@ pub fn vw(value: Float) -> UiSize { UiSize::Vw(value) }
 pub fn vh(value: Float) -> UiSize { UiSize::Vh(value) }
 pub fn percent(value: Float) -> UiSize { UiSize::Percent(value) }
 
-// `background_color` と `background_image` は排他である (`docs/ui-api.md`)。
-// 2 つの `Option` を別々に持たせると両方設定できてしまうので、
-// 1 つの enum にして型で排他性を保証する。
+/// `background_color` と `background_image` は排他である (`docs/ui-api.md`)。
+/// 2 つの `Option` を別々に持たせると両方設定できてしまうので、
+/// 1 つの enum にして型で排他性を保証する。
 enum Background {
     Color(Color),
     Image(String),
 }
 
-// `Option[Background]` を数値または文字列 property として発行する。
-// 未設定 (`None`) なら何もしない。
+/// `Option[Background]` を数値または文字列 property として発行する。
+/// 未設定 (`None`) なら何もしない。
 fn apply_background(id: UiId, background: Option[Background]) {
     match background {
         Some(background) => { runtime::ui::ui_set_property(id, background.as_property()); },
@@ -819,8 +821,8 @@ impl Background {
     }
 }
 
-// すべての Element に共通する `id` property を発行する。未設定 (`None`) なら何もしない。
-// エンジン側はこの文字列から ui_id を逆引きできる (Page の `canvas`/`message_area` 等で使う)。
+/// すべての Element に共通する `id` property を発行する。未設定 (`None`) なら何もしない。
+/// エンジン側はこの文字列から ui_id を逆引きできる (Page の `canvas`/`message_area` 等で使う)。
 fn apply_id(id: UiId, name: Option[String]) {
     match name {
         Some(name) => { runtime::ui::ui_set_property(id, UiProperty::Id(name)); },
@@ -828,8 +830,8 @@ fn apply_id(id: UiId, name: Option[String]) {
     }
 }
 
-// Box / Link / Horizontal / Vertical / HorizontalGrid に共通するレイアウト系
-// property をまとめて発行する。property を増やすときはここ 1 箇所を触ればよい。
+/// Box / Link / Horizontal / Vertical / HorizontalGrid に共通するレイアウト系
+/// property をまとめて発行する。property を増やすときはここ 1 箇所を触ればよい。
 fn apply_layout_properties(
     id: UiId,
     width: Option[UiSize],
@@ -857,8 +859,8 @@ fn apply_layout_properties(
     apply_background(id, background);
 }
 
-// 大きさの property を 1 つ発行する。未設定 (`None`) なら何もしない。
-// `prop` は値からその property を作る関数 (`fn(v) { UiProperty::Width(v) }` など)。
+/// 大きさの property を 1 つ発行する。未設定 (`None`) なら何もしない。
+/// `prop` は値からその property を作る関数 (`fn(v) { UiProperty::Width(v) }` など)。
 fn apply_size(id: UiId, size: Option[UiSize], prop: fn(UiSize) -> UiProperty) {
     match size {
         Some(size) => { runtime::ui::ui_set_property(id, prop(size)); },
@@ -866,8 +868,8 @@ fn apply_size(id: UiId, size: Option[UiSize], prop: fn(UiSize) -> UiProperty) {
     }
 }
 
-// テキストとその装飾 property をまとめて発行する。
-// テキストを持てるのは Box (と、ランタイムから見れば Box である Link) である。
+/// テキストとその装飾 property をまとめて発行する。
+/// テキストを持てるのは Box (と、ランタイムから見れば Box である Link) である。
 fn apply_text_properties(
     id: UiId,
     text: Option[String],
@@ -895,8 +897,8 @@ fn apply_text_properties(
     }
 }
 
-// 子要素をまとめて materialize し、親に積む。
-// Horizontal / Vertical / HorizontalGrid / Layers / Page で共通する。
+/// 子要素をまとめて materialize し、親に積む。
+/// Horizontal / Vertical / HorizontalGrid / Layers / Page で共通する。
 fn push_children(parent_id: UiId, children: Vec[UiElement], reg: UiRegistry) {
     let i = 0;
     while i < children.len() {
@@ -905,14 +907,14 @@ fn push_children(parent_id: UiId, children: Vec[UiElement], reg: UiRegistry) {
     }
 }
 
-// 子要素を 1 つ materialize し、親に積む。要素の表に親を覚える (押されたものから親へ辿るため)。
+/// 子要素を 1 つ materialize し、親に積む。要素の表に親を覚える (押されたものから親へ辿るため)。
 fn place(reg: UiRegistry, parent_id: UiId, child: UiElement) {
     let child_id = child.materialize(reg);
     reg.set_parent(child_id, parent_id);
     runtime::ui::ui_push_child(parent_id, child_id);
 }
 
-// 見せる・隠す (隠しても場所は占める)。
+/// 見せる・隠す (隠しても場所は占める)。
 fn set_visibility(id: UiId, visible: Bool) {
     if visible {
         runtime::ui::ui_set_property(id, UiProperty::Visibility(Visibility::Visible));
@@ -921,7 +923,7 @@ fn set_visibility(id: UiId, visible: Bool) {
     }
 }
 
-// 見せる・畳む (畳むと場所も取らない)。
+/// 見せる・畳む (畳むと場所も取らない)。
 fn set_shown(id: UiId, shown: Bool) {
     if shown {
         runtime::ui::ui_set_property(id, UiProperty::Visibility(Visibility::Visible));
@@ -930,7 +932,7 @@ fn set_shown(id: UiId, shown: Bool) {
     }
 }
 
-// Biwa 側で組み立てる UI Element の値としての木。
+/// Biwa 側で組み立てる UI Element の値としての木。
 //
 // syscall はここでは発行しない。`materialize()` が唯一の消費点であり、
 // 木を再帰的に辿って初めて `sys_ui_*` を発行する。
@@ -952,8 +954,8 @@ pub enum UiElement {
 }
 
 impl UiElement {
-    // 木を辿って syscall を発行し、実際に UI Element として出現させる。押したときの動きと id は `reg` に記録する。
-    // enum の variant で分岐するのはここ 1 箇所だけである。
+    /// 木を辿って syscall を発行し、実際に UI Element として出現させる。押したときの動きと id は `reg` に記録する。
+    /// enum の variant で分岐するのはここ 1 箇所だけである。
     pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
         match self {
             UiElement::Box(el) => el.materialize(reg),
@@ -974,38 +976,38 @@ impl UiElement {
     }
 }
 
-// 画面に出ている UI の要素 1 つを指す手綱 (`WindowHandle::get_element_by_id`)。要素の見た目を後から変える。
+/// 画面に出ている UI の要素 1 つを指す手綱 (`WindowHandle::get_element_by_id`)。要素の見た目を後から変える。
 pub struct UiHandle {
     ui: UiId,
-    // 文字を持てる要素 (Box・Link・Horizontal・Vertical) か。
+    /// 文字を持てる要素 (Box・Link・Horizontal・Vertical) か。
     has_text: Bool,
     reg: UiRegistry,
 }
 
 impl UiHandle {
-    // 押せなくする・戻す。押せない要素は押しても何も起こらず、hover・focus も付かない (`UiState::Disabled` の値が当たる)。
+    /// 押せなくする・戻す。押せない要素は押しても何も起こらず、hover・focus も付かない (`UiState::Disabled` の値が当たる)。
     pub fn set_disabled(self, disabled: Bool) {
         self.reg.set_disabled(self.ui, disabled);
     }
 
-    // 文字を変える。文字を持てない要素 (Image・Canvas など) では何もしない。
+    /// 文字を変える。文字を持てない要素 (Image・Canvas など) では何もしない。
     pub fn set_text(self, text: String) {
         if self.has_text {
             runtime::ui::ui_set_property(self.ui, UiProperty::Text(text));
         }
     }
 
-    // 見せる・隠す。隠した要素は描かれず、押せない (場所は占める)。
+    /// 見せる・隠す。隠した要素は描かれず、押せない (場所は占める)。
     pub fn set_visible(self, visible: Bool) {
         set_visibility(self.ui, visible);
         self.reg.set_hidden(self.ui, !visible);
     }
 
-    // 子をすべて `children` に置き換える (前の子は子孫ごと消える)。子を持てる要素 (Box・Horizontal・Vertical・
-    // HorizontalGrid・Layers) だけで、それ以外では何もしない。Box も子をいくつでも持ち、文字の後に縦に並べる。
-    //
-    // 一覧のように数が変わるものを、要素の `on_load` で組むのに使う。足した子に `on_load` があれば、
-    // 見えていればこの後に呼ばれる。
+    /// 子をすべて `children` に置き換える (前の子は子孫ごと消える)。子を持てる要素 (Box・Horizontal・Vertical・
+    /// HorizontalGrid・Layers) だけで、それ以外では何もしない。Box も子をいくつでも持ち、文字の後に縦に並べる。
+    ///
+    /// 一覧のように数が変わるものを、要素の `on_load` で組むのに使う。足した子に `on_load` があれば、
+    /// 見えていればこの後に呼ばれる。
     pub fn set_children(self, children: Vec[UiElement]) {
         if self.reg.is_container(self.ui) {
             for old in self.reg.children_of(self.ui) {
@@ -1016,7 +1018,7 @@ impl UiHandle {
         }
     }
 
-    // 見え方を変える (`Visibility::Collapsed` なら場所も取らない)。
+    /// 見え方を変える (`Visibility::Collapsed` なら場所も取らない)。
     pub fn set_visibility(self, value: Visibility) {
         let hidden = match value {
             Visibility::Visible => FALSE,
@@ -1027,7 +1029,7 @@ impl UiHandle {
     }
 }
 
-// UI Element の id (エンジンが振る ui_id)。素の `Uint` と取り違えないよう包んである。
+/// UI Element の id (エンジンが振る ui_id)。素の `Uint` と取り違えないよう包んである。
 // 中身を取り出すのはエンジンとの境界 (`mod runtime`) だけである。
 // クリックで当たったもの (`ClickTarget::Ui`) として外にも出るので `pub` だが、中身は見せない。
 pub struct UiId {
@@ -1044,8 +1046,8 @@ impl UiId {
     }
 }
 
-// `Canvas` の ID。ScenePage に scene の Canvas API の出力先として渡す (`Canvas::canvas_id()`)。
-// 実体は ScenePage の子孫として自分で配置する (型では担保できない)。
+/// `Canvas` の ID。ScenePage に scene の Canvas API の出力先として渡す (`Canvas::canvas_id()`)。
+/// 実体は ScenePage の子孫として自分で配置する (型では担保できない)。
 //
 // 中身は ui_id だが、他の Element の ui_id と取り違えないよう包んである。
 // 描画の API を持つ `CanvasHandle` (ゲームが始まってから使う出力先) とは役割で分けている。
@@ -1067,8 +1069,8 @@ impl CanvasId {
     }
 }
 
-// `MessageArea` の ID。ScenePage に scene の Content API の出力先として渡す
-// (`MessageArea::message_area_id()`)。`MessageAreaHandle` とは役割で分けている (`CanvasId` と同じ)。
+/// `MessageArea` の ID。ScenePage に scene の Content API の出力先として渡す
+/// (`MessageArea::message_area_id()`)。`MessageAreaHandle` とは役割で分けている (`CanvasId` と同じ)。
 pub struct MessageAreaId {
     ui_id: UiId,
 }
@@ -1087,7 +1089,7 @@ impl MessageAreaId {
     }
 }
 
-// `SelectorArea` の ID。ScenePage に `#select` の選択肢の出力先として渡す (`SelectorArea::selector_area_id()`)。
+/// `SelectorArea` の ID。ScenePage に `#select` の選択肢の出力先として渡す (`SelectorArea::selector_area_id()`)。
 pub struct SelectorAreaId {
     ui_id: UiId,
     config: SelectorUiConfig,
@@ -1101,17 +1103,17 @@ impl SelectorAreaId {
 
 // --- 選択肢 (`#select`。`docs/select.md`) ----------------------------------------
 
-// `#select` の選択肢になる値。`#select` の腕の式は `dyn Selector` に変換される。
-//
-// `String` / `Int` / `UiElement` に実装してある。自分の型に実装すれば、その値をそのまま選択肢に書ける。
+/// `#select` の選択肢になる値。`#select` の腕の式は `dyn Selector` に変換される。
+///
+/// `String` / `Int` / `UiElement` に実装してある。自分の型に実装すれば、その値をそのまま選択肢に書ける。
 pub trait Selector {
-    // 選択肢の見た目。押したときの動きは std が外側に付けるので、押せなくてよい。
+    /// 選択肢の見た目。押したときの動きは std が外側に付けるので、押せなくてよい。
     fn as_selector_ui(self, config: SelectorUiConfig) -> UiElement;
-    // 選択肢を表す文字。チェックポイントの記録 (`CheckpointRecord::Selection`) に残る。文字で表せなければ None。
+    /// 選択肢を表す文字。チェックポイントの記録 (`CheckpointRecord::Selection`) に残る。文字で表せなければ None。
     fn description(self) -> Option[String];
 }
 
-// 選択肢の見た目の設定 (`SelectorArea::item_ui`)。
+/// 選択肢の見た目の設定 (`SelectorArea::item_ui`)。
 pub struct SelectorUiConfig {
     handler: Option[fn(String) -> UiElement],
 }
@@ -1125,12 +1127,12 @@ impl SelectorUiConfig {
         self.handler = Some(f);
     }
 
-    // 文字の選択肢の見た目を作る関数 (`SelectorArea::item_ui` に渡したもの)。
+    /// 文字の選択肢の見た目を作る関数 (`SelectorArea::item_ui` に渡したもの)。
     pub fn handler(self) -> Option[fn(String) -> UiElement] {
         self.handler
     }
 
-    // 文字の選択肢の見た目。`handler` があればそれで、無ければ std の既定の見た目で作る。
+    /// 文字の選択肢の見た目。`handler` があればそれで、無ければ std の既定の見た目で作る。
     pub fn text_ui(self, text: String) -> UiElement {
         match self.handler {
             Some(f) => f(text),
@@ -1139,8 +1141,8 @@ impl SelectorUiConfig {
     }
 }
 
-// 文字の選択肢の既定の見た目。半透明の黒地に白い文字の、角の丸い枠。
-// ポインタが乗ると明るくなり、押している間は少し縮む。キーで選ぶと枠が黄色くなる。
+/// 文字の選択肢の既定の見た目。半透明の黒地に白い文字の、角の丸い枠。
+/// ポインタが乗ると明るくなり、押している間は少し縮む。キーで選ぶと枠が黄色くなる。
 fn default_selector_ui(text: String) -> UiElement {
     Box::new().
         text(text).
@@ -1179,7 +1181,7 @@ impl UiElement: Selector {
     fn description(self) -> Option[String] { None }
 }
 
-// 選んだ選択肢 (`Behavior::Select` が書き、`#select` の待ちが読む)。
+/// 選んだ選択肢 (`Behavior::Select` が書き、`#select` の待ちが読む)。
 pub(package) struct SelectState {
     chosen: Option[Uint],
 }
@@ -1194,11 +1196,11 @@ impl SelectState {
     }
 }
 
-// `#select` の選択肢の出力先。`WindowHandle` の中にある。
+/// `#select` の選択肢の出力先。`WindowHandle` の中にある。
 pub(package) struct SelectorAreaHandle {
     ui_id: UiId,
     config: SelectorUiConfig,
-    // 今出している選択肢 (押せる外側の Box)。
+    /// 今出している選択肢 (押せる外側の Box)。
     items: Vec[UiId],
 }
 
@@ -1207,9 +1209,9 @@ impl SelectorAreaHandle {
         Self { ui_id = id.ui_id, config = id.config, items = Vec::new() }
     }
 
-    // 選択肢を出す。それぞれの見た目 (`as_selector_ui`) を押せる要素にし (押すと `state` に番号が入る)、縦に積む。
-    // 見た目の外側の要素に id `__biwa.select.<番号>` を付ける (ヘッドレスの `--inputs click:#..` で押せるように。
-    // 見た目に id を付けていても置き換わる)。hover・focus などの状態もこの要素に付く。
+    /// 選択肢を出す。それぞれの見た目 (`as_selector_ui`) を押せる要素にし (押すと `state` に番号が入る)、縦に積む。
+    /// 見た目の外側の要素に id `__biwa.select.<番号>` を付ける (ヘッドレスの `--inputs click:#..` で押せるように。
+    /// 見た目に id を付けていても置き換わる)。hover・focus などの状態もこの要素に付く。
     pub(package) fn show(self, reg: UiRegistry, selectors: Vec[dyn Selector], state: SelectState) {
         self.clear(reg);
         let i: Uint = 0;
@@ -1226,7 +1228,7 @@ impl SelectorAreaHandle {
         }
     }
 
-    // 出している選択肢を消す。`#select` の待ちを例外で抜けたとき (ロード・ゲームをやめた) にもドライバが呼ぶ。
+    /// 出している選択肢を消す。`#select` の待ちを例外で抜けたとき (ロード・ゲームをやめた) にもドライバが呼ぶ。
     pub(package) fn clear(self, reg: UiRegistry) {
         let i: Uint = 0;
         while i < self.items.len() {
@@ -1238,7 +1240,7 @@ impl SelectorAreaHandle {
         self.items = Vec::new();
     }
 
-    // 見せる・畳む (バックログを開いている間は畳む)。畳んでいる間は選択肢に focus を移さない。
+    /// 見せる・畳む (バックログを開いている間は畳む)。畳んでいる間は選択肢に focus を移さない。
     pub(package) fn set_shown(self, reg: UiRegistry, shown: Bool) {
         set_shown(self.ui_id, shown);
         reg.set_hidden(self.ui_id, !shown);
@@ -1250,7 +1252,7 @@ impl SelectorAreaHandle {
         }
     }
 
-    // focus の移動の始まり (選択肢を出していれば、その要素)。
+    /// focus の移動の始まり (選択肢を出していれば、その要素)。
     fn focus_candidates(self, reg: UiRegistry) -> Vec[UiId] {
         if reg.is_hidden(self.ui_id) { Vec::new() } else { self.items }
     }
@@ -1266,34 +1268,34 @@ impl SelectorAreaHandle {
 // - ゲームの中の待ち (`>>`・選択・演出の終わり。`game::journal`)
 // どちらも、押された要素を `dispatch` で配り、ハンドラが返ってから予約された遷移を行う。
 
-// 値の無い要素 (Box・Link) の値。
+/// 値の無い要素 (Box・Link) の値。
 pub struct NoValue {}
 
-// UI のハンドラに渡すイベント。`U` は要素の値の型 (値の無い要素では `NoValue`)。
+/// UI のハンドラに渡すイベント。`U` は要素の値の型 (値の無い要素では `NoValue`)。
 pub struct UiEvent[U] {
     element: UiEventElement[U],
 }
 
 impl[U] UiEvent[U] {
-    // イベントを受け取った要素。
+    /// イベントを受け取った要素。
     pub fn element(self) -> UiEventElement[U] {
         self.element
     }
 }
 
-// イベントを受け取った要素。
+/// イベントを受け取った要素。
 pub struct UiEventElement[U] {
     id: Option[String],
     value: U,
 }
 
 impl[U] UiEventElement[U] {
-    // 要素に付けた id (`.id(..)`)。付けていなければ None。
+    /// 要素に付けた id (`.id(..)`)。付けていなければ None。
     pub fn id(self) -> Option[String] {
         self.id
     }
 
-    // 要素の値 (入力 UI なら、変わった後の値)。
+    /// 要素の値 (入力 UI なら、変わった後の値)。
     pub fn value(self) -> U {
         self.value
     }
@@ -1303,47 +1305,47 @@ fn ui_event[U](id: Option[String], value: U) -> UiEvent[U] {
     UiEvent { element = UiEventElement { id = id, value = value } }
 }
 
-// 押したときの動き。
+/// 押したときの動き。
 pub(package) enum Behavior {
-    // `Box::on_click`。
+    /// `Box::on_click`。
     Click(fn(WindowHandle, UiEvent[NoValue])),
-    // `Link`: その名前の Page を見せる。
+    /// `Link`: その名前の Page を見せる。
     Link(String),
-    // 入力 UI (`widgets`)。部品の状態と、押されたのがその何番目の要素か。
+    /// 入力 UI (`widgets`)。部品の状態と、押されたのがその何番目の要素か。
     Checkbox(CheckboxState),
     Radio(RadioState, Uint),
     Slider(SliderState, Uint),
     Number(NumberState, Int),
-    // `#select` の選択肢。押すと番号を書く。
+    /// `#select` の選択肢。押すと番号を書く。
     Select(SelectState, Uint),
 }
 
-// UI の要素の表。要素ごとに、親・押したときの動き・id を持つ。`Window::show()` が木を materialize しながら作る。
-// 列はランタイムが振る ui_id (1 から順) の順に並べ、引くときだけ中身の番号を使う。
+/// UI の要素の表。要素ごとに、親・押したときの動き・id を持つ。`Window::show()` が木を materialize しながら作る。
+/// 列はランタイムが振る ui_id (1 から順) の順に並べ、引くときだけ中身の番号を使う。
 pub(package) struct UiRegistry {
     parents: Vec[Option[UiId]],
-    // 文字を持てる要素 (ランタイムの Box) か。
+    /// 文字を持てる要素 (ランタイムの Box) か。
     texts: Vec[Bool],
     behaviors: Vec[Option[Behavior]],
     names: Vec[Option[String]],
-    // ポインタが乗った・離れたときに呼ぶ関数 (`.on_hover(..)`)。
+    /// ポインタが乗った・離れたときに呼ぶ関数 (`.on_hover(..)`)。
     hovers: Vec[Option[fn(WindowHandle, UiEvent[Bool])]],
-    // 押せない (`.disabled(..)`)。
+    /// 押せない (`.disabled(..)`)。
     disabled: Vec[Bool],
-    // std が隠した (`visibility` を visible 以外にした) 要素。focus の移動で飛ばす。
+    /// std が隠した (`visibility` を visible 以外にした) 要素。focus の移動で飛ばす。
     hidden: Vec[Bool],
-    // 見えるようになったときに呼ぶ関数 (`.on_load(..)`) と、今見えているとして呼んだか。
+    /// 見えるようになったときに呼ぶ関数 (`.on_load(..)`) と、今見えているとして呼んだか。
     loads: Vec[Option[fn(WindowHandle, UiHandle)]],
     loaded: Vec[Bool],
-    // 子を持てる要素 (`UiHandle::set_children`)。
+    /// 子を持てる要素 (`UiHandle::set_children`)。
     containers: Vec[Bool],
-    // 木の根 (Window)。ここまで辿れて、途中に隠れたものが無ければ見えている。
+    /// 木の根 (Window)。ここまで辿れて、途中に隠れたものが無ければ見えている。
     root: Option[UiId],
-    // id → 要素。
+    /// id → 要素。
     by_name: Map[String, UiId],
-    // ポインタが乗っている要素とその祖先 (要素から根へ。`on_hover` を呼ぶため)。
+    /// ポインタが乗っている要素とその祖先 (要素から根へ。`on_hover` を呼ぶため)。
     hovered: Vec[UiId],
-    // focus のある要素。
+    /// focus のある要素。
     focused: Option[UiId],
 }
 
@@ -1357,7 +1359,7 @@ impl UiRegistry {
         }
     }
 
-    // `ui` の行まで列を伸ばし、その行の番号を返す。
+    /// `ui` の行まで列を伸ばし、その行の番号を返す。
     fn row(self, ui: UiId) -> Uint {
         let raw = ui.as_raw();
         while self.parents.len() <= raw {
@@ -1391,7 +1393,7 @@ impl UiRegistry {
         match self.containers.get(ui.as_raw()) { Some(b) => b, None => FALSE }
     }
 
-    // `ui` の子 (作った順)。
+    /// `ui` の子 (作った順)。
     fn children_of(self, ui: UiId) -> Vec[UiId] {
         let out: Vec[UiId] = Vec::new();
         let row: Uint = 0;
@@ -1405,7 +1407,7 @@ impl UiRegistry {
         out
     }
 
-    // 見えているか: 根 (Window) まで辿れて、自分と祖先のどれも隠れていない (Page なら見せられている)。
+    /// 見えているか: 根 (Window) まで辿れて、自分と祖先のどれも隠れていない (Page なら見せられている)。
     fn is_shown(self, ui: UiId) -> Bool {
         let cur: Option[UiId] = Some(ui);
         let top = ui;
@@ -1426,14 +1428,14 @@ impl UiRegistry {
         self.hovers.set(self.row(ui), Some(f));
     }
 
-    // 押せなくする・戻す。ランタイムの `Disabled` の状態も付け外しする。
+    /// 押せなくする・戻す。ランタイムの `Disabled` の状態も付け外しする。
     pub(package) fn set_disabled(self, ui: UiId, disabled: Bool) {
         self.disabled.set(self.row(ui), disabled);
         runtime::ui::ui_set_state(ui, UiState::Disabled, disabled);
         if disabled && self.is_focused(ui) { self.set_focus(None); }
     }
 
-    // std が要素を隠した・見せた (`visibility`)。隠したなら、中の要素は次に見えたときにまた `on_load` を呼ぶ。
+    /// std が要素を隠した・見せた (`visibility`)。隠したなら、中の要素は次に見えたときにまた `on_load` を呼ぶ。
     pub(package) fn set_hidden(self, ui: UiId, hidden: Bool) {
         self.hidden.set(self.row(ui), hidden);
         if hidden {
@@ -1461,7 +1463,7 @@ impl UiRegistry {
         match self.focused { Some(f) => f.as_raw() == ui.as_raw(), None => FALSE }
     }
 
-    // focus を移す (None なら外す)。ランタイムの `Focus` の状態も付け外しする (ランタイムは前の要素から外す)。
+    /// focus を移す (None なら外す)。ランタイムの `Focus` の状態も付け外しする (ランタイムは前の要素から外す)。
     pub(package) fn set_focus(self, ui: Option[UiId]) {
         match self.focused {
             Some(old) => { runtime::ui::ui_set_state(old, UiState::Focus, FALSE); },
@@ -1474,7 +1476,7 @@ impl UiRegistry {
         }
     }
 
-    // 要素を表に載せる。`name` は要素の id (`.id(..)`)。`has_text` は文字を持てる要素 (ランタイムの Box) か。
+    /// 要素を表に載せる。`name` は要素の id (`.id(..)`)。`has_text` は文字を持てる要素 (ランタイムの Box) か。
     pub(package) fn add(self, ui: UiId, name: Option[String], has_text: Bool) {
         let row = self.row(ui);
         self.names.set(row, name);
@@ -1493,7 +1495,7 @@ impl UiRegistry {
         self.behaviors.set(self.row(ui), Some(behavior));
     }
 
-    // id から要素を引く。消した要素 (`forget`) は引けない。
+    /// id から要素を引く。消した要素 (`forget`) は引けない。
     pub(package) fn find(self, name: String) -> Option[UiId] {
         match self.by_name.get(name) {
             Some(ui) => {
@@ -1506,7 +1508,7 @@ impl UiRegistry {
         }
     }
 
-    // 消した要素 (`sys_ui_delete`) とその子孫を表から外す。
+    /// 消した要素 (`sys_ui_delete`) とその子孫を表から外す。
     pub(package) fn forget(self, root: UiId) {
         // focus はランタイムが要素とともに外す。
         match self.focused {
@@ -1531,7 +1533,7 @@ impl UiRegistry {
         }
     }
 
-    // `ui` が `root` そのものか、その子孫か。
+    /// `ui` が `root` そのものか、その子孫か。
     fn is_within(self, ui: UiId, root: UiId) -> Bool {
         let cur: Option[UiId] = Some(ui);
         let found = FALSE;
@@ -1575,7 +1577,7 @@ impl UiRegistry {
         }
     }
 
-    // 押された要素から親へ辿り、押したときの動きを持ついちばん近い要素。
+    /// 押された要素から親へ辿り、押したときの動きを持ついちばん近い要素。
     fn handler_of(self, target: ClickTarget) -> Option[UiId] {
         match target {
             ClickTarget::Ui(ui) => {
@@ -1596,7 +1598,7 @@ impl UiRegistry {
         }
     }
 
-    // 要素とその祖先 (要素から根へ)。
+    /// 要素とその祖先 (要素から根へ)。
     fn chain(self, ui: UiId) -> Vec[UiId] {
         let out: Vec[UiId] = Vec::new();
         let cur: Option[UiId] = Some(ui);
@@ -1608,8 +1610,8 @@ impl UiRegistry {
         out
     }
 
-    // `root` の中で focus できる要素 (押したときの動きを持ち、押せて、隠れていないもの)。作った順 (おおむね木の順)。
-    // スライダーはキーでは動かせないので入れない。
+    /// `root` の中で focus できる要素 (押したときの動きを持ち、押せて、隠れていないもの)。作った順 (おおむね木の順)。
+    /// スライダーはキーでは動かせないので入れない。
     fn focusables(self, root: UiId) -> Vec[UiId] {
         let out: Vec[UiId] = Vec::new();
         let row: Uint = 0;
@@ -1632,7 +1634,7 @@ impl UiRegistry {
         out
     }
 
-    // `ui` か、`root` までの祖先のどれかが隠れているか。
+    /// `ui` か、`root` までの祖先のどれかが隠れているか。
     fn hidden_within(self, ui: UiId, root: UiId) -> Bool {
         let cur: Option[UiId] = Some(ui);
         let hidden = FALSE;
@@ -1653,18 +1655,18 @@ fn contains_ui(v: Vec[UiId], ui: UiId) -> Bool {
     found
 }
 
-// 要素の中の座標 (-50〜50) か。
+/// 要素の中の座標 (-50〜50) か。
 fn inside(x: Cx, y: Cy) -> Bool {
     let fx: Float = x.into();
     let fy: Float = y.into();
     fx >= -50.0 && fx <= 50.0 && fy >= -50.0 && fy <= 50.0
 }
 
-// 要素の `on_load` を呼ぶ: 見えていなかった要素が見えるようになったら呼ぶ (作った順。親が先)。
-// 見えなくなった要素は、次に見えたときにまた呼ぶ。`on_load` が見え方を変えたり子を足したりしたら、それも続けて扱う。
-//
-// 見え方を変えるのはすべて std (Page の遷移・`set_visible`・`set_visibility`・`set_children`) なので、
-// 遷移の後とハンドラが返った後に呼べば足りる。
+/// 要素の `on_load` を呼ぶ: 見えていなかった要素が見えるようになったら呼ぶ (作った順。親が先)。
+/// 見えなくなった要素は、次に見えたときにまた呼ぶ。`on_load` が見え方を変えたり子を足したりしたら、それも続けて扱う。
+///
+/// 見え方を変えるのはすべて std (Page の遷移・`set_visible`・`set_visibility`・`set_children`) なので、
+/// 遷移の後とハンドラが返った後に呼べば足りる。
 pub(package) fn fire_loads(window: WindowHandle) {
     let reg = window.registry;
     let again = TRUE;
@@ -1691,15 +1693,15 @@ pub(package) fn fire_loads(window: WindowHandle) {
     }
 }
 
-// プレイヤーの操作を UI に配る。UI の要素が受け取ったら TRUE (ゲームの「進む」などには使わない)。
-//
-// 押したときの動きは、左ボタンを要素の上で押して、同じ要素の上で離したときに起こる。
-// スライダーだけは、押したとき・押したまま動かしたとき・離したときに値が変わる。
-// 押せない要素 (`.disabled(..)`) は押しても何も起こらない (押したことはゲームには渡さない)。
-//
-// キーは focus に使う (`KeyBindings` の focus_next・focus_prev・activate・unfocus)。
-// 押す (activate) と focus を外す (unfocus) は、focus のある要素があるときだけ受け取る。
-// マウスのボタンを押すと focus は外れる (focus はキーで選んでいることを表す)。
+/// プレイヤーの操作を UI に配る。UI の要素が受け取ったら TRUE (ゲームの「進む」などには使わない)。
+///
+/// 押したときの動きは、左ボタンを要素の上で押して、同じ要素の上で離したときに起こる。
+/// スライダーだけは、押したとき・押したまま動かしたとき・離したときに値が変わる。
+/// 押せない要素 (`.disabled(..)`) は押しても何も起こらない (押したことはゲームには渡さない)。
+///
+/// キーは focus に使う (`KeyBindings` の focus_next・focus_prev・activate・unfocus)。
+/// 押す (activate) と focus を外す (unfocus) は、focus のある要素があるときだけ受け取る。
+/// マウスのボタンを押すと focus は外れる (focus はキーで選んでいることを表す)。
 pub(package) fn dispatch(window: WindowHandle, ev: Event) -> Bool {
     let reg = window.registry;
     match ev {
@@ -1746,8 +1748,8 @@ pub(package) fn dispatch(window: WindowHandle, ev: Event) -> Bool {
     }
 }
 
-// ポインタの下の要素が変わった。離れた要素 (深い方から) と乗った要素 (浅い方から) の `on_hover` を呼ぶ。
-// 押せない要素のものは呼ばない。
+/// ポインタの下の要素が変わった。離れた要素 (深い方から) と乗った要素 (浅い方から) の `on_hover` を呼ぶ。
+/// 押せない要素のものは呼ばない。
 fn hover(window: WindowHandle, target: ClickTarget) {
     let reg = window.registry;
     let now: Vec[UiId] = match target {
@@ -1777,7 +1779,7 @@ fn call_hover(window: WindowHandle, ui: UiId, entered: Bool) {
     }
 }
 
-// キーを focus に使う。使ったら TRUE。
+/// キーを focus に使う。使ったら TRUE。
 fn dispatch_key(window: WindowHandle, ev: Event) -> Bool {
     let reg = window.registry;
     let b = window.config().user().key_bindings();
@@ -1805,7 +1807,7 @@ fn dispatch_key(window: WindowHandle, ev: Event) -> Bool {
     } }
 }
 
-// 今見せている画面の根 (重ねた Page があればそれ、無ければ ScenePage か、ゲームの外で見せている Page)。
+/// 今見せている画面の根 (重ねた Page があればそれ、無ければ ScenePage か、ゲームの外で見せている Page)。
 fn screen_root(window: WindowHandle) -> Option[UiId] {
     let nav = window.nav;
     match nav.shown {
@@ -1819,8 +1821,8 @@ fn screen_root(window: WindowHandle) -> Option[UiId] {
     }
 }
 
-// focus を次 (`forward`) か前の要素へ移す。端では反対の端へ回る。
-// focus が無ければ、最初 (前なら最後) の要素から。`#select` の選択肢を出していれば、その最初 (最後) から。
+/// focus を次 (`forward`) か前の要素へ移す。端では反対の端へ回る。
+/// focus が無ければ、最初 (前なら最後) の要素から。`#select` の選択肢を出していれば、その最初 (最後) から。
 fn move_focus(window: WindowHandle, forward: Bool) {
     let reg = window.registry;
     match screen_root(window) {
@@ -1878,7 +1880,7 @@ fn is_slider(reg: UiRegistry, ui: UiId) -> Bool {
     }
 }
 
-// スライダーをつかんでいる (押した・動かした)。スライダー以外では何もしない。
+/// スライダーをつかんでいる (押した・動かした)。スライダー以外では何もしない。
 fn drag(window: WindowHandle, ui: UiId, x: Cx) {
     match window.registry.behavior(ui) {
         Some(behavior) => {
@@ -1891,7 +1893,7 @@ fn drag(window: WindowHandle, ui: UiId, x: Cx) {
     }
 }
 
-// 要素の動きを起こす。
+/// 要素の動きを起こす。
 fn activate(window: WindowHandle, ui: UiId) {
     let reg = window.registry;
     match reg.behavior(ui) {
@@ -1920,11 +1922,11 @@ pub(package) enum Navigation {
     Scene(Option[SaveData]),
 }
 
-// Window が見せる画面 1 つ (`WindowHandle::previous_page`)。
+/// Window が見せる画面 1 つ (`WindowHandle::previous_page`)。
 pub enum PageRef {
-    // `Page::new` の名前の Page。
+    /// `Page::new` の名前の Page。
     Page(String),
-    // ゲームの画面 (ScenePage)。
+    /// ゲームの画面 (ScenePage)。
     Scene,
 }
 
@@ -1942,16 +1944,16 @@ struct ScenePageEntry {
 pub(package) struct Navigator {
     pages: Vec[PageEntry],
     scene_page: Option[ScenePageEntry],
-    // 予約された遷移。ハンドラが返ってから行う。
+    /// 予約された遷移。ハンドラが返ってから行う。
     pending: Option[Navigation],
-    // 見せている Page (`pages` の何番目か)。ゲームの実行中なら、ScenePage の手前に重ねているもの。
+    /// 見せている Page (`pages` の何番目か)。ゲームの実行中なら、ScenePage の手前に重ねているもの。
     shown: Option[Uint],
-    // 今見せている画面と、その前に見せていた画面 (`WindowHandle::previous_page`)。
+    /// 今見せている画面と、その前に見せていた画面 (`WindowHandle::previous_page`)。
     current: Option[PageRef],
     previous: Option[PageRef],
-    // 閉じる要求が来た。`Window::show()` を抜ける。
+    /// 閉じる要求が来た。`Window::show()` を抜ける。
     closing: Bool,
-    // 要素の表 (Page を見せた・隠したことを記す。要素の `on_load` のため)。
+    /// 要素の表 (Page を見せた・隠したことを記す。要素の `on_load` のため)。
     reg: UiRegistry,
 }
 
@@ -1972,7 +1974,7 @@ impl Navigator {
         self.closing
     }
 
-    // ゲームの手前に Page を重ねているか。
+    /// ゲームの手前に Page を重ねているか。
     pub(package) fn is_overlaid(self) -> Bool {
         self.shown.is_some()
     }
@@ -1995,7 +1997,7 @@ impl Navigator {
         }
     }
 
-    // `index` の Page だけを見せる (None なら Page をすべて隠す)。
+    /// `index` の Page だけを見せる (None なら Page をすべて隠す)。
     fn show_only(self, index: Option[Uint]) {
         let i = 0;
         while i < self.pages.len() {
@@ -2021,13 +2023,13 @@ impl Navigator {
         }
     }
 
-    // 重ねていた Page を隠す (ゲームの画面に戻る)。
+    /// 重ねていた Page を隠す (ゲームの画面に戻る)。
     pub(package) fn hide_pages(self) {
         if self.shown.is_some() { self.arrive(PageRef::Scene); }
         self.show_only(None);
     }
 
-    // 見せる画面が `page` に変わった (`on_load` を呼ぶ前に記す)。
+    /// 見せる画面が `page` に変わった (`on_load` を呼ぶ前に記す)。
     fn arrive(self, page: PageRef) {
         self.previous = self.current;
         self.current = Some(page);
@@ -2043,10 +2045,10 @@ impl Navigator {
     }
 }
 
-// `Window::show()` のイベントループ。閉じる要求が来たら返る (`main` が返ると閉じる)。
-//
-// Page を 1 つも渡していなければ、ScenePage を `None` で見せ、その `on_load` が返ったら返る
-// (ヘッドレスなど、タイトル画面の無い使い方)。
+/// `Window::show()` のイベントループ。閉じる要求が来たら返る (`main` が返ると閉じる)。
+///
+/// Page を 1 つも渡していなければ、ScenePage を `None` で見せ、その `on_load` が返ったら返る
+/// (ヘッドレスなど、タイトル画面の無い使い方)。
 pub(package) fn run_window(window: WindowHandle) {
     let nav = window.nav;
     match nav.pages.get(0) {
@@ -2068,7 +2070,7 @@ pub(package) fn run_window(window: WindowHandle) {
     }
 }
 
-// ゲームの外の遷移を行う。`on_load` がさらに遷移を予約すれば、続けて行う。
+/// ゲームの外の遷移を行う。`on_load` がさらに遷移を予約すれば、続けて行う。
 fn settle(window: WindowHandle) {
     let nav = window.nav;
     let next = nav.take_pending();
@@ -2111,11 +2113,11 @@ fn settle(window: WindowHandle) {
     fire_loads(window);
 }
 
-// ゲームの中の遷移を行う (ゲームの中の待ちが、UI のイベントを配った後に呼ぶ)。
-//
-// - `load_page`: その Page を ScenePage の手前に重ねる。ゲームは待ちのまま。
-// - `load_scene_page(None)`: 重ねていた Page を隠す。
-// - `load_scene_page(Some(save))`: 重ねていた Page を隠し、そのセーブをロードする (戻らない)。
+/// ゲームの中の遷移を行う (ゲームの中の待ちが、UI のイベントを配った後に呼ぶ)。
+///
+/// - `load_page`: その Page を ScenePage の手前に重ねる。ゲームは待ちのまま。
+/// - `load_scene_page(None)`: 重ねていた Page を隠す。
+/// - `load_scene_page(Some(save))`: 重ねていた Page を隠し、そのセーブをロードする (戻らない)。
 pub(package) fn settle_in_game(window: WindowHandle) -> Option[SaveData] {
     let nav = window.nav;
     let load: Option[SaveData] = None;
@@ -2151,13 +2153,13 @@ pub(package) fn settle_in_game(window: WindowHandle) -> Option[SaveData] {
     load
 }
 
-// ゲームの実行中に閉じる要求が来た。ゲームを抜け、`Window::show()` も抜ける。
+/// ゲームの実行中に閉じる要求が来た。ゲームを抜け、`Window::show()` も抜ける。
 pub(package) fn close_in_game(window: WindowHandle) {
     window.nav.closing = TRUE;
     throw_game_exit();
 }
 
-// 実行中のゲームを抜ける (`Game::exec` が受ける)。
+/// 実行中のゲームを抜ける (`Game::exec` が受ける)。
 [[native(arch="wasm")]]
 fn throw_game_exit() {{
     throw $biwa.game_exit

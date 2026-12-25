@@ -7,13 +7,13 @@ import package::iter::Iterable;
 import package::varargs::VarArgs;
 import package::varargs::copy_array;
 
-// 固定長の配列。
-//
+/// 固定長の配列。
+///
 // lang item で、コンパイラが要素の型ごとに WasmGC の `(array (mut T))` を作る
 // (native の本体は使わない)。要素は生の型のまま入るので、`Array[Int]` も `Array[String]` も書ける。
-// 範囲外の添字で読み書きすると、実行を打ち切る (wasm の trap)。
-//
-// 長さは作るときに決まり、変わらない。
+/// 範囲外の添字で読み書きすると、実行を打ち切る (wasm の trap)。
+///
+/// 長さは作るときに決まり、変わらない。
 //
 // std の中だけで使う部品である (`Vec` / `Map` などをこの上に書く)。利用者には `Vec` を見せ、
 // 同じ種類の列の API を 2 つ並べない。
@@ -24,7 +24,7 @@ pub(package) type Array[T] = {{
 }};
 
 impl[T] Array[T] {
-    // 長さ `len` の配列を、すべて `value` で埋めて作る。
+    /// 長さ `len` の配列を、すべて `value` で埋めて作る。
     [[native(arch="wasm")]]
     pub(package) fn new(len: Uint, value: T) -> Self {{
         local.get 1
@@ -32,7 +32,7 @@ impl[T] Array[T] {
         array.new %heap:ret%
     }}
 
-    // 長さ 0 の配列。
+    /// 長さ 0 の配列。
     [[native(arch="wasm")]]
     pub(package) fn empty() -> Self {{
         i32.const 0
@@ -45,7 +45,7 @@ impl[T] Array[T] {
         array.len
     }}
 
-    // `index` 番目の値。範囲外なら None。
+    /// `index` 番目の値。範囲外なら None。
     pub(package) fn get(self, index: Uint) -> Option[T] {
         if index < self.len() {
             Some(self.at(index))
@@ -54,7 +54,7 @@ impl[T] Array[T] {
         }
     }
 
-    // `index` 番目の値。範囲外なら実行を打ち切る。
+    /// `index` 番目の値。範囲外なら実行を打ち切る。
     [[native(arch="wasm")]]
     pub(package) fn at(self, index: Uint) -> T {{
         local.get 0
@@ -62,7 +62,7 @@ impl[T] Array[T] {
         array.get %heap:param0%
     }}
 
-    // `index` 番目を `value` にする。範囲外なら実行を打ち切る。
+    /// `index` 番目を `value` にする。範囲外なら実行を打ち切る。
     [[native(arch="wasm")]]
     pub(package) fn set(self, index: Uint, value: T) {{
         local.get 0
@@ -71,7 +71,7 @@ impl[T] Array[T] {
         array.set %heap:param0%
     }}
 
-    // `src` の `src_index` から `len` 個を、この配列の `index` からに写す。範囲外なら実行を打ち切る。
+    /// `src` の `src_index` から `len` 個を、この配列の `index` からに写す。範囲外なら実行を打ち切る。
     [[native(arch="wasm")]]
     pub(package) fn copy_from(self, index: Uint, src: Self, src_index: Uint, len: Uint) {{
         local.get 0
@@ -83,32 +83,32 @@ impl[T] Array[T] {
     }}
 }
 
-// 可変長の配列。
-//
-// `Array` を倍々で伸ばしながら使う。要素の型に制限は無い (`Vec[Int]` も `Vec[String]` も書ける)。
+/// 可変長の配列。
+///
+/// `Array` を倍々で伸ばしながら使う。要素の型に制限は無い (`Vec[Int]` も `Vec[String]` も書ける)。
 pub struct Vec[T] {
     buf: Array[T],
     len: Uint,
 }
 
 impl[T] Vec[T] {
-    // 空の Vec を作る。
-    //
-    // 要素の型が戻り値にしか現れないため、文脈から決められない場所では使えない (コンパイラの制限)。
-    // `let v: Vec[Int] = Vec::new();` のように型を書くか、要素を渡す `vec` を使う。
+    /// 空の Vec を作る。
+    ///
+    /// 要素の型が戻り値にしか現れないため、文脈から決められない場所では使えない (コンパイラの制限)。
+    /// `let v: Vec[Int] = Vec::new();` のように型を書くか、要素を渡す `vec` を使う。
     pub fn new() -> Self {
         Self { buf = Array::empty(), len = 0 }
     }
 
-    // 要素を並べて作る。`import std::collections::Vec::vec;` して `vec(1, 2, 3)` と書く。
-    // 既にある列は展開して渡せる (`vec(xs...)`)。
-    //
-    // Makes a Vec from the given elements: `vec(1, 2, 3)`.
+    /// 要素を並べて作る。`import std::collections::Vec::vec;` して `vec(1, 2, 3)` と書く。
+    /// 既にある列は展開して渡せる (`vec(xs...)`)。
+    ///
+    /// Makes a Vec from the given elements: `vec(1, 2, 3)`.
     pub fn vec(values: T...) -> Self {
         Self { buf = values.to_array(), len = values.len() }
     }
 
-    // 値を後ろに足す。
+    /// 値を後ろに足す。
     pub fn push(self, value: T) {
         let cap = self.buf.len();
         if self.len == cap {
@@ -130,7 +130,7 @@ impl[T] Vec[T] {
         self.len == 0
     }
 
-    // `index` 番目の値。範囲外なら None。
+    /// `index` 番目の値。範囲外なら None。
     pub fn get(self, index: Uint) -> Option[T] {
         if index < self.len {
             Some(self.buf.at(index))
@@ -139,7 +139,7 @@ impl[T] Vec[T] {
         }
     }
 
-    // `index` 番目を `value` にする。範囲外なら実行を打ち切る。
+    /// `index` 番目を `value` にする。範囲外なら実行を打ち切る。
     pub fn set(self, index: Uint, value: T) {
         if index < self.len {
             self.buf.set(index, value);
@@ -148,12 +148,12 @@ impl[T] Vec[T] {
         }
     }
 
-    // 中身を写した、長さちょうどの `Array` (`va_from_iterable` が使う)。
+    /// 中身を写した、長さちょうどの `Array` (`va_from_iterable` が使う)。
     pub(package) fn to_array(self) -> Array[T] {
         copy_array(self.buf, self.len)
     }
 
-    // 最後の値を取り除いて返す。空なら None。
+    /// 最後の値を取り除いて返す。空なら None。
     pub fn pop(self) -> Option[T] {
         if self.len == 0 {
             None
@@ -164,7 +164,7 @@ impl[T] Vec[T] {
     }
 }
 
-// 伸ばした後の容量 (倍々。最初は 4)。
+/// 伸ばした後の容量 (倍々。最初は 4)。
 fn grown_capacity(cap: Uint) -> Uint {
     if cap == 0 {
         4
@@ -173,10 +173,10 @@ fn grown_capacity(cap: Uint) -> Uint {
     }
 }
 
-// `for x in vec { .. }` で要素を先頭から順に回す。
-// 回している途中で `vec` に足した要素も (位置がまだ来ていなければ) 回る。
-//
-// Iterates over the elements of a `Vec` from the front.
+/// `for x in vec { .. }` で要素を先頭から順に回す。
+/// 回している途中で `vec` に足した要素も (位置がまだ来ていなければ) 回る。
+///
+/// Iterates over the elements of a `Vec` from the front.
 pub struct VecIterator[T] {
     vec: Vec[T],
     index: Uint,
@@ -208,9 +208,9 @@ impl[T] VecIterator[T]: Iterable {
     }
 }
 
-// キーから値を引く表。キーは `Eq` で**中身で**比べる。
-//
-// 中身はキーと値の 2 本の `Vec` で、探すのは線形である。
+/// キーから値を引く表。キーは `Eq` で**中身で**比べる。
+///
+/// 中身はキーと値の 2 本の `Vec` で、探すのは線形である。
 // TODO: `Hash` を入れたらハッシュ表にする。
 pub struct Map[K, V] {
     keys: Vec[K],
@@ -218,12 +218,12 @@ pub struct Map[K, V] {
 }
 
 impl[K: Eq, V] Map[K, V] {
-    // 空の Map を作る。`Vec::new` と同じく、型が文脈から決まる場所でだけ使える。
+    /// 空の Map を作る。`Vec::new` と同じく、型が文脈から決まる場所でだけ使える。
     pub fn new() -> Self {
         Self { keys = Vec::new(), values = Vec::new() }
     }
 
-    // `key` の値を `value` にする。既にあれば置き換える。
+    /// `key` の値を `value` にする。既にあれば置き換える。
     pub fn insert(self, key: K, value: V) {
         match self.index_of(key, 0) {
             Some(i) => { self.values.set(i, value); },
@@ -249,11 +249,11 @@ impl[K: Eq, V] Map[K, V] {
         self.keys.len()
     }
 
-    // `i` 番目 (入れた順) のキーと値。`i < len()` であること。
+    /// `i` 番目 (入れた順) のキーと値。`i < len()` であること。
     pub(package) fn key_at(self, i: Uint) -> K { self.keys.get(i).unwrap() }
     pub(package) fn value_at(self, i: Uint) -> V { self.values.get(i).unwrap() }
 
-    // `key` が何番目か (`from` 番目から探す)。
+    /// `key` が何番目か (`from` 番目から探す)。
     fn index_of(self, key: K, from: Uint) -> Option[Uint] {
         match self.keys.get(from) {
             Some(k) => {
@@ -268,18 +268,18 @@ impl[K: Eq, V] Map[K, V] {
     }
 }
 
-// `for e in map { .. }` で、キーと値の組を入れた順に回す。
-// 回している途中で `map` に足した組も回る (`Vec` と同じ)。
-//
-// Iterates over the entries of a `Map` in insertion order.
+/// `for e in map { .. }` で、キーと値の組を入れた順に回す。
+/// 回している途中で `map` に足した組も回る (`Vec` と同じ)。
+///
+/// Iterates over the entries of a `Map` in insertion order.
 pub struct MapIterator[K, V] {
     map: Map[K, V],
     index: Uint,
 }
 
-// `Map` を回したときの要素 (キーと値の組)。
-//
-// An entry of a `Map`, yielded by `MapIterator`.
+/// `Map` を回したときの要素 (キーと値の組)。
+///
+/// An entry of a `Map`, yielded by `MapIterator`.
 pub struct MapIteratorItem[K, V] {
     pub key: K,
     pub value: V,

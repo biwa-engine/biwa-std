@@ -16,38 +16,38 @@ import package::bytes::scratch_alloc;
 import package::bytes::scratch_release;
 import package::bytes::utf8_char_count;
 
-// 文字列。中身は UTF-8 で、すべて wasm の側にある (ホストは中身を持たない)。
-//
+/// 文字列。中身は UTF-8 で、すべて wasm の側にある (ホストは中身を持たない)。
+///
 // - **静的な文字列** (リテラル): 線形メモリの静的プール `[0, __biwa_static_end)` の上の `(off, byte_len)` を指す。
 //   コピーしない。同じ内容のリテラルはコンパイラが 1 つにまとめるので、`off` は内容ごとに決まる ID にもなる。
 // - **動的な文字列** (連結や数値の変換で作ったもの): WasmGC のバイト列 `(array (mut i8))` に持つ。
 //
-// `len()` と添字は**コードポイント単位**である (`Vec` の「要素数・何番目」と同じ意味論)。
-// コードポイント数 `char_len` を持つので `len()` は O(1)。
+/// `len()` と添字は**コードポイント単位**である (`Vec` の「要素数・何番目」と同じ意味論)。
+/// コードポイント数 `char_len` を持つので `len()` は O(1)。
 //
 // syscall に渡すときは線形メモリ上の `(ptr, byte_len)` にする (`host_ptr` / `host_len`)。
 // 静的な文字列はそのまま、動的な文字列はスクラッチ領域に写してから渡す。
 [[lang="string"]]
 pub struct String {
-    // 静的なら静的プール上の先頭。動的なら使わない (0)。
+    /// 静的なら静的プール上の先頭。動的なら使わない (0)。
     off: Uint,
-    // UTF-8 のバイト長。
+    /// UTF-8 のバイト長。
     byte_len: Uint,
-    // コードポイント数。
+    /// コードポイント数。
     char_len: Uint,
-    // null なら静的。そうでなければ動的な中身。
+    /// null なら静的。そうでなければ動的な中身。
     bytes: Bytes,
 }
 
-// 文字列リテラル。コンパイラが "..." をこの呼び出しに落とす
-// (`off` と `byte_len` は静的プール上の位置、`char_len` はビルド時に数えたコードポイント数)。
+/// 文字列リテラル。コンパイラが "..." をこの呼び出しに落とす
+/// (`off` と `byte_len` は静的プール上の位置、`char_len` はビルド時に数えたコードポイント数)。
 [[lang="string_static"]]
 fn string_static(off: Uint, byte_len: Uint, char_len: Uint) -> String {
     String { off = off, byte_len = byte_len, char_len = char_len, bytes = bytes_null() }
 }
 
 impl String {
-    // コードポイント数。
+    /// コードポイント数。
     pub fn len(self) -> Uint {
         self.char_len
     }
@@ -56,7 +56,7 @@ impl String {
         self.byte_len == 0
     }
 
-    // つないだ文字列を新しく作る。
+    /// つないだ文字列を新しく作る。
     //
     // ループの中で繰り返しつなぐと全体で O(n²) になる。必要になったら伸びるバッファ (`StringBuilder`) を足す。
     pub fn concat(self, other: Self) -> Self {
@@ -67,15 +67,15 @@ impl String {
         String { off = 0, byte_len = len, char_len = self.char_len + other.char_len, bytes = bytes }
     }
 
-    // UTF-8 のバイト長。
+    /// UTF-8 のバイト長。
     pub(package) fn byte_len(self) -> Uint {
         self.byte_len
     }
 
-    // syscall に渡す先頭 (線形メモリ上)。静的ならそのまま、動的ならスクラッチ領域に写す。
-    //
-    // 動的な文字列を渡したら、syscall から戻った後に `host_release()` を呼ぶこと
-    // (ホストは呼び出しの中で読み終える約束なので、戻った後は捨ててよい)。
+    /// syscall に渡す先頭 (線形メモリ上)。静的ならそのまま、動的ならスクラッチ領域に写す。
+    ///
+    /// 動的な文字列を渡したら、syscall から戻った後に `host_release()` を呼ぶこと
+    /// (ホストは呼び出しの中で読み終える約束なので、戻った後は捨ててよい)。
     pub(package) fn host_ptr(self) -> Uint {
         if bytes_is_null(self.bytes) {
             self.off
@@ -86,7 +86,7 @@ impl String {
         }
     }
 
-    // syscall に渡すバイト長。
+    /// syscall に渡すバイト長。
     pub(package) fn host_len(self) -> Uint {
         self.byte_len
     }
@@ -95,7 +95,7 @@ impl String {
         bytes_is_null(self.bytes)
     }
 
-    // `i` バイト目 (0 〜 255)。`std::fmt` の書式の読み取りにも使う。
+    /// `i` バイト目 (0 〜 255)。`std::fmt` の書式の読み取りにも使う。
     pub(package) fn byte_at(self, i: Uint) -> Uint {
         if self.is_static() {
             mem_load8(self.off + i)
@@ -104,8 +104,8 @@ impl String {
         }
     }
 
-    // ファイル名に使える形にする。`A`〜`Z`・`a`〜`z`・`0`〜`9`・`-`・`.` はそのまま、それ以外のバイトは
-    // `_` と 16 進 2 桁 (小文字) にする (`_` 自身も)。違う文字列は違う名前になる。
+    /// ファイル名に使える形にする。`A`〜`Z`・`a`〜`z`・`0`〜`9`・`-`・`.` はそのまま、それ以外のバイトは
+    /// `_` と 16 進 2 桁 (小文字) にする (`_` 自身も)。違う文字列は違う名前になる。
     pub(package) fn to_file_name(self) -> String {
         let codes: Vec[Int] = Vec::new();
         let i = 0;
@@ -123,7 +123,7 @@ impl String {
         String::from_ascii(codes)
     }
 
-    // 中身を `dst` の `at` バイト目から書く。
+    /// 中身を `dst` の `at` バイト目から書く。
     pub(package) fn write_into(self, dst: Bytes, at: Uint) {
         if self.is_static() {
             bytes_from_memory(dst, at, self.off, self.byte_len);
@@ -132,7 +132,7 @@ impl String {
         }
     }
 
-    // `start` バイト目から `len` バイトを `dst` の `at` バイト目から書く (`std::fmt` が書式の地の文を写すのに使う)。
+    /// `start` バイト目から `len` バイトを `dst` の `at` バイト目から書く (`std::fmt` が書式の地の文を写すのに使う)。
     pub(package) fn write_range_into(self, start: Uint, len: Uint, dst: Bytes, at: Uint) {
         if self.is_static() {
             bytes_from_memory(dst, at, self.off + start, len);
@@ -141,7 +141,7 @@ impl String {
         }
     }
 
-    // ASCII の文字コードの列から作る (数値の変換に使う)。
+    /// ASCII の文字コードの列から作る (数値の変換に使う)。
     fn from_ascii(codes: Vec[Int]) -> String {
         let len = codes.len();
         let bytes = bytes_new(len);
@@ -169,12 +169,12 @@ fn code_at(codes: Vec[Int], i: Uint) -> Int {
     }
 }
 
-// 文字列にする (`std::fmt::Display` とは別の trait)。
-//
-// `impl[T: Display] T: ToString` のような impl はまだ書けないので、型ごとに実装する。
-// 自分の型なら `fmt::format("{}", self)` で書ける。
-//
-// Converts a value to a `String`. Implemented by hand for each type (there are no blanket impls yet).
+/// 文字列にする (`std::fmt::Display` とは別の trait)。
+///
+/// `impl[T: Display] T: ToString` のような impl はまだ書けないので、型ごとに実装する。
+/// 自分の型なら `fmt::format("{}", self)` で書ける。
+///
+/// Converts a value to a `String`. Implemented by hand for each type (there are no blanket impls yet).
 pub trait ToString {
     fn to_string(self) -> String;
 }
@@ -231,13 +231,13 @@ fn bytes_equal(a: String, b: String) -> Bool {
     same
 }
 
-// syscall に渡すために使ったスクラッチ領域を捨てる。
+/// syscall に渡すために使ったスクラッチ領域を捨てる。
 pub(package) fn host_release() {
     scratch_release();
 }
 
-// UTF-8 のバイト列 (`bytes` の `start` から `len` バイト) を文字列にする。中身は写す。
-// 正しい UTF-8 であることは呼ぶ側が保証する (ホストから受け取ったものなど)。
+/// UTF-8 のバイト列 (`bytes` の `start` から `len` バイト) を文字列にする。中身は写す。
+/// 正しい UTF-8 であることは呼ぶ側が保証する (ホストから受け取ったものなど)。
 pub(package) fn from_utf8(bytes: Bytes, start: Uint, len: Uint) -> String {
     let copy = bytes_new(len);
     bytes_copy(copy, 0, bytes, start, len);
@@ -246,12 +246,12 @@ pub(package) fn from_utf8(bytes: Bytes, start: Uint, len: Uint) -> String {
 
 // --- 数値から文字列へ ---------------------------------------------------------
 
-// `TRUE` / `FALSE` (biwa のリテラルと同じ)。
+/// `TRUE` / `FALSE` (biwa のリテラルと同じ)。
 pub(package) fn bool_to_string(b: Bool) -> String {
     if b { "TRUE" } else { "FALSE" }
 }
 
-// 10 進で書く (`-12`)。
+/// 10 進で書く (`-12`)。
 pub(package) fn int_to_string(n: Int) -> String {
     // 正の数を負にしてから桁を取る (`-2147483648` は正にできないため)。
     let m = n;
@@ -275,7 +275,7 @@ pub(package) fn int_to_string(n: Int) -> String {
     String::from_ascii(codes)
 }
 
-// 10 進で書く (`4294967295`)。
+/// 10 進で書く (`4294967295`)。
 pub(package) fn uint_to_string(n: Uint) -> String {
     let reversed: Vec[Int] = Vec::new();
     let m = n;
@@ -290,7 +290,7 @@ pub(package) fn uint_to_string(n: Uint) -> String {
     String::from_ascii(codes)
 }
 
-// 0 以下の `m` の 1 の位の数字を足す (`i32.rem_s` は負の余りを返す)。
+/// 0 以下の `m` の 1 の位の数字を足す (`i32.rem_s` は負の余りを返す)。
 fn push_digit(out: Vec[Int], m: Int) {
     out.push(48 + (0 - (m % 10)));
 }
@@ -303,7 +303,7 @@ fn push_reversed(out: Vec[Int], reversed: Vec[Int]) {
     }
 }
 
-// 0 以上の整数の数字を足す。
+/// 0 以上の整数の数字を足す。
 fn push_uint(out: Vec[Int], n: Int) {
     let reversed: Vec[Int] = Vec::new();
     push_digit(reversed, 0 - n);
@@ -323,7 +323,7 @@ fn push_zeros(out: Vec[Int], count: Int) {
     }
 }
 
-// `digits` の `from` 番目から `to` 番目の手前までを足す。
+/// `digits` の `from` 番目から `to` 番目の手前までを足す。
 fn push_range(out: Vec[Int], digits: Vec[Int], from: Int, to: Int) {
     let i = from;
     while i < to {
@@ -332,10 +332,10 @@ fn push_range(out: Vec[Int], digits: Vec[Int], from: Int, to: Int) {
     }
 }
 
-// f32 として往復できる最短の 10 進表記 (`0.3` は `"0.3"`)。
-//
-// 指数表記に切り替える範囲と `NaN` / `Infinity` の綴りは JavaScript の `Number.prototype.toString` と同じ:
-// 小数点の位置 n (値 = 0.d1d2… × 10^n) が -6 < n ≤ 21 なら固定小数点、それ以外は `1.5e-7` / `1e+21`。
+/// f32 として往復できる最短の 10 進表記 (`0.3` は `"0.3"`)。
+///
+/// 指数表記に切り替える範囲と `NaN` / `Infinity` の綴りは JavaScript の `Number.prototype.toString` と同じ:
+/// 小数点の位置 n (値 = 0.d1d2… × 10^n) が -6 < n ≤ 21 なら固定小数点、それ以外は `1.5e-7` / `1e+21`。
 pub(package) fn float_to_string(x: Float) -> String {
     if f32_is_nan(x) {
         "NaN"
@@ -633,7 +633,7 @@ fn f32_is_nan(x: Float) -> Bool {{
     f32.ne
 }}
 
-// 正の数を渡す。
+/// 正の数を渡す。
 [[native(arch="wasm")]]
 fn f32_is_infinite(x: Float) -> Bool {{
     local.get 0

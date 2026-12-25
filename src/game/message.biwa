@@ -1,9 +1,9 @@
-// Novel message area に表示される、
-// テキストを始めとした内容物を content と呼称する。
-// 取りうるメディアの形態は以下の通りである:
-// - テキスト
-// - 画像 (将来的に対応)
-// 将来的に拡張される可能性はある。
+//! Novel message area に表示される、
+//! テキストを始めとした内容物を content と呼称する。
+//! 取りうるメディアの形態は以下の通りである:
+//! - テキスト
+//! - 画像 (将来的に対応)
+//! 将来的に拡張される可能性はある。
 
 import package::string::String;
 import package::convert::Into;
@@ -25,22 +25,22 @@ pub enum Content {
     Text(TextContent),
 }
 
-// 最も標準的な、テキストのcontent
-// The basic text `content`.
+/// 最も標準的な、テキストのcontent
+/// The basic text `content`.
 pub struct TextContent {
     text: String,
     speed: ContentSpeedLevel,
     size: ContentSizeLevel,
     weight: TextWeight,
     color: ContentColor,
-    // None なら MessageArea (ひいては Window) の `text_font` を受け継ぐ。
+    /// None なら MessageArea (ひいては Window) の `text_font` を受け継ぐ。
     font: Option[Font],
 }
 
 impl TextContent {
     pub(package) fn text(self) -> String { self.text }
 
-    // 装飾をいっさい付けないテキスト。すべて設定どおりに出る。
+    /// 装飾をいっさい付けないテキスト。すべて設定どおりに出る。
     pub fn plain(text: String) -> Self {
         Self {
             text = text,
@@ -53,9 +53,9 @@ impl TextContent {
     }
 }
 
-// 文字(content)の速度
+/// 文字(content)の速度
 pub struct ContentSpeed {
-    // 秒間何文字出るか
+    /// 秒間何文字出るか
     text_per_sec: Float,
 }
 
@@ -66,10 +66,10 @@ impl ContentSpeed {
 }
 
 struct ContentSpeedLevel {
-    // 設定された値(ContentSpeed)の何倍か
-    // A multiple of the value configured for `std::game::config::Config.user.content_speed`.
-    //
-    // mul > 0
+    /// 設定された値(ContentSpeed)の何倍か
+    /// A multiple of the value configured for `std::game::config::Config.user.content_speed`.
+    ///
+    /// mul > 0
     mul: Float,
 }
 
@@ -80,12 +80,12 @@ impl ContentSpeedLevel {
 }
 
 struct ContentSizeLevel {
-    // 設定された値の何倍か
-    // テキスト以外のcontentは行の高さが合うように調整される
-    // A multiple of the value configured for `std::game::config::Config.user.content_size`.
-    // Any other media kind content than text will be adjusted to fit the line height.
-    //
-    // mul > 0
+    /// 設定された値の何倍か
+    /// テキスト以外のcontentは行の高さが合うように調整される
+    /// A multiple of the value configured for `std::game::config::Config.user.content_size`.
+    /// Any other media kind content than text will be adjusted to fit the line height.
+    ///
+    /// mul > 0
     mul: Float,
 }
 
@@ -96,11 +96,11 @@ impl ContentSizeLevel {
 }
 
 enum ContentColor {
-    // 設定された値
-    // The value configured for `std::game::config::Config.dev.default_text_color`.
+    /// 設定された値
+    /// The value configured for `std::game::config::Config.dev.default_text_color`.
     Configured,
 
-    // 設定した値
+    /// 設定した値
     Value(Color),
 }
 
@@ -235,32 +235,32 @@ fn resolved_color(config: Config, color: ContentColor) -> Color {
 
 // --- 改行 ---
 
-// 改行 1 つだけの content。
-//
-// scene の中の空行は (通常のソースコードと同じく) 区切りとして無視されるので、
-// 空行を表示したいときはこれを埋め込む。
-//
-// 地の文の行はそれぞれ末尾の改行まで出すので、行末に足すと空行が 1 つできる。
-// `$endl()` だけの行は「endl の改行 + その行の改行」で空行が 2 つになる。
-//
-// ```biwa
-// scene foo(g: MyGame) -> MyGame {{
-//     1 段落目。$endl()
-//     2 段落目。
-// }}
-// ```
-//
-// Returns a content that is a single line break. Blank lines in a scene are
-// ignored, so embed `$endl()` to show an empty line: at the end of a line it adds
-// one empty line (a line holding only `$endl()` adds two, since the line ends
-// with its own line break).
+/// 改行 1 つだけの content。
+///
+/// scene の中の空行は (通常のソースコードと同じく) 区切りとして無視されるので、
+/// 空行を表示したいときはこれを埋め込む。
+///
+/// 地の文の行はそれぞれ末尾の改行まで出すので、行末に足すと空行が 1 つできる。
+/// `$endl()` だけの行は「endl の改行 + その行の改行」で空行が 2 つになる。
+///
+/// ```biwa
+/// scene foo(g: MyGame) -> MyGame {{
+///     1 段落目。$endl()
+///     2 段落目。
+/// }}
+/// ```
+///
+/// Returns a content that is a single line break. Blank lines in a scene are
+/// ignored, so embed `$endl()` to show an empty line: at the end of a line it adds
+/// one empty line (a line holding only `$endl()` adds two, since the line ends
+/// with its own line break).
 pub fn endl() -> Content {
     Content::Text(TextContent::plain("\n"))
 }
 
 // --- 色 ---
 
-// 色を指定する。
+/// 色を指定する。
 pub fn colored[C: Into[Content]](content: C, color: Color) -> Content {
     set_color(content.into(), ContentColor::Value(color))
 }
@@ -335,7 +335,7 @@ pub fn orange[C: Into[Content]](content: C) -> Content {
 
 // --- 太さ ---
 
-// 太さを指定する。
+/// 太さを指定する。
 pub fn weighted[C: Into[Content]](content: C, weight: TextWeight) -> Content {
     set_weight(content.into(), weight)
 }
@@ -350,7 +350,7 @@ pub fn light[C: Into[Content]](content: C) -> Content {
 
 // --- フォント ---
 
-// フォントを指定する。入れ子にすると外側が勝つ (色・太さと同じ)。
+/// フォントを指定する。入れ子にすると外側が勝つ (色・太さと同じ)。
 pub fn fonted[C: Into[Content]](content: C, font: Font) -> Content {
     set_font(content.into(), font)
 }

@@ -1,10 +1,10 @@
-// scene の値・連結 (`-->`)・ドライバ (`docs/scene-chain.md`)。
-//
+//! scene の値・連結 (`-->`)・ドライバ (`docs/scene-chain.md`)。
+//!
 // scene を値として使う位置 (`game.exec(scene1)` や `scene1 --> scene2`) は、コンパイラが
 // `scene_new(id, version, <本体>)` の呼び出しに置き換える。`a --> b` は `scene_chain(a, b)` に、
 // scene の中の `#--> x` は `scene_goto(game, x)` になる。
 //
-// scene を実行するのはドライバ (`exec`) だけである。scene の名前を関数として直接呼ぶことはできない。
+//! scene を実行するのはドライバ (`exec`) だけである。scene の名前を関数として直接呼ぶことはできない。
 // ドライバは scene の木をデータとして辿り、葉 (本体のある scene) を 1 つずつ呼ぶ。
 // 葉の切れ目では、スタックにドライバの枠しか無い。セーブはここを基点にする (`docs/save-data.md`)。
 
@@ -35,8 +35,8 @@ import package::serialize::DeserializeError;
 import package::serialize::to_bytes;
 import package::serialize::from_bytes;
 
-// scene の値。中身は「葉」か「連結」のどちらか。利用者は中を見ない。
-// 作るのはコンパイラ (`scene_new`) と `-->` (`scene_chain`) だけ。
+/// scene の値。中身は「葉」か「連結」のどちらか。利用者は中を見ない。
+/// 作るのはコンパイラ (`scene_new`) と `-->` (`scene_chain`) だけ。
 [[lang="scene"]]
 pub struct Scene[S] {
     node: SceneNode[S],
@@ -44,16 +44,16 @@ pub struct Scene[S] {
 
 enum SceneNode[S] {
     Leaf(SceneLeaf[S]),
-    // 連結は平たくした葉の列で持つ (`(a --> b) --> c` も `a --> (b --> c)` も [a, b, c])。
+    /// 連結は平たくした葉の列で持つ (`(a --> b) --> c` も `a --> (b --> c)` も [a, b, c])。
     Chain(Vec[SceneLeaf[S]]),
 }
 
 pub(package) struct SceneLeaf[S] {
-    // `<パッケージ>::<モジュール>::<scene の名前>`。
+    /// `<パッケージ>::<モジュール>::<scene の名前>`。
     id: String,
-    // scene のソースのハッシュ (空白とコメントを除く)。
+    /// scene のソースのハッシュ (空白とコメントを除く)。
     version: Uint,
-    // scene の本文。
+    /// scene の本文。
     body: fn(Game[S]) -> Game[S],
 }
 
@@ -63,7 +63,7 @@ impl[S] SceneLeaf[S] {
 }
 
 impl[S] Scene[S] {
-    // 葉を順に `out` に積む。
+    /// 葉を順に `out` に積む。
     fn push_leaves(self, out: Vec[SceneLeaf[S]]) {
         match self.node {
             SceneNode::Leaf(leaf) => { out.push(leaf); },
@@ -77,7 +77,7 @@ impl[S] Scene[S] {
         }
     }
 
-    // 葉の列。
+    /// 葉の列。
     pub(package) fn leaves(self) -> Vec[SceneLeaf[S]] {
         let out: Vec[SceneLeaf[S]] = Vec::new();
         self.push_leaves(out);
@@ -87,13 +87,13 @@ impl[S] Scene[S] {
 
 // ---- lang item APIs for compiler ----
 
-// scene の名前を値として使う位置の展開先。
+/// scene の名前を値として使う位置の展開先。
 [[lang="scene_new"]]
 fn scene_new[S](id: String, version: Uint, body: fn(Game[S]) -> Game[S]) -> Scene[S] {
     Scene { node = SceneNode::Leaf(SceneLeaf { id = id, version = version, body = body }) }
 }
 
-// `a --> b` の展開先。
+/// `a --> b` の展開先。
 [[lang="scene_chain"]]
 fn scene_chain[S](a: Scene[S], b: Scene[S]) -> Scene[S] {
     let leaves: Vec[SceneLeaf[S]] = Vec::new();
@@ -102,7 +102,7 @@ fn scene_chain[S](a: Scene[S], b: Scene[S]) -> Scene[S] {
     Scene { node = SceneNode::Chain(leaves) }
 }
 
-// scene の中の `#--> next` の展開先。戻らない (ドライバの `call_leaf` まで throw する)。
+/// scene の中の `#--> next` の展開先。戻らない (ドライバの `call_leaf` まで throw する)。
 [[lang="scene_goto"]]
 [[native(arch="wasm")]]
 fn scene_goto[S](game: Game[S], next: Scene[S]) {{
@@ -115,7 +115,7 @@ fn scene_goto[S](game: Game[S], next: Scene[S]) {{
 
 // 例外の tag と、受けた値を置く global は `game/runtime.biwa` にある (wasm の import より後に置く必要があるため)。
 
-// 実行中の連結の位置。`#-->` で差し替えるたびに 1 段積む。
+/// 実行中の連結の位置。`#-->` で差し替えるたびに 1 段積む。
 pub(package) struct Frame[S] {
     leaves: Vec[SceneLeaf[S]],
     next: Uint,
@@ -127,14 +127,14 @@ impl[S] Frame[S] {
     }
 }
 
-// scene の先頭の `Game[S]` のうち、直列化するもの (Window の寿命のものと BGM は入れない)。
+/// scene の先頭の `Game[S]` のうち、直列化するもの (Window の寿命のものと BGM は入れない)。
 [[serialize]]
 pub(package) struct GameBase[S] {
     name: String,
     states: S,
 }
 
-// `Game::exec` の本体。ゲームをやめる例外 (`quit_game`・閉じる要求) を受け、ゲームの終わりを片付ける。
+/// `Game::exec` の本体。ゲームをやめる例外 (`quit_game`・閉じる要求) を受け、ゲームの終わりを片付ける。
 pub(package) fn run[S: Serialize && Deserialize](game: Game[S], root: Scene[S]) {
     let window = game.window;
     let session = window.session();
@@ -157,8 +157,8 @@ pub(package) fn run[S: Serialize && Deserialize](game: Game[S], root: Scene[S]) 
     }
 }
 
-// `Game::load` の本体。セーブの scene の先頭の名前と状態でゲームを作り、`exec` でその続きから始めるようにする。
-// 状態が読めない (`S` が違う・変わった) なら None。
+/// `Game::load` の本体。セーブの scene の先頭の名前と状態でゲームを作り、`exec` でその続きから始めるようにする。
+/// 状態が読めない (`S` が違う・変わった) なら None。
 pub(package) fn load_game[S: Serialize && Deserialize](window: WindowHandle, save: SaveData) -> Option[Game[S]] {
     let file = save.file();
     let r: Result[GameBase[S], DeserializeError] = from_bytes(file.record().base());
@@ -175,7 +175,7 @@ pub(package) fn load_game[S: Serialize && Deserialize](window: WindowHandle, sav
     }
 }
 
-// 根の scene の葉の id の列。
+/// 根の scene の葉の id の列。
 fn root_ids[S](root: Scene[S]) -> Vec[String] {
     let leaves = root.leaves();
     let out: Vec[String] = Vec::new();
@@ -201,7 +201,7 @@ fn same_ids(a: Vec[String], b: Vec[String]) -> Bool {
     }
 }
 
-// scene の実行。`Game::load` でセーブを渡されていれば、その続きから始める。
+/// scene の実行。`Game::load` でセーブを渡されていれば、その続きから始める。
 fn exec[S: Serialize && Deserialize](game: Game[S], root: Scene[S]) -> Game[S] {
     let stack: Vec[Frame[S]] = Vec::new();
     stack.push(Frame::of(root));
@@ -212,7 +212,7 @@ fn exec[S: Serialize && Deserialize](game: Game[S], root: Scene[S]) -> Game[S] {
     drive(stack, root, g)
 }
 
-// スタックが尽きるまで葉を実行する。
+/// スタックが尽きるまで葉を実行する。
 fn drive[S: Serialize && Deserialize](stack: Vec[Frame[S]], root: Scene[S], game: Game[S]) -> Game[S] {
     let g = game;
     let next = next_leaf(stack);
@@ -227,7 +227,7 @@ fn drive[S: Serialize && Deserialize](stack: Vec[Frame[S]], root: Scene[S], game
     g
 }
 
-// 尽きた Frame を降ろし、次の葉を取って `next` を進める。
+/// 尽きた Frame を降ろし、次の葉を取って `next` を進める。
 fn next_leaf[S](stack: Vec[Frame[S]]) -> Option[SceneLeaf[S]] {
     match stack.pop() {
         None => None,
@@ -244,7 +244,7 @@ fn next_leaf[S](stack: Vec[Frame[S]]) -> Option[SceneLeaf[S]] {
     }
 }
 
-// 葉を 1 つ実行する。`#-->` とロードは例外で戻ってくる。
+/// 葉を 1 つ実行する。`#-->` とロードは例外で戻ってくる。
 fn run_leaf[S: Serialize && Deserialize](stack: Vec[Frame[S]], root: Scene[S], leaf: SceneLeaf[S], game: Game[S]) -> Game[S] {
     // セーブ (`save_slots().save_on_id`) は、このゲームのジャーナルを使う。
     game.window.session().attach(game.name, game.journal);
@@ -278,7 +278,7 @@ fn base_of[S: Serialize](game: Game[S]) -> Serialized {
     to_bytes(GameBase { name = game.name, states = game.states })
 }
 
-// 基点から `Game[S]` を作り直す。Window の寿命のもの (`WindowHandle`) は今のものを使う。
+/// 基点から `Game[S]` を作り直す。Window の寿命のもの (`WindowHandle`) は今のものを使う。
 fn game_from_base[S: Deserialize](base: Serialized, now: Game[S]) -> Option[Game[S]] {
     let r: Result[GameBase[S], DeserializeError] = from_bytes(base);
     match r {
@@ -300,14 +300,14 @@ fn positions[S](stack: Vec[Frame[S]]) -> Vec[Uint] {
     out
 }
 
-// セーブからドライバの続きのスタックを組み直し、セーブした scene を始める用意をした `Game[S]` を返す。
-//
-// - スタックの各段の `next` はセーブに書いてある。0 段目は根の scene の葉の列。
-// - 1 段目以降は `#-->` の行き先で、その下の段の今の葉 (`#-->` した scene) を基点から早送りで再実行して取り直す。
-// - 最後に、一番上の段の今の葉 (セーブした scene) を `next` を 1 つ戻しておき、次の `next_leaf` で始まるようにする。
-//   その scene は基点から、セーブしたチェックポイントまで早送りで再実行する。
-// - scene の id か版が違えば、その scene の先頭から普通に始める。読めなければ、今のまま最初から始める。
-// - 根の scene (の葉の id の列) がセーブしたときと違えば、今のまま最初から始める。
+/// セーブからドライバの続きのスタックを組み直し、セーブした scene を始める用意をした `Game[S]` を返す。
+///
+/// - スタックの各段の `next` はセーブに書いてある。0 段目は根の scene の葉の列。
+/// - 1 段目以降は `#-->` の行き先で、その下の段の今の葉 (`#-->` した scene) を基点から早送りで再実行して取り直す。
+/// - 最後に、一番上の段の今の葉 (セーブした scene) を `next` を 1 つ戻しておき、次の `next_leaf` で始まるようにする。
+///   その scene は基点から、セーブしたチェックポイントまで早送りで再実行する。
+/// - scene の id か版が違えば、その scene の先頭から普通に始める。読めなければ、今のまま最初から始める。
+/// - 根の scene (の葉の id の列) がセーブしたときと違えば、今のまま最初から始める。
 fn restore[S: Serialize && Deserialize](stack: Vec[Frame[S]], root: Scene[S], now: Game[S], save: SaveFile) -> Game[S] {
     if same_ids(save.root(), root_ids(root)) {
         restore_stack(stack, root, now, save)
@@ -405,7 +405,7 @@ fn restore_stack[S: Serialize && Deserialize](stack: Vec[Frame[S]], root: Scene[
     }
 }
 
-// 一番上の段の今の葉 (`next` の 1 つ前)。
+/// 一番上の段の今の葉 (`next` の 1 つ前)。
 fn current_leaf[S](stack: Vec[Frame[S]]) -> Option[SceneLeaf[S]] {
     let top = stack.get(stack.len() - 1).unwrap();
     if top.next > 0 { top.leaves.get(top.next - 1) } else { None }
@@ -431,19 +431,19 @@ fn prefix(v: Vec[RunRecord], n: Uint) -> Vec[RunRecord] {
     out
 }
 
-// 食い違いの知らせ。std にはまだログを出す手段 (syscall) が無いので、今は捨てる。
+/// 食い違いの知らせ。std にはまだログを出す手段 (syscall) が無いので、今は捨てる。
 // TODO: ログの syscall を足したら出す。
 fn warn(message: String) {
 }
 
-// scene の出力 (文章・canvas・音) を消す。BGM も止まる。
+/// scene の出力 (文章・canvas・音) を消す。BGM も止まる。
 fn clear_scene_outputs[S](game: Game[S]) {
     clear_window_outputs(game.window);
     game.bgm = BgmState::new();
 }
 
-// 写し取ったまま描いていない転換 (`Game::transition_canvas`) を捨てる (ロードやゲームの終わりで、予約が消えるとき)。
-// 時間 0 のクロスフェードを始めれば、すぐ終わって写しも消える。
+/// 写し取ったまま描いていない転換 (`Game::transition_canvas`) を捨てる (ロードやゲームの終わりで、予約が消えるとき)。
+/// 時間 0 のクロスフェードを始めれば、すぐ終わって写しも消える。
 fn cancel_canvas_transition(window: WindowHandle) {
     runtime::canvas::canvas_transition_add(window.canvas(), CanvasTransition::Crossfade(Duration::ms(0)));
     runtime::timeline::timeline_fire(TimelineSync::Free);
@@ -461,7 +461,7 @@ fn clear_window_outputs(window: WindowHandle) {
     buses.voice().stop_all(Duration::ms(0));
 }
 
-// ドライバを呼ぶ。0 = 最後まで進んだ、1 = ゲームをやめた (`$biwa.game_exit`)。
+/// ドライバを呼ぶ。0 = 最後まで進んだ、1 = ゲームをやめた (`$biwa.game_exit`)。
 [[native(arch="wasm")]]
 fn call_exec[S](f: fn(Game[S], Scene[S]) -> Game[S], game: Game[S], root: Scene[S]) -> Uint {{
     block $exit
@@ -479,8 +479,8 @@ fn call_exec[S](f: fn(Game[S], Scene[S]) -> Game[S], game: Game[S], root: Scene[
     i32.const 1
 }}
 
-// 本体を呼ぶ。0 = 普通の終わり、1 = `#-->`、2 = ロード。
-// `Game[S]` は `caught_a` に、`#-->` の行き先は `caught_b` に置く (enum を native から作れないため)。
+/// 本体を呼ぶ。0 = 普通の終わり、1 = `#-->`、2 = ロード。
+/// `Game[S]` は `caught_a` に、`#-->` の行き先は `caught_b` に置く (enum を native から作れないため)。
 [[native(arch="wasm")]]
 fn call_leaf[S](body: fn(Game[S]) -> Game[S], game: Game[S]) -> Uint {{
     block $goto (result anyref anyref)

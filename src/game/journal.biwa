@@ -1,14 +1,14 @@
-// 実行の記録 (ジャーナル)・セーブ/ロード・中断中の UI (`docs/save-data.md`)。
-//
-// ジャーナルは `Game[S]` が持つ std の値で、ランタイムは記録に関わらない。
-//
-// - 葉の scene を始めるたびに、ドライバがその scene の記録 (`RunRecord`) を作る。中身は scene の id と版、
-//   先頭の `Game[S]` を直列化したもの (基点)、ドライバの続きのスタックの位置、`#-->` の行き先を取り直すための
-//   下の段の記録。
-// - scene の中では、チェックポイント (`>>` と `#select`) の数・入力 (選択の番号)・各チェックポイントの記録 (`CheckpointRecord`) を記録する。
-// - バックログ (`Backlog`) は、通ったチェックポイントの記録と、そこから再開するための scene の記録を、scene をまたいで並べたもの。
-// - セーブは今の scene の記録と、今のチェックポイントの番号を書く。ロードはその scene の先頭の `Game[S]` に戻し、
-//   早送りで目的のチェックポイントまで再実行する (入力は記録の値を返す)。
+//! 実行の記録 (ジャーナル)・セーブ/ロード・中断中の UI (`docs/save-data.md`)。
+//!
+//! ジャーナルは `Game[S]` が持つ std の値で、ランタイムは記録に関わらない。
+//!
+//! - 葉の scene を始めるたびに、ドライバがその scene の記録 (`RunRecord`) を作る。中身は scene の id と版、
+//!   先頭の `Game[S]` を直列化したもの (基点)、ドライバの続きのスタックの位置、`#-->` の行き先を取り直すための
+//!   下の段の記録。
+//! - scene の中では、チェックポイント (`>>` と `#select`) の数・入力 (選択の番号)・各チェックポイントの記録 (`CheckpointRecord`) を記録する。
+//! - バックログ (`Backlog`) は、通ったチェックポイントの記録と、そこから再開するための scene の記録を、scene をまたいで並べたもの。
+//! - セーブは今の scene の記録と、今のチェックポイントの番号を書く。ロードはその scene の先頭の `Game[S]` に戻し、
+//!   早送りで目的のチェックポイントまで再実行する (入力は記録の値を返す)。
 
 import package::string::String;
 import package::string::uint_to_string;
@@ -42,20 +42,20 @@ import package::game::save::CheckpointRecord;
 import package::game::config::BacklogLimit;
 import package::game::backlog::BacklogEntry;
 
-// セーブファイルの印と形式の版。
+/// セーブファイルの印と形式の版。
 pub(package) fn save_magic() -> String { "biwa-save" }
 // 3: 見出し (`headline`) を、チェックポイントの記録 (`SavedCheckpointRecord`) に替えた。
 // 4: チェックポイントごとの記録を本文の文字列から `CheckpointRecord` に替えた (選択肢の文字と選んだ番号も残る)。
 pub(package) fn save_format() -> Uint { 4 }
 
-// scene の中の記録。
+/// scene の中の記録。
 [[serialize]]
 pub(package) struct RunLog {
-    // 通ったチェックポイント (`>>`) の数。
+    /// 通ったチェックポイント (`>>`) の数。
     checkpoints: Uint,
-    // 入力 (選択の番号) の列。
+    /// 入力 (選択の番号) の列。
     inputs: Vec[Uint],
-    // チェックポイントごとの記録。
+    /// チェックポイントごとの記録。
     records: Vec[CheckpointRecord],
 }
 
@@ -65,17 +65,17 @@ impl RunLog {
     }
 }
 
-// 1 つの葉の scene の実行の記録。
+/// 1 つの葉の scene の実行の記録。
 [[serialize]]
 pub(package) struct RunRecord {
     id: String,
     version: Uint,
-    // scene の先頭の `Game[S]` (の名前と状態) を直列化したもの。
+    /// scene の先頭の `Game[S]` (の名前と状態) を直列化したもの。
     base: Serialized,
     log: RunLog,
-    // scene を始めたときのドライバの続きのスタックの各段の `next`。
+    /// scene を始めたときのドライバの続きのスタックの各段の `next`。
     position: Vec[Uint],
-    // スタックの 1 段目以降を積んだ (`#-->` した) scene の記録。下の段から順に。
+    /// スタックの 1 段目以降を積んだ (`#-->` した) scene の記録。下の段から順に。
     below: Vec[RunRecord],
 }
 
@@ -88,7 +88,7 @@ impl RunRecord {
     pub(package) fn below(self) -> Vec[RunRecord] { self.below }
     pub(package) fn inputs(self) -> Vec[Uint] { self.log.inputs }
 
-    // 同じ scene・同じ基点で、記録を空にしたもの (再実行で記録し直すため)。
+    /// 同じ scene・同じ基点で、記録を空にしたもの (再実行で記録し直すため)。
     pub(package) fn restarted(self) -> RunRecord {
         RunRecord {
             id = self.id, version = self.version, base = self.base, log = RunLog::new(),
@@ -97,7 +97,7 @@ impl RunRecord {
     }
 }
 
-// 実行の履歴の 1 つ (表示とデバッグ用)。`kind`: 0 = 普通に終わった、1 = `#-->` で移った。
+/// 実行の履歴の 1 つ (表示とデバッグ用)。`kind`: 0 = 普通に終わった、1 = `#-->` で移った。
 [[serialize]]
 pub(package) struct HistoryItem {
     id: String,
@@ -105,19 +105,19 @@ pub(package) struct HistoryItem {
     kind: Uint,
 }
 
-// セーブファイルの中身。
+/// セーブファイルの中身。
 [[serialize]]
 pub(package) struct SaveFile {
     magic: String,
     format: Uint,
     game: String,
-    // 根の scene (`Game::exec` に渡したもの) の葉の id の列。ロードで違えば、先頭から始める。
+    /// 根の scene (`Game::exec` に渡したもの) の葉の id の列。ロードで違えば、先頭から始める。
     root: Vec[String],
-    // セーブしたチェックポイントの記録 (本文と、選択肢ならその文字)。スロットの見出しに使う。
+    /// セーブしたチェックポイントの記録 (本文と、選択肢ならその文字)。スロットの見出しに使う。
     checkpoint_record: CheckpointRecord,
-    // セーブしたときの scene の記録。
+    /// セーブしたときの scene の記録。
     record: RunRecord,
-    // セーブしたときのチェックポイント (その scene の何番目の `>>` で待っていたか)。
+    /// セーブしたときのチェックポイント (その scene の何番目の `>>` で待っていたか)。
     checkpoint: Uint,
     history: Vec[HistoryItem],
 }
@@ -130,7 +130,7 @@ impl SaveFile {
     pub(package) fn root(self) -> Vec[String] { self.root }
 }
 
-// バックログのチェックポイント 1 つ。`run` の scene の `checkpoint` 番目。
+/// バックログのチェックポイント 1 つ。`run` の scene の `checkpoint` 番目。
 struct BacklogItem {
     record: CheckpointRecord,
     run: RunRecord,
@@ -138,39 +138,39 @@ struct BacklogItem {
 }
 
 pub(package) struct Journal {
-    // 今実行している scene の記録。
+    /// 今実行している scene の記録。
     current: Option[RunRecord],
-    // スタックの 1 段目以降を積んだ scene の記録。
+    /// スタックの 1 段目以降を積んだ scene の記録。
     below: Vec[RunRecord],
     history: Vec[HistoryItem],
-    // 再実行 (早送り) の状態。
+    /// 再実行 (早送り) の状態。
     replaying: Bool,
-    // エンジンを早送りモードにしているか。ロードでは目的のチェックポイントの 1 つ前で切り (目的のチェックポイントまでは普通に流す)、
-    // 記録の入力 (選択) は目的のチェックポイントまで返し続ける (`replaying`)。
-    // `Game::transition_canvas` で写し取り、まだ描いていない転換。次に画面を見せる点 (`commit_transition`) で描く。
+    /// `Game::transition_canvas` で写し取り、まだ描いていない転換。次に画面を見せる点 (`commit_transition`) で描く。
     pending_transition: Option[CanvasTransition],
+    /// エンジンを早送りモードにしているか。ロードでは目的のチェックポイントの 1 つ前で切り (目的のチェックポイントまでは普通に流す)、
+    /// 記録の入力 (選択) は目的のチェックポイントまで返し続ける (`replaying`)。
     skipping: Bool,
     replay_inputs: Vec[Uint],
     replay_pos: Uint,
-    // 普通の進行に戻るチェックポイント。0 なら最後まで早送り (`#-->` の行き先を取り直すとき)。
+    /// 普通の進行に戻るチェックポイント。0 なら最後まで早送り (`#-->` の行き先を取り直すとき)。
     target: Uint,
-    // ロードで用意した記録。次の葉の始まりでこれを使う。
+    /// ロードで用意した記録。次の葉の始まりでこれを使う。
     prepared: Option[RunRecord],
-    // ロードの要求 (`Game::load`)。
+    /// ロードの要求 (`Game::load`)。
     pending_load: Option[SaveFile],
-    // 今のチェックポイントまでに積んだ本文 (前のチェックポイントを過ぎてから)。
+    /// 今のチェックポイントまでに積んだ本文 (前のチェックポイントを過ぎてから)。
     checkpoint_text: String,
-    // チェックポイントで待っている (`checkpoint` の後、`clear_checkpoint_text` の前)。バックログの最後は今待っているチェックポイントになる。
+    /// チェックポイントで待っている (`checkpoint` の後、`clear_checkpoint_text` の前)。バックログの最後は今待っているチェックポイントになる。
     at_checkpoint: Bool,
-    // バックログ (古いほうから)。scene をまたいで残す。
+    /// バックログ (古いほうから)。scene をまたいで残す。
     backlog: Vec[BacklogItem],
-    // バックログに残す数 (`DeveloperConfig::backlog_limit`。チェックポイントを足すたびに受け取る)。
+    /// バックログに残す数 (`DeveloperConfig::backlog_limit`。チェックポイントを足すたびに受け取る)。
     backlog_limit: BacklogLimit,
-    // 既読: scene (`id#版`) ごとに、読んだチェックポイントの最大。プレイをまたいで `read.dat` に残す。読むまでは None。
+    /// 既読: scene (`id#版`) ごとに、読んだチェックポイントの最大。プレイをまたいで `read.dat` に残す。読むまでは None。
     read: Option[Map[String, Uint]],
-    // 既読のチェックポイントを飛ばすモード (未読のチェックポイントに着くと切れる)。
+    /// 既読のチェックポイントを飛ばすモード (未読のチェックポイントに着くと切れる)。
     skip_read: Bool,
-    // オートモード (文字送りが終わったら、待ち時間の後に進む)。
+    /// オートモード (文字送りが終わったら、待ち時間の後に進む)。
     auto: Bool,
 }
 
@@ -189,7 +189,7 @@ impl Journal {
 
     // ---- ドライバから ----
 
-    // 葉の scene を始める。ロードで用意した記録があればそれを使い、早送りを始める。
+    /// 葉の scene を始める。ロードで用意した記録があればそれを使い、早送りを始める。
     pub(package) fn begin_leaf(self, id: String, version: Uint, base: Serialized, position: Vec[Uint]) {
         // チェックポイントの待ちを例外で抜けてきた (ロード) なら、そのチェックポイントはもう出ていない。
         self.at_checkpoint = FALSE;
@@ -212,14 +212,14 @@ impl Journal {
         }
     }
 
-    // 葉の scene が普通に終わった。
+    /// 葉の scene が普通に終わった。
     pub(package) fn end_leaf(self) {
         self.finish_replay();
         self.push_history(0);
         self.current = None;
     }
 
-    // 葉の scene が `#-->` で終わった。その記録はスタックの新しい段の下の記録になる。
+    /// 葉の scene が `#-->` で終わった。その記録はスタックの新しい段の下の記録になる。
     pub(package) fn end_leaf_goto(self) {
         self.finish_replay();
         self.push_history(1);
@@ -230,7 +230,7 @@ impl Journal {
         self.current = None;
     }
 
-    // スタックの段が降ろされた。下の記録を段の数 (`frames - 1`) に揃える。
+    /// スタックの段が降ろされた。下の記録を段の数 (`frames - 1`) に揃える。
     pub(package) fn trim_below(self, frames: Uint) {
         while self.below.len() + 1 > frames {
             self.below.pop();
@@ -244,7 +244,7 @@ impl Journal {
         }
     }
 
-    // ロードの用意: `record` の scene を先頭から、`checkpoint` まで早送りで再実行する (0 なら早送りしない)。
+    /// ロードの用意: `record` の scene を先頭から、`checkpoint` まで早送りで再実行する (0 なら早送りしない)。
     pub(package) fn prepare(self, record: RunRecord, checkpoint: Uint, below: Vec[RunRecord], history: Vec[HistoryItem]) {
         self.prepared = Some(record);
         self.replay_inputs = record.inputs();
@@ -254,7 +254,7 @@ impl Journal {
         self.history = history;
     }
 
-    // `#-->` の行き先を取り直す再実行の用意 (最後まで早送り)。
+    /// `#-->` の行き先を取り直す再実行の用意 (最後まで早送り)。
     pub(package) fn prepare_rerun(self, record: RunRecord) {
         self.current = Some(record.restarted());
         self.replay_inputs = record.inputs();
@@ -276,7 +276,7 @@ impl Journal {
         }
     }
 
-    // 早送りを終える。エンジンは、早送りの間に始まった有限のもの (遷移・音) を終端まで進めてから戻る。
+    /// 早送りを終える。エンジンは、早送りの間に始まった有限のもの (遷移・音) を終端まで進めてから戻る。
     fn stop_skip(self) {
         if self.skipping {
             self.skipping = FALSE;
@@ -298,18 +298,18 @@ impl Journal {
 
     // ---- scene の中から ----
 
-    // 本文を足した (次のチェックポイントの記録に入る)。
+    /// 本文を足した (次のチェックポイントの記録に入る)。
     pub(package) fn push_checkpoint_text(self, c: TextContent) {
         self.checkpoint_text = self.checkpoint_text.concat(c.text());
     }
 
-    // チェックポイント `>>` に着いた。早送りを続けるなら TRUE (待たない)。
+    /// チェックポイント `>>` に着いた。早送りを続けるなら TRUE (待たない)。
     pub(package) fn checkpoint(self, limit: BacklogLimit) -> Bool {
         self.reach_checkpoint(CheckpointRecord::Normal { message = self.checkpoint_text }, limit)
     }
 
-    // チェックポイント `#select` に着いた (`selections` は選択肢ごとの文字)。早送りを続けるなら TRUE。
-    // 選んだら `record_choice` で番号を記録に入れる。
+    /// チェックポイント `#select` に着いた (`selections` は選択肢ごとの文字)。早送りを続けるなら TRUE。
+    /// 選んだら `record_choice` で番号を記録に入れる。
     pub(package) fn checkpoint_selection(self, selections: Vec[Option[String]], limit: BacklogLimit) -> Bool {
         let message: Option[String] = None;
         if !self.checkpoint_text.is_empty() { message = Some(self.checkpoint_text); }
@@ -345,7 +345,7 @@ impl Journal {
         }
     }
 
-    // 今のチェックポイント (`checkpoint` の後) が既読か。既読でなければ既読にする (`read.dat` に書く)。
+    /// 今のチェックポイント (`checkpoint` の後) が既読か。既読でなければ既読にする (`read.dat` に書く)。
     pub(package) fn mark_read(self) -> Bool {
         match self.current {
             Some(r) => {
@@ -392,7 +392,7 @@ impl Journal {
 
     pub(package) fn is_skipping_read(self) -> Bool { self.skip_read }
 
-    // 転換を予約する (前の画面はもう写し取ってある)。予約が残っていれば、前の画面はそのままで種類だけを替える。
+    /// 転換を予約する (前の画面はもう写し取ってある)。予約が残っていれば、前の画面はそのままで種類だけを替える。
     pub(package) fn set_pending_transition(self, t: CanvasTransition) { self.pending_transition = Some(t); }
 
     fn take_pending_transition(self) -> Option[CanvasTransition] {
@@ -402,13 +402,13 @@ impl Journal {
     }
     pub(package) fn set_skip_read(self, on: Bool) { self.skip_read = on; }
 
-    // チェックポイントを過ぎた。積んだ本文を捨てる。
+    /// チェックポイントを過ぎた。積んだ本文を捨てる。
     pub(package) fn clear_checkpoint_text(self) {
         self.checkpoint_text = "";
         self.at_checkpoint = FALSE;
     }
 
-    // バックログにチェックポイントを足す。上限があれば古いものを捨てる (今待っているものは数えないので、1 つ多く持つ)。
+    /// バックログにチェックポイントを足す。上限があれば古いものを捨てる (今待っているものは数えないので、1 つ多く持つ)。
     fn push_backlog(self, item: BacklogItem, limit: BacklogLimit) {
         self.backlog.push(item);
         self.backlog_limit = limit;
@@ -428,7 +428,7 @@ impl Journal {
         }
     }
 
-    // 今の選択肢 (`checkpoint_selection` の後) で `v` 番を選んだ。チェックポイントの記録とバックログに入れる。
+    /// 今の選択肢 (`checkpoint_selection` の後) で `v` 番を選んだ。チェックポイントの記録とバックログに入れる。
     pub(package) fn record_choice(self, v: Uint) {
         match self.current {
             Some(r) => {
@@ -452,7 +452,7 @@ impl Journal {
         }
     }
 
-    // バックログ (古いほうから)。今待っているチェックポイントは入れない。
+    /// バックログ (古いほうから)。今待っているチェックポイントは入れない。
     pub(package) fn backlog_entries(self, game_name: String, root: Vec[String]) -> Vec[BacklogEntry] {
         let n = self.backlog.len();
         if self.at_checkpoint && n > 0 { n = n - 1; }
@@ -475,7 +475,7 @@ impl Journal {
         out
     }
 
-    // 入力を記録する。再実行中なら記録の値を返す (記録が尽きていれば None。早送りもやめる)。
+    /// 入力を記録する。再実行中なら記録の値を返す (記録が尽きていれば None。早送りもやめる)。
     pub(package) fn replayed_input(self) -> Option[Uint] {
         if self.replaying {
             match self.replay_inputs.get(self.replay_pos) {
@@ -502,8 +502,8 @@ impl Journal {
         }
     }
 
-    // 今待っているところの記録。チェックポイントで待っていればその記録 (選択肢なら、まだ選んでいない)。
-    // 演出の終わりを待っている (`await_synced`) などチェックポイントの手前なら、ここまでの本文。
+    /// 今待っているところの記録。チェックポイントで待っていればその記録 (選択肢なら、まだ選んでいない)。
+    /// 演出の終わりを待っている (`await_synced`) などチェックポイントの手前なら、ここまでの本文。
     fn checkpoint_record(self) -> CheckpointRecord {
         let fallback = CheckpointRecord::Normal { message = self.checkpoint_text };
         if self.at_checkpoint {
@@ -521,7 +521,7 @@ impl Journal {
         }
     }
 
-    // 選択の入力を記録から返す (ロードの再実行)。記録が尽きたか、選択肢の数と食い違えば早送りをやめて None。
+    /// 選択の入力を記録から返す (ロードの再実行)。記録が尽きたか、選択肢の数と食い違えば早送りをやめて None。
     pub(package) fn replayed_choice(self, n: Uint) -> Option[Uint] {
         if self.replaying {
             match self.replay_inputs.get(self.replay_pos) {
@@ -546,7 +546,7 @@ impl Journal {
         }
     }
 
-    // 今待っているところのセーブ。
+    /// 今待っているところのセーブ。
     pub(package) fn snapshot(self, game_name: String, root: Vec[String]) -> Option[SaveFile] {
         match self.current {
             Some(r) => Some(SaveFile {
@@ -559,7 +559,7 @@ impl Journal {
     }
 }
 
-// そのチェックポイントで待っているところの記録 (選択肢なら、選んだ番号を外す)。
+/// そのチェックポイントで待っているところの記録 (選択肢なら、選んだ番号を外す)。
 fn waiting_record(record: CheckpointRecord) -> CheckpointRecord {
     match record {
         CheckpointRecord::Selection { message, selections, chosen = _ } => {
@@ -581,7 +581,7 @@ fn copy_records(v: Vec[RunRecord]) -> Vec[RunRecord] {
 
 // ---- セーブファイル ----
 
-// スロットの id をファイル名に使える形にする (違う id は違うファイルになる)。
+/// スロットの id をファイル名に使える形にする (違う id は違うファイルになる)。
 fn slot_path(slot: String) -> String {
     "saves/".concat(slot.to_file_name()).concat(".sav")
 }
@@ -636,7 +636,7 @@ fn bindings[S](game: Game[S]) -> KeyBindings {
     game.window.config().user().key_bindings()
 }
 
-// ゲームの中の待ち。UI のイベントと遷移はここで扱い、ゲームが使うイベントだけを返す。
+/// ゲームの中の待ち。UI のイベントと遷移はここで扱い、ゲームが使うイベントだけを返す。
 fn wait_game[S](game: Game[S], timeout: Option[Duration], mask: Uint) -> Event {
     let got: Option[Event] = None;
     while got.is_none() {
@@ -645,8 +645,8 @@ fn wait_game[S](game: Game[S], timeout: Option[Duration], mask: Uint) -> Event {
     got.unwrap()
 }
 
-// ゲームの中の待ちの 1 歩。イベントを 1 つ待ち、ゲームが使うものなら返す。
-// UI に配った (か、Page を重ねていて捨てた) なら None を返す。呼ぶ側はそこで UI の状態を見られる (`#select`)。
+/// ゲームの中の待ちの 1 歩。イベントを 1 つ待ち、ゲームが使うものなら返す。
+/// UI に配った (か、Page を重ねていて捨てた) なら None を返す。呼ぶ側はそこで UI の状態を見られる (`#select`)。
 fn next_game_event[S](game: Game[S], timeout: Option[Duration], mask: Uint) -> Option[Event] {
     let window = game.window;
     let ev = runtime::timeline::timeline_wait_event(timeout, mask);
@@ -671,17 +671,17 @@ fn next_game_event[S](game: Game[S], timeout: Option[Duration], mask: Uint) -> O
     }
 }
 
-// プレイヤーの操作だけを待つ (Notify は溜めたまま)。
+/// プレイヤーの操作だけを待つ (Notify は溜めたまま)。
 fn wait_any[S](game: Game[S]) -> Event {
     wait_game(game, None, runtime::timeline::mask_user())
 }
 
-// プレイヤーの操作と Notify を待つ (オートモード)。
+/// プレイヤーの操作と Notify を待つ (オートモード)。
 fn wait_with_notify[S](game: Game[S]) -> Event {
     wait_game(game, None, runtime::timeline::mask_all())
 }
 
-// 「進む」: 文字送りか sync の演出が途中なら、まずそれを畳む (畳んだら FALSE)。何も途中でなければ TRUE (進んでよい)。
+/// 「進む」: 文字送りか sync の演出が途中なら、まずそれを畳む (畳んだら FALSE)。何も途中でなければ TRUE (進んでよい)。
 fn advance_or_complete[S](game: Game[S]) -> Bool {
     // 短絡させない。どちらも畳む。
     let revealed = game.window.message_area().reveal_all();
@@ -689,7 +689,7 @@ fn advance_or_complete[S](game: Game[S]) -> Bool {
     !revealed && !synced
 }
 
-// チェックポイントでの次の入力。オート中は、文字送りの途中なら終わり (Notify) を待ち、終わっていれば待ち時間で時間切れにする。
+/// チェックポイントでの次の入力。オート中は、文字送りの途中なら終わり (Notify) を待ち、終わっていれば待ち時間で時間切れにする。
 fn next_checkpoint_input[S](game: Game[S]) -> Event {
     if game.journal.auto {
         if game.window.message_area().is_revealing() {
@@ -703,7 +703,7 @@ fn next_checkpoint_input[S](game: Game[S]) -> Event {
     }
 }
 
-// `>>` で待つ。進む入力で戻る。待っている間に、既読を飛ばす・オートと、UI のイベント (バックログ・セーブなどの Page) を扱う。
+/// `>>` で待つ。進む入力で戻る。待っている間に、既読を飛ばす・オートと、UI のイベント (バックログ・セーブなどの Page) を扱う。
 pub(package) fn wait_at_checkpoint[S](game: Game[S]) {
     let waiting = TRUE;
     while waiting {
@@ -736,10 +736,10 @@ pub(package) fn wait_at_checkpoint[S](game: Game[S]) {
     }
 }
 
-// 予約した転換 (`Game::transition_canvas`) を描き、終わるまで待つ (「進む」で畳める)。
-//
-// 物語が次に画面を見せる点 (checkpoint の本文を出す前・`#select`・間と待ち) の頭で呼ぶ。
-// それまでに canvas に置いたもの (scene をまたいでもよい) が転換の後の画面になる。
+/// 予約した転換 (`Game::transition_canvas`) を描き、終わるまで待つ (「進む」で畳める)。
+///
+/// 物語が次に画面を見せる点 (checkpoint の本文を出す前・`#select`・間と待ち) の頭で呼ぶ。
+/// それまでに canvas に置いたもの (scene をまたいでもよい) が転換の後の画面になる。
 pub(package) fn commit_transition[S](game: Game[S]) {
     match game.journal.take_pending_transition() {
         Some(t) => {
@@ -751,8 +751,8 @@ pub(package) fn commit_transition[S](game: Game[S]) {
     }
 }
 
-// sync 印の演出 (presentations) が終わるまで待つ (`pause_story_until_presentations_end` など)。「進む」で畳める。
-// 既読を飛ばしている間は待たずに畳む (ロードの早送りではエンジンがすでに終端まで進めている)。
+/// sync 印の演出 (presentations) が終わるまで待つ (`pause_story_until_presentations_end` など)。「進む」で畳める。
+/// 既読を飛ばしている間は待たずに畳む (ロードの早送りではエンジンがすでに終端まで進めている)。
 pub(package) fn await_synced[S](game: Game[S]) {
     commit_transition(game);
     if game.journal.is_skipping_read() {
@@ -767,11 +767,11 @@ pub(package) fn await_synced[S](game: Game[S]) {
     }
 }
 
-// 物語の進行を `duration` 止める (`pause_story_for`)。「進む」で切り上げる。
-// 既読を飛ばしている間とロードの早送りでは止まらない。
-//
-// 待ちの途中に UI のイベント (メニューを開くなど) が来ると、残りの時間は数え直しになる (オートの待ちと同じ)。
-// hover は待ちに数えない (ランタイムが溜めておき、次の待ちで配る)。
+/// 物語の進行を `duration` 止める (`pause_story_for`)。「進む」で切り上げる。
+/// 既読を飛ばしている間とロードの早送りでは止まらない。
+///
+/// 待ちの途中に UI のイベント (メニューを開くなど) が来ると、残りの時間は数え直しになる (オートの待ちと同じ)。
+/// hover は待ちに数えない (ランタイムが溜めておき、次の待ちで配る)。
 pub(package) fn pause_story[S](game: Game[S], duration: Duration) {
     commit_transition(game);
     // 既読を飛ばしている間とロードの早送りでは待たない。
@@ -789,10 +789,10 @@ pub(package) fn pause_story[S](game: Game[S], duration: Duration) {
 
 // ---- 選択 (`#select`。`docs/select.md`) ----
 
-// `#select { e0 => { .. } e1 => { .. } }` の展開先。選んだ番号 (0 から) を返す。
-//
-// `>>` と同じくチェックポイントである。選択の途中でセーブすると、ロードはこの選択まで早送りして選択肢を出し直す。
-// ロードの早送りでは選択肢を出さず、記録の番号を返す。
+/// `#select { e0 => { .. } e1 => { .. } }` の展開先。選んだ番号 (0 から) を返す。
+///
+/// `>>` と同じくチェックポイントである。選択の途中でセーブすると、ロードはこの選択まで早送りして選択肢を出し直す。
+/// ロードの早送りでは選択肢を出さず、記録の番号を返す。
 [[lang="selection_wait"]]
 fn selection_wait[S](game: Game[S], selectors: dyn Selector...) -> Uint {
     let all = Vec::vec(selectors...);
@@ -820,12 +820,12 @@ fn selection_wait[S](game: Game[S], selectors: dyn Selector...) -> Uint {
     chosen
 }
 
-// 選択肢を出し、どれかが押されるまで待つ。
-//
-// 待っている間も UI のイベント (メニューの Page・セーブ・ロード・設定・閉じる) は `next_game_event` が扱う。
-// 「進む」の入力と選択肢の外のクリックでは進まない。
-// キーでも選べる: focus の移動 (既定は矢印と Tab) で選択肢に focus を移し、押す (Enter・Space)。
-// focus の移動は `ui::dispatch` が行い、focus の無いときは最初 (前なら最後) の選択肢から始まる。
+/// 選択肢を出し、どれかが押されるまで待つ。
+///
+/// 待っている間も UI のイベント (メニューの Page・セーブ・ロード・設定・閉じる) は `next_game_event` が扱う。
+/// 「進む」の入力と選択肢の外のクリックでは進まない。
+/// キーでも選べる: focus の移動 (既定は矢印と Tab) で選択肢に focus を移し、押す (Enter・Space)。
+/// focus の移動は `ui::dispatch` が行い、focus の無いときは最初 (前なら最後) の選択肢から始まる。
 fn wait_selection[S](game: Game[S], selectors: Vec[dyn Selector]) -> Uint {
     // 既読スキップとオートは選択肢で止める。
     game.journal.set_skip_read(FALSE);

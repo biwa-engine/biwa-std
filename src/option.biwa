@@ -1,4 +1,4 @@
-// Option[T] 型
+/// Option[T] 型
 //
 // enum で書かれている。以前は「wasm では `anyref`」という native 表現だったが、
 // その方式では `Option[Int]` や `Option[String]` が書けなかった
@@ -28,7 +28,7 @@ impl[T] Option[T] {
         }
     }
 
-    // 中身を取り出す。None なら失敗する。
+    /// 中身を取り出す。None なら失敗する。
     pub fn unwrap(self) -> T {
         match self {
             Option::Some(value) => value,

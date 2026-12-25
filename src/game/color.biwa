@@ -1,15 +1,15 @@
 import package::convert::Into;
 
 pub struct Color {
-    // 現在のBiwaにはByte型がないのでUintで表現しているが、
-    // いずれも 0 ~ 255 の値に丸められる
+    /// 現在のBiwaにはByte型がないのでUintで表現しているが、
+    /// いずれも 0 ~ 255 の値に丸められる
     r: Uint,
     g: Uint,
     b: Uint,
     a: Uint,
 }
 
-// 0 <= value <= 255
+/// 0 <= value <= 255
 pub struct Alpha {
     value: Uint,
 }
@@ -78,7 +78,7 @@ impl Color {
 
     pub(super) fn a(self) -> Uint { self.a }
 
-    // black    #000000
+    /// black    #000000
     pub fn black() -> Self {
         Self {
             r = 0x00,
@@ -88,7 +88,7 @@ impl Color {
         }
     }
 
-    // silver   #c0c0c0
+    /// silver   #c0c0c0
     pub fn silver() -> Self {
         Self {
             r = 0xc0,
@@ -98,7 +98,7 @@ impl Color {
         }
     }
 
-    // gray     #808080
+    /// gray     #808080
     pub fn gray() -> Self {
         Self {
             r = 0x80,
@@ -108,7 +108,7 @@ impl Color {
         }
     }
 
-    // white    #ffffff
+    /// white    #ffffff
     pub fn white() -> Self {
         Self {
             r = 0xff,
@@ -118,7 +118,7 @@ impl Color {
         }
     }
 
-    // maroon   #800000
+    /// maroon   #800000
     pub fn maroon() -> Self {
         Self {
             r = 0x80,
@@ -128,7 +128,7 @@ impl Color {
         }
     }
 
-    // red      #ff0000
+    /// red      #ff0000
     pub fn red() -> Self {
         Self {
             r = 0xff,
@@ -138,7 +138,7 @@ impl Color {
         }
     }
 
-    // purple   #800080
+    /// purple   #800080
     pub fn purple() -> Self {
         Self {
             r = 0x80,
@@ -148,7 +148,7 @@ impl Color {
         }
     }
 
-    // fuchsi   #ff00ff
+    /// fuchsi   #ff00ff
     pub fn fuchsi() -> Self {
         Self {
             r = 0xff,
@@ -158,7 +158,7 @@ impl Color {
         }
     }
 
-    // green    #008000
+    /// green    #008000
     pub fn green() -> Self {
         Self {
             r = 0x00,
@@ -168,7 +168,7 @@ impl Color {
         }
     }
 
-    // lime     #00ff00
+    /// lime     #00ff00
     pub fn lime() -> Self {
         Self {
             r = 0x00,
@@ -178,7 +178,7 @@ impl Color {
         }
     }
 
-    // olive    #808000
+    /// olive    #808000
     pub fn olive() -> Self {
         Self {
             r = 0x80,
@@ -188,7 +188,7 @@ impl Color {
         }
     }
 
-    // yellow   #ffff00
+    /// yellow   #ffff00
     pub fn yellow() -> Self {
         Self {
             r = 0xff,
@@ -198,7 +198,7 @@ impl Color {
         }
     }
 
-    // navy     #000080
+    /// navy     #000080
     pub fn navy() -> Self {
         Self {
             r = 0x00,
@@ -208,7 +208,7 @@ impl Color {
         }
     }
 
-    // blue     #0000ff
+    /// blue     #0000ff
     pub fn blue() -> Self {
         Self {
             r = 0x00,
@@ -218,7 +218,7 @@ impl Color {
         }
     }
 
-    // teal     #008080
+    /// teal     #008080
     pub fn teal() -> Self {
         Self {
             r = 0x00,
@@ -228,7 +228,7 @@ impl Color {
         }
     }
 
-    // aqua     #00ffff
+    /// aqua     #00ffff
     pub fn aqua() -> Self {
         Self {
             r = 0x00,
@@ -238,7 +238,7 @@ impl Color {
         }
     }
 
-    // orange   #ffA500
+    /// orange   #ffA500
     pub fn orange() -> Self {
         Self {
             r = 0xff,

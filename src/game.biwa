@@ -35,40 +35,40 @@ import package::serialize::Serialize;
 import package::serialize::Deserialize;
 import package::collections::Vec;
 
-// 進行中のノベルゲームを表す構造体
-// S: ゲーム内で(セーブ、ロードも関係なく)継続して保持したい状態をいくつもメンバに含む構造体
-//    - states.likeabilities.akane でakaneというキャラクターのプレイヤーへの好感度にアクセスできる
-//    - states.game_difficulty でゲームの難易度にアクセスできる
-//    というようにユーザが定義
-//
+/// 進行中のノベルゲームを表す構造体
+/// S: ゲーム内で(セーブ、ロードも関係なく)継続して保持したい状態をいくつもメンバに含む構造体
+///    - states.likeabilities.akane でakaneというキャラクターのプレイヤーへの好感度にアクセスできる
+///    - states.game_difficulty でゲームの難易度にアクセスできる
+///    というようにユーザが定義
+///
 // 以前はキャラクターの束を別の型引数 `C` (`Game[C, S]`) で持っていたが廃止した。
-// キャラクターが要るなら `S` のメンバに持つか、scene の中で作る。
+/// キャラクターが要るなら `S` のメンバに持つか、scene の中で作る。
 [[lang="game"]]
 pub struct Game[S] {
     name: String, // ゲームの名前
     states: S,
-    // Window の寿命のものの束。プレイの間持ち続け、Window への副作用の経路にする。
-    //
-    // 文字速度・サイズ・色などの設定 (`Config`) もここにある (`window.config()`)。
+    /// Window の寿命のものの束。プレイの間持ち続け、Window への副作用の経路にする。
+    ///
+    /// 文字速度・サイズ・色などの設定 (`Config`) もここにある (`window.config()`)。
     // **エンジンは設定を持たない。** std がそれを読んで絶対値に直してから syscall に渡す。
     window: WindowHandle,
-    // 今鳴っている BGM (`change_bgm`)。1 回のプレイの寿命のもの。
+    /// 今鳴っている BGM (`change_bgm`)。1 回のプレイの寿命のもの。
     bgm: BgmState,
-    // 実行の記録 (セーブ・ロード・バックログ)。std だけが触る。
+    /// 実行の記録 (セーブ・ロード・バックログ)。std だけが触る。
     journal: Journal,
 }
 
-// scene の値。`scene foo(g: MyGame) -> MyGame {{ .. }}` の名前を値として使うと `Scene[MyGameState]` になる。
-// `a --> b` で連結できる。実行するのは `Game::exec` だけである (`docs/scene-chain.md`)。
+/// scene の値。`scene foo(g: MyGame) -> MyGame {{ .. }}` の名前を値として使うと `Scene[MyGameState]` になる。
+/// `a --> b` で連結できる。実行するのは `Game::exec` だけである (`docs/scene-chain.md`)。
 pub import driver::Scene;
 
 impl[S] Game[S] {
-    // 新しいゲームを作る。始めるのは `exec`。
-    //
-    // `window` は ScenePage の `on_load` が受け取ったもの。そのままここに渡す
-    // (作り直さないこと。共有が切れる。`WindowHandle` のコメント参照)。
-    //
-    // 設定 (`Config`) は `Window::config` で与える (プレイをまたいで続くので Window の側に置く)。
+    /// 新しいゲームを作る。始めるのは `exec`。
+    ///
+    /// `window` は ScenePage の `on_load` が受け取ったもの。そのままここに渡す
+    /// (作り直さないこと。共有が切れる。`WindowHandle` のコメント参照)。
+    ///
+    /// 設定 (`Config`) は `Window::config` で与える (プレイをまたいで続くので Window の側に置く)。
     pub fn new(window: WindowHandle, name: String, states: S) -> Self {
         Self {
             name = name,
@@ -79,7 +79,7 @@ impl[S] Game[S] {
         }
     }
 
-    // 入力と意味の対応 (プレイヤーの設定)。変えるとプレイをまたいで (Window の寿命で) 続く。
+    /// 入力と意味の対応 (プレイヤーの設定)。変えるとプレイをまたいで (Window の寿命で) 続く。
     pub fn key_bindings(self) -> input::KeyBindings {
         self.window.config().user().key_bindings()
     }
@@ -88,17 +88,17 @@ impl[S] Game[S] {
         self.window.config().user().set_key_bindings(b);
     }
 
-    // オートモードの待ち時間 (プレイヤーの設定)。
+    /// オートモードの待ち時間 (プレイヤーの設定)。
     pub fn set_auto_wait(self, d: package::time::Duration) {
         self.window.config().user().set_auto_wait(d);
     }
 
-    // ゲームの状態。struct なら中身を書き換えると `Game` の中も変わる (同じ値を指す)。
+    /// ゲームの状態。struct なら中身を書き換えると `Game` の中も変わる (同じ値を指す)。
     pub fn states(self) -> S {
         self.states
     }
 
-    // Canvas API の出力先。
+    /// Canvas API の出力先。
     pub fn canvas(self) -> CanvasHandle {
         self.window.canvas()
     }
@@ -109,28 +109,28 @@ impl[S] Game[S] {
     // presentations (アニメーション・音・転換) と UI (メニュー・セーブ) は動き続ける。
     // checkpoint ではないので、バックログやセーブには出ない。ロードの早送りと既読を飛ばす間は止まらない。
 
-    // 物語の進行を `duration` (エンジン時計) 止める。「進む」で切り上げられる。
+    /// 物語の進行を `duration` (エンジン時計) 止める。「進む」で切り上げられる。
     pub fn pause_story_for(self, duration: package::time::Duration) {
         journal::pause_story(self, duration);
     }
 
-    // 物語の進行を、presentations (`animate()` で始めたアニメーション・転換・`se_play_and_pause_story` の SE など、
-    // 物語の進行に結びつけたもの) が終わるまで止める。`animate_free()` で始めたものは待たない。
-    // 「進む」で presentations を畳んで (終わりまで飛ばして) 進む。
+    /// 物語の進行を、presentations (`animate()` で始めたアニメーション・転換・`se_play_and_pause_story` の SE など、
+    /// 物語の進行に結びつけたもの) が終わるまで止める。`animate_free()` で始めたものは待たない。
+    /// 「進む」で presentations を畳んで (終わりまで飛ばして) 進む。
     pub fn pause_story_until_presentations_end(self) {
         journal::await_synced(self);
     }
 
     // ---- 画面の転換 ----
 
-    // 今の canvas を写し取り、次に画面を見せるまで (次の checkpoint の本文・`#select`・間と待ちの前まで) に canvas に
-    // 置いたものへ、`transition` で替える。scene の末尾に書いても中に書いても同じに動く (間に checkpoint が無いため)。
-    // 転換は presentations で、「進む」で畳める。替わるまで本文は出ない。
-    //
-    // ```biwa
-    // #g.transition_canvas(CanvasTransition::Crossfade(ms(800)))
-    // #-->next_scene   // next_scene の頭で置いた背景と立ち絵へ、最初の本文の前に溶けるように替わる
-    // ```
+    /// 今の canvas を写し取り、次に画面を見せるまで (次の checkpoint の本文・`#select`・間と待ちの前まで) に canvas に
+    /// 置いたものへ、`transition` で替える。scene の末尾に書いても中に書いても同じに動く (間に checkpoint が無いため)。
+    /// 転換は presentations で、「進む」で畳める。替わるまで本文は出ない。
+    ///
+    /// ```biwa
+    /// #g.transition_canvas(CanvasTransition::Crossfade(ms(800)))
+    /// #-->next_scene   // next_scene の頭で置いた背景と立ち絵へ、最初の本文の前に溶けるように替わる
+    /// ```
     pub fn transition_canvas(self, transition: canvas::CanvasTransition) {
         runtime::canvas::canvas_transition_freeze(self.window.canvas());
         self.journal.set_pending_transition(transition);
@@ -139,23 +139,23 @@ impl[S] Game[S] {
 
 // 状態 `S` はセーブするので、直列化できなければならない (`[[serialize]]` を付ける。`docs/serialize.md`)。
 impl[S: Serialize && Deserialize] Game[S] {
-    // セーブからゲームを作る。`exec` で、そのセーブの続きから始まる。
-    // セーブの状態が読めない (`S` が違う・変わった) なら None。
+    /// セーブからゲームを作る。`exec` で、そのセーブの続きから始まる。
+    /// セーブの状態が読めない (`S` が違う・変わった) なら None。
     pub fn load(window: WindowHandle, save: SaveData) -> Option[Self] {
         driver::load_game(window, save)
     }
 
-    // `root` の scene を実行する。最後まで進むか、ゲームをやめる (`window.quit_game()`・ウィンドウを閉じる) と返る。
-    //
-    // `Game::load` で作ったゲームなら、セーブの続きから始める。セーブしたときと `root` が違えば、先頭から始める。
+    /// `root` の scene を実行する。最後まで進むか、ゲームをやめる (`window.quit_game()`・ウィンドウを閉じる) と返る。
+    ///
+    /// `Game::load` で作ったゲームなら、セーブの続きから始める。セーブしたときと `root` が違えば、先頭から始める。
     pub fn exec(self, root: Scene[S]) {
         driver::run(self, root);
     }
 }
 
-// キャラクターを表す構造体
-// P: 個々のキャラクターが持つ特有のプロパティを格納するcustom properties
-//    ゲーム開発者が必要に応じて定義する
+/// キャラクターを表す構造体
+/// P: 個々のキャラクターが持つ特有のプロパティを格納するcustom properties
+///    ゲーム開発者が必要に応じて定義する
 [[lang="character"]]
 pub struct Character[P] {
     name: String,
@@ -166,10 +166,10 @@ pub struct Character[P] {
     current_visual: Option[CanvasObject],
     current_face: Option[CanvasObject],
     current_position: Option[Position], // キャラクターの画面上の位置。noneならば画面上にない
-    // このキャラのボイスのバス (voice の下の `voice/<キャラ>`)。`Character::new` が作る。1 回のプレイの寿命のもの。
-    // 同じキャラの前のボイスを止めるのに使う (今鳴っているボイスを覚えておかなくてよい)。
+    /// このキャラのボイスのバス (voice の下の `voice/<キャラ>`)。`Character::new` が作る。1 回のプレイの寿命のもの。
+    /// 同じキャラの前のボイスを止めるのに使う (今鳴っているボイスを覚えておかなくてよい)。
     voice_bus: Bus,
-    // Window の寿命のものの束。描画 (`appear` など) の出力先をここから取る。
+    /// Window の寿命のものの束。描画 (`appear` など) の出力先をここから取る。
     //
     // **暫定**: `Character::new` は `Game` を受け取るが、今は `WindowHandle` だけを保持する
     // (同じ struct を指すので、Window の寿命のものは `Game` と共有される)。

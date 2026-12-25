@@ -16,11 +16,11 @@ import package::game::ui::UiId;
 import package::game::ui::UiRegistry;
 import package::game::runtime;
 
-// Content API (ノベル表現) の出力先になる Element。子は持てない。
-//
-// scene の生テキストや `$` の埋め込み式はここに出る。`MessageAreaHandle` がこの ui_id を持つ。
-//
-// `Canvas` と同じく、`MessageArea::new()` の時点で UI Element を作る (`message_area_id()` のため)。
+/// Content API (ノベル表現) の出力先になる Element。子は持てない。
+///
+/// scene の生テキストや `$` の埋め込み式はここに出る。`MessageAreaHandle` がこの ui_id を持つ。
+///
+/// `Canvas` と同じく、`MessageArea::new()` の時点で UI Element を作る (`message_area_id()` のため)。
 pub struct MessageArea {
     ui_id: UiId,
     id: Option[String],
@@ -35,12 +35,12 @@ pub struct MessageArea {
     padding_top: Option[UiSize],
     padding_bottom: Option[UiSize],
     background: Option[Background],
-    // 本文のフォント。Content API の `fonted` で部分ごとに変えられる。
+    /// 本文のフォント。Content API の `fonted` で部分ごとに変えられる。
     text_font: Option[Font],
 }
 
 impl MessageArea {
-    // この時点で UI Element を作る (`message_area_id()` のため)。どこにも繋がらず、property もまだ無い。
+    /// この時点で UI Element を作る (`message_area_id()` のため)。どこにも繋がらず、property もまだ無い。
     pub fn new() -> Self {
         Self {
             ui_id = runtime::ui::ui_create_message_area(),
@@ -60,12 +60,12 @@ impl MessageArea {
         }
     }
 
-    // ScenePage に出力先として渡す ID。実体は別に ScenePage の子孫として配置する。
+    /// ScenePage に出力先として渡す ID。実体は別に ScenePage の子孫として配置する。
     pub fn message_area_id(self) -> MessageAreaId {
         MessageAreaId::new(self.ui_id)
     }
 
-    // すべての Element が持てる任意の識別子。
+    /// すべての Element が持てる任意の識別子。
     pub fn id(self, value: String) -> Self {
         self.id = Some(value);
         self
@@ -126,22 +126,22 @@ impl MessageArea {
         self
     }
 
-    // `background_color` とは排他 (どちらか後に呼んだ方が勝つ)。
+    /// `background_color` とは排他 (どちらか後に呼んだ方が勝つ)。
     pub fn background_image(self, value: String) -> Self {
         self.background = Some(Background::Image(value));
         self
     }
 
-    // 本文のフォント (候補の列)。省くと親のもの (Window まで無ければエンジンの既定の sans-serif)。
-    // Content API の `fonted` を付けた部分はそちらが勝つ。
+    /// 本文のフォント (候補の列)。省くと親のもの (Window まで無ければエンジンの既定の sans-serif)。
+    /// Content API の `fonted` を付けた部分はそちらが勝つ。
     pub fn text_font(self, value: Font) -> Self {
         self.text_font = Some(value);
         self
     }
 
-    // 木を辿って syscall を発行する。子を持てない。
-    // UI Element は `new()` で作ってあるので、property を設定するだけである。
-    // 同じ値を 2 か所に置くと同じ Element を 2 回積むことになり、エンジンが止める。
+    /// 木を辿って syscall を発行する。子を持てない。
+    /// UI Element は `new()` で作ってあるので、property を設定するだけである。
+    /// 同じ値を 2 か所に置くと同じ Element を 2 回積むことになり、エンジンが止める。
     pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
         let id = self.ui_id;
         apply_id(id, self.id);

@@ -15,24 +15,24 @@ import package::game::ui::UiId;
 import package::game::ui::UiRegistry;
 import package::game::runtime;
 
-// scene の `#select` の選択肢を並べる Element (`docs/select.md`)。子は持てない (std が選択肢を積む)。
-//
-// `MessageArea` と同じく `new()` の時点で UI Element を作り、ScenePage には ID を渡す
-// (`ScenePage::new(canvas, message_area, selector_area, ..)`)。実体は ScenePage の子孫として自分で配置する。
-//
-// 選択肢は縦に並ぶ。それぞれの見た目は `Selector::as_selector_ui` が作り、
-// `String` / `Int` の選択肢は `item_ui` に渡した関数があればそれで作る (無ければ std の既定の見た目)。
-//
-// ```biwa
-// let selectors = SelectorArea::new()
-//   .item_ui(fn(text: String) -> UiElement { Box::new().text(text).into() })
-//   .width(vw(60.0));
-// ScenePage::new(canvas.canvas_id(), message_area.message_area_id(), selectors.selector_area_id(),
-//   canvas.into(), selectors.into(), message_area.into())
-// ```
+/// scene の `#select` の選択肢を並べる Element (`docs/select.md`)。子は持てない (std が選択肢を積む)。
+///
+/// `MessageArea` と同じく `new()` の時点で UI Element を作り、ScenePage には ID を渡す
+/// (`ScenePage::new(canvas, message_area, selector_area, ..)`)。実体は ScenePage の子孫として自分で配置する。
+///
+/// 選択肢は縦に並ぶ。それぞれの見た目は `Selector::as_selector_ui` が作り、
+/// `String` / `Int` の選択肢は `item_ui` に渡した関数があればそれで作る (無ければ std の既定の見た目)。
+///
+/// ```biwa
+/// let selectors = SelectorArea::new()
+///   .item_ui(fn(text: String) -> UiElement { Box::new().text(text).into() })
+///   .width(vw(60.0));
+/// ScenePage::new(canvas.canvas_id(), message_area.message_area_id(), selectors.selector_area_id(),
+///   canvas.into(), selectors.into(), message_area.into())
+/// ```
 pub struct SelectorArea {
     ui_id: UiId,
-    // ID と共有する (どちらが先に作られても、`item_ui` の設定が効く)。
+    /// ID と共有する (どちらが先に作られても、`item_ui` の設定が効く)。
     config: SelectorUiConfig,
     id: Option[String],
     width: Option[UiSize],
@@ -49,7 +49,7 @@ pub struct SelectorArea {
 }
 
 impl SelectorArea {
-    // この時点で UI Element (縦に並べる Box) を作る (`selector_area_id()` のため)。
+    /// この時点で UI Element (縦に並べる Box) を作る (`selector_area_id()` のため)。
     pub fn new() -> Self {
         Self {
             ui_id = runtime::ui::ui_create_vertical(),
@@ -69,19 +69,19 @@ impl SelectorArea {
         }
     }
 
-    // ScenePage に選択肢の出力先として渡す ID。実体は別に ScenePage の子孫として配置する。
+    /// ScenePage に選択肢の出力先として渡す ID。実体は別に ScenePage の子孫として配置する。
     pub fn selector_area_id(self) -> SelectorAreaId {
         SelectorAreaId::new(self.ui_id, self.config)
     }
 
-    // 文字の選択肢 (`String` / `Int`) の見た目を作る関数。渡さなければ std の既定の見た目。
-    // 押したときの動きは std が外側に付けるので、この関数の作る要素は押せなくてよい。
+    /// 文字の選択肢 (`String` / `Int`) の見た目を作る関数。渡さなければ std の既定の見た目。
+    /// 押したときの動きは std が外側に付けるので、この関数の作る要素は押せなくてよい。
     pub fn item_ui(self, f: fn(String) -> UiElement) -> Self {
         self.config.set_handler(f);
         self
     }
 
-    // すべての Element が持てる任意の識別子。
+    /// すべての Element が持てる任意の識別子。
     pub fn id(self, value: String) -> Self {
         self.id = Some(value);
         self
@@ -142,13 +142,13 @@ impl SelectorArea {
         self
     }
 
-    // `background_color` とは排他 (どちらか後に呼んだ方が勝つ)。
+    /// `background_color` とは排他 (どちらか後に呼んだ方が勝つ)。
     pub fn background_image(self, value: String) -> Self {
         self.background = Some(Background::Image(value));
         self
     }
 
-    // 木を辿って syscall を発行する。UI Element は `new()` で作ってあるので、property を設定するだけである。
+    /// 木を辿って syscall を発行する。UI Element は `new()` で作ってあるので、property を設定するだけである。
     pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
         let id = self.ui_id;
         apply_id(id, self.id);

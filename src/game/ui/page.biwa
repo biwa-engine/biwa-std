@@ -15,13 +15,13 @@ import package::game::ui::UiRegistry;
 import package::game::ui::WindowHandle;
 import package::game::runtime;
 
-// ページ。Window の子で、名前で区別する。`WindowHandle::load_page(名前)` (や `Link`) で見せる。
-//
+/// ページ。Window の子で、名前で区別する。`WindowHandle::load_page(名前)` (や `Link`) で見せる。
+///
 // `Page` は `UiElement` の variant ではない (Window の子は Page のみ、という制約を型で表すため)。
 // 木の消費点は `UiElement::materialize` ではなくここの `materialize` で、呼ぶのは `Window::show` だけである。
 //
-// Page はすべて Window の下に重ねて置かれ、std が見せる・隠す (ランタイムは Page を知らない)。
-// ゲームの実行中に見せた Page は、ゲームの画面 (ScenePage) の手前に重なる。
+/// Page はすべて Window の下に重ねて置かれ、std が見せる・隠す (ランタイムは Page を知らない)。
+/// ゲームの実行中に見せた Page は、ゲームの画面 (ScenePage) の手前に重なる。
 pub struct Page {
     name: String,
     children: Vec[UiElement],
@@ -31,7 +31,7 @@ pub struct Page {
 }
 
 impl Page {
-    // `name` は `load_page` で使う名前。同じ Window の中で重ならないこと。
+    /// `name` は `load_page` で使う名前。同じ Window の中で重ならないこと。
     pub fn new(name: String, children: UiElement...) -> Self {
         Self {
             name = name,
@@ -43,7 +43,7 @@ impl Page {
     }
 
 
-    // すべての Element が持てる任意の識別子。
+    /// すべての Element が持てる任意の識別子。
     pub fn id(self, value: String) -> Self {
         self.id = Some(value);
         self
@@ -54,13 +54,13 @@ impl Page {
         self
     }
 
-    // `background_color` とは排他 (どちらか後に呼んだ方が勝つ)。
+    /// `background_color` とは排他 (どちらか後に呼んだ方が勝つ)。
     pub fn background_image(self, value: String) -> Self {
         self.background = Some(Background::Image(value));
         self
     }
 
-    // この Page を見せたときに呼ぶ関数 (セーブ画面のスロットの見出しを書き直す、など)。
+    /// この Page を見せたときに呼ぶ関数 (セーブ画面のスロットの見出しを書き直す、など)。
     pub fn on_load(self, f: fn(WindowHandle)) -> Self {
         self.on_load = Some(f);
         self
@@ -74,7 +74,7 @@ impl Page {
         self.on_load
     }
 
-    // 木を辿って syscall を発行する。隠した状態で作る (見せるのは std の遷移)。
+    /// 木を辿って syscall を発行する。隠した状態で作る (見せるのは std の遷移)。
     pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
         let id = runtime::ui::ui_create_page();
         apply_id(id, self.id);

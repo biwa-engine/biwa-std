@@ -1,9 +1,9 @@
-// ゲームの設定
-// configuration of the game.
-//
-// `Window` に与え (`Window::config`)、`WindowHandle` が持つ。`Game` は `WindowHandle` 経由でこれを読む。
+//! ゲームの設定
+//! configuration of the game.
+//!
+//! `Window` に与え (`Window::config`)、`WindowHandle` が持つ。`Game` は `WindowHandle` 経由でこれを読む。
 // 設定はプレイをまたいで (Window の寿命で) 続くものなので、`Game` ではなく Window の側に置いている。
-// struct は参照なので、`UserConfig` を書き換えれば、同じ Window を指すすべての持ち主から変わって見える。
+//! struct は参照なので、`UserConfig` を書き換えれば、同じ Window を指すすべての持ち主から変わって見える。
 
 import package::game::color::Color;
 import package::game::ui::Size;
@@ -16,73 +16,73 @@ import package::game::input::KeyBindings;
 import package::time::Duration;
 
 pub struct Config {
-    // 開発者によって設定されるconfig
-    // ビルド時に固定される種類の値を格納
+    /// 開発者によって設定されるconfig
+    /// ビルド時に固定される種類の値を格納
     dev: DeveloperConfig,
 
-    // ユーザ(プレイヤー)によって実行時に変更されうるconfig
+    /// ユーザ(プレイヤー)によって実行時に変更されうるconfig
     user: UserConfig,
 }
 
 pub struct DeveloperConfig {
-    // window の mode
-    // *Only にすると、設定していない方のモードに変更しようとするAPIが発行されても
-    // 無視される
+    /// window の mode
+    /// *Only にすると、設定していない方のモードに変更しようとするAPIが発行されても
+    /// 無視される
     mode: WindowMode,
 
-    // 開発者によって設定されるデフォルトの文字速度
-    // [text per sec]
+    /// 開発者によって設定されるデフォルトの文字速度
+    /// [text per sec]
     default_content_speed: ContentSpeed,
 
-    // 開発者によって設定されるデフォルトの文字サイズ
+    /// 開発者によって設定されるデフォルトの文字サイズ
     default_content_size: Size,
 
-    // 開発者によって設定されるデフォルトの文字色
+    /// 開発者によって設定されるデフォルトの文字色
     default_text_color: Color,
 
-    // 開発者によって設定されるデフォルトの音量 (バスごと)。プレイヤーの設定の初期値になる。
+    /// 開発者によって設定されるデフォルトの音量 (バスごと)。プレイヤーの設定の初期値になる。
     default_volumes: VolumeConfig,
 
-    // ボイスや SE が鳴る間 BGM を下げるか (None なら下げない)。
+    /// ボイスや SE が鳴る間 BGM を下げるか (None なら下げない)。
     bgm_ducking: Option[BgmDucking],
 
-    // 入力と意味の対応の既定 (`KeyBindings::standard()` を上書きしたもの)。プレイヤーの設定の初期値になる。
+    /// 入力と意味の対応の既定 (`KeyBindings::standard()` を上書きしたもの)。プレイヤーの設定の初期値になる。
     key_bindings: KeyBindings,
 
-    // オートモードで、文字送りが終わってから次へ進むまでの時間。プレイヤーの設定の初期値になる。
+    /// オートモードで、文字送りが終わってから次へ進むまでの時間。プレイヤーの設定の初期値になる。
     default_auto_wait: Duration,
 
-    // バックログ (`WindowHandle::backlog`) に残すチェックポイントの数。
+    /// バックログ (`WindowHandle::backlog`) に残すチェックポイントの数。
     backlog_limit: BacklogLimit,
 }
 
-// バックログに残すチェックポイントの数 (`DeveloperConfig::with_backlog_limit`)。
+/// バックログに残すチェックポイントの数 (`DeveloperConfig::with_backlog_limit`)。
 pub enum BacklogLimit {
-    // すべて残す (1 回のプレイの間。ロードすると、ロードした scene のチェックポイントから数え直す)。
+    /// すべて残す (1 回のプレイの間。ロードすると、ロードした scene のチェックポイントから数え直す)。
     Unlimited,
-    // 新しいほうから、この数だけ残す。
+    /// 新しいほうから、この数だけ残す。
     Checkpoints(Uint),
 }
 
 pub struct UserConfig {
-    // ユーザによって動的に設定された文字速度
-    // デフォルト値は DeveloperConfig.default_content_speed
+    /// ユーザによって動的に設定された文字速度
+    /// デフォルト値は DeveloperConfig.default_content_speed
     content_speed: ContentSpeed,
 
-    // ユーザによって動的に設定された文字サイズ
-    // デフォルト値は DeveloperConfig.default_content_size
+    /// ユーザによって動的に設定された文字サイズ
+    /// デフォルト値は DeveloperConfig.default_content_size
     content_size: Size,
 
-    // ユーザによって設定された音量。デフォルト値は DeveloperConfig.default_volumes
+    /// ユーザによって設定された音量。デフォルト値は DeveloperConfig.default_volumes
     volumes: VolumeConfig,
 
-    // `>>` でボイスを止めずに続けるか。
+    /// `>>` でボイスを止めずに続けるか。
     voice_continues: Bool,
 
-    // 入力と意味の対応。初期値は DeveloperConfig.key_bindings。
+    /// 入力と意味の対応。初期値は DeveloperConfig.key_bindings。
     key_bindings: KeyBindings,
 
-    // オートモードの待ち時間。初期値は DeveloperConfig.default_auto_wait。
+    /// オートモードの待ち時間。初期値は DeveloperConfig.default_auto_wait。
     auto_wait: Duration,
 }
 
@@ -101,7 +101,7 @@ impl Config {
         self.user
     }
 
-    // `DeveloperConfig::default()` から作った設定。`Window` に設定を与えなかったときはこれになる。
+    /// `DeveloperConfig::default()` から作った設定。`Window` に設定を与えなかったときはこれになる。
     pub fn default() -> Self {
         Config::new(DeveloperConfig::default())
     }
@@ -159,19 +159,19 @@ impl DeveloperConfig {
         }
     }
 
-    // 入力と意味の対応の既定を変える (`KeyBindings::standard()` から `with_*` で変えたものを渡す)。
+    /// 入力と意味の対応の既定を変える (`KeyBindings::standard()` から `with_*` で変えたものを渡す)。
     pub fn with_key_bindings(self, b: KeyBindings) -> Self {
         self.key_bindings = b;
         self
     }
 
-    // オートモードの待ち時間の既定を変える。
+    /// オートモードの待ち時間の既定を変える。
     pub fn with_auto_wait(self, d: Duration) -> Self {
         self.default_auto_wait = d;
         self
     }
 
-    // バックログに残すチェックポイントの数を変える (既定は `BacklogLimit::Checkpoints(100)`)。
+    /// バックログに残すチェックポイントの数を変える (既定は `BacklogLimit::Checkpoints(100)`)。
     pub fn with_backlog_limit(self, limit: BacklogLimit) -> Self {
         self.backlog_limit = limit;
         self
@@ -185,13 +185,13 @@ impl DeveloperConfig {
         self.bgm_ducking
     }
 
-    // デフォルトの音量を変える。
+    /// デフォルトの音量を変える。
     pub fn with_volumes(self, v: VolumeConfig) -> Self {
         self.default_volumes = v;
         self
     }
 
-    // ボイスや SE が鳴る間の BGM の下げ方を変える (None なら下げない)。
+    /// ボイスや SE が鳴る間の BGM の下げ方を変える (None なら下げない)。
     pub fn with_bgm_ducking(self, d: Option[BgmDucking]) -> Self {
         self.bgm_ducking = d;
         self

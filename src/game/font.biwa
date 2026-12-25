@@ -2,20 +2,20 @@ import package::string::String;
 import package::collections::Vec;
 import package::convert::Into;
 
-// フォント (書体) の候補の列。前の候補から順に探し、その候補に無い字は次の候補で描く (字ごとの代替)。
-// 列の最後には、どの候補にも無い字のためにエンジンの既定 (`FontFamily::sans_serif()` と同じ) が付く。
-//
-// ```biwa
-// let body = Font::new(FontFamily::from_file("fonts/KiwiMaru-Regular.ttf")).or(FontFamily::sans_serif());
-// Box::new().text("こんにちは").text_font(body)
-// ```
-//
-// Web でもネイティブでも同じに扱える出どころだけを持つ:
-// - ゲームに同梱したフォントファイル (`FontFamily::from_file`)
-// - 汎用ファミリー (`FontFamily::serif()` など。実体は端末のフォント)
-// 端末のフォントを名前で指定することはできない (端末ごとに見た目が変わるため)。
+/// フォント (書体) の候補の列。前の候補から順に探し、その候補に無い字は次の候補で描く (字ごとの代替)。
+/// 列の最後には、どの候補にも無い字のためにエンジンの既定 (`FontFamily::sans_serif()` と同じ) が付く。
+///
+/// ```biwa
+/// let body = Font::new(FontFamily::from_file("fonts/KiwiMaru-Regular.ttf")).or(FontFamily::sans_serif());
+/// Box::new().text("こんにちは").text_font(body)
+/// ```
+///
+/// Web でもネイティブでも同じに扱える出どころだけを持つ:
+/// - ゲームに同梱したフォントファイル (`FontFamily::from_file`)
+/// - 汎用ファミリー (`FontFamily::serif()` など。実体は端末のフォント)
+/// 端末のフォントを名前で指定することはできない (端末ごとに見た目が変わるため)。
 pub struct Font {
-    // 空にはならない (`new` が 1 つ目を取る)。
+    /// 空にはならない (`new` が 1 つ目を取る)。
     families: Vec[FontFamily],
 }
 
@@ -24,7 +24,7 @@ impl Font {
         Self { families = Vec::vec(family.into()) }
     }
 
-    // 候補を後ろに足す。
+    /// 候補を後ろに足す。
     pub fn or[F: Into[FontFamily]](self, family: F) -> Self {
         let families = Vec::new();
         let i = 0;
@@ -41,18 +41,18 @@ impl Font {
     }
 }
 
-// フォントの候補 1 つ。
+/// フォントの候補 1 つ。
 pub struct FontFamily {
     source: FontSource,
 }
 
 pub(package) enum FontSource {
-    // 同梱したフォントファイルの組 (太さ違いなど)。`assets/` 基準の相対パス。空にはならない。
+    /// 同梱したフォントファイルの組 (太さ違いなど)。`assets/` 基準の相対パス。空にはならない。
     Files(Vec[String]),
     Generic(GenericFontFamily),
 }
 
-// CSS Fonts の汎用ファミリー (の一部)。
+/// CSS Fonts の汎用ファミリー (の一部)。
 pub(package) enum GenericFontFamily {
     Serif,
     SansSerif,
@@ -60,24 +60,24 @@ pub(package) enum GenericFontFamily {
 }
 
 impl FontFamily {
-    // ゲームに同梱したフォントファイル。パスはパッケージの `assets/` 基準の相対パス。形式は TrueType (.ttf) と OpenType (.otf)。
-    // 太さ違いのファイルは `with_file` で同じファミリーに足す (太さはファイル自身が持つ値が使われる)。
-    // 太さの合うファイルが無ければ、近いものを太らせて (疑似ボールド) 描く。
+    /// ゲームに同梱したフォントファイル。パスはパッケージの `assets/` 基準の相対パス。形式は TrueType (.ttf) と OpenType (.otf)。
+    /// 太さ違いのファイルは `with_file` で同じファミリーに足す (太さはファイル自身が持つ値が使われる)。
+    /// 太さの合うファイルが無ければ、近いものを太らせて (疑似ボールド) 描く。
     pub fn from_file(path: String) -> FontFiles {
         FontFiles { paths = Vec::vec(path) }
     }
 
-    // 明朝体などの、ひげのある書体。
+    /// 明朝体などの、ひげのある書体。
     pub fn serif() -> Self {
         Self { source = FontSource::Generic(GenericFontFamily::Serif) }
     }
 
-    // ゴシック体などの、ひげの無い書体 (エンジンの既定)。
+    /// ゴシック体などの、ひげの無い書体 (エンジンの既定)。
     pub fn sans_serif() -> Self {
         Self { source = FontSource::Generic(GenericFontFamily::SansSerif) }
     }
 
-    // 等幅の書体。
+    /// 等幅の書体。
     pub fn monospace() -> Self {
         Self { source = FontSource::Generic(GenericFontFamily::Monospace) }
     }
@@ -87,14 +87,14 @@ impl FontFamily {
     }
 }
 
-// 同梱したフォントファイルの組 (`FontFamily::from_file` が作る)。`Font::new` / `Font::or` にそのまま渡せる。
+/// 同梱したフォントファイルの組 (`FontFamily::from_file` が作る)。`Font::new` / `Font::or` にそのまま渡せる。
 pub struct FontFiles {
-    // 空にはならない。
+    /// 空にはならない。
     paths: Vec[String],
 }
 
 impl FontFiles {
-    // 同じファミリーの別のファイル (太字など) を足す。
+    /// 同じファミリーの別のファイル (太字など) を足す。
     pub fn with_file(self, path: String) -> Self {
         let paths = Vec::new();
         let i = 0;

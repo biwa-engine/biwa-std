@@ -1,13 +1,13 @@
-// セーブデータとセーブのスロット (`docs/save-data.md`)。
-//
-// セーブ・ロードの画面はゲームが UI の Page で作り、そのハンドラからここを使う。
-//
-// ```biwa
-// fn on_slot_click(window: WindowHandle, ev: UiEvent[NoValue]) {
-//   let id = ev.element().id().unwrap();
-//   window.save_slots().save_on_id(id);
-// }
-// ```
+//! セーブデータとセーブのスロット (`docs/save-data.md`)。
+//!
+//! セーブ・ロードの画面はゲームが UI の Page で作り、そのハンドラからここを使う。
+//!
+//! ```biwa
+//! fn on_slot_click(window: WindowHandle, ev: UiEvent[NoValue]) {
+//!   let id = ev.element().id().unwrap();
+//!   window.save_slots().save_on_id(id);
+//! }
+//! ```
 
 import package::string::String;
 import package::option::Option;
@@ -20,7 +20,7 @@ import package::game::journal::Journal;
 import package::game::journal::SaveFile;
 import package::game::backlog::BacklogEntry;
 
-// 1 つのセーブ。`WindowHandle::load_scene_page(Some(save))` でロードし、`Game::load` でゲームを作る。
+/// 1 つのセーブ。`WindowHandle::load_scene_page(Some(save))` でロードし、`Game::load` でゲームを作る。
 pub struct SaveData {
     file: SaveFile,
 }
@@ -34,25 +34,25 @@ impl SaveData {
         self.file
     }
 
-    // セーブしたチェックポイントの記録 (スロットの見出しに使う)。選択肢で待っていたなら、その選択肢の文字も入る。
-    //
-    // 見出しの見せ方 (選択肢をどう書くか・長い本文をどこで切るか) はゲームの UI が決める。
+    /// セーブしたチェックポイントの記録 (スロットの見出しに使う)。選択肢で待っていたなら、その選択肢の文字も入る。
+    ///
+    /// 見出しの見せ方 (選択肢をどう書くか・長い本文をどこで切るか) はゲームの UI が決める。
     pub fn checkpoint_record(self) -> CheckpointRecord {
         self.file.checkpoint_record()
     }
 }
 
-// チェックポイント (`>>` と `#select`) の記録。セーブの見出し (`SaveData::checkpoint_record`) と
-// バックログ (`BacklogEntry::record`) で同じものを使う。
-//
-// 見せ方 (選択肢をどう書くか・長い本文をどこで切るか・言語) はゲームの UI が決める。std は固定の文字を足さない。
+/// チェックポイント (`>>` と `#select`) の記録。セーブの見出し (`SaveData::checkpoint_record`) と
+/// バックログ (`BacklogEntry::record`) で同じものを使う。
+///
+/// 見せ方 (選択肢をどう書くか・長い本文をどこで切るか・言語) はゲームの UI が決める。std は固定の文字を足さない。
 [[serialize]]
 pub enum CheckpointRecord {
-    // `>>`。`message` はそのチェックポイントまでの本文。
+    /// `>>`。`message` はそのチェックポイントまでの本文。
     Normal {
         message: String,
     },
-    // `#select`。
+    /// `#select`。
     Selection {
         // 選択肢の直前の本文 (問いの文)。`#select` の前が `>>` で終わっていれば無い。
         message: Option[String],
@@ -63,7 +63,7 @@ pub enum CheckpointRecord {
     },
 }
 
-// セーブのスロット。スロットは id (任意の文字列) で区別し、それぞれファイル 1 つになる。
+/// セーブのスロット。スロットは id (任意の文字列) で区別し、それぞれファイル 1 つになる。
 pub struct SaveSlots {
     window: WindowHandle,
 }
@@ -73,8 +73,8 @@ impl SaveSlots {
         Self { window = window }
     }
 
-    // 実行中のゲームの、今待っているところを `id` のスロットにセーブする (上書きする)。
-    // ゲームの外では何もしない。
+    /// 実行中のゲームの、今待っているところを `id` のスロットにセーブする (上書きする)。
+    /// ゲームの外では何もしない。
     pub fn save_on_id(self, id: String) {
         match self.window.session().snapshot() {
             Some(file) => { journal::write_save(id, file); },
@@ -82,7 +82,7 @@ impl SaveSlots {
         }
     }
 
-    // `id` のスロットのセーブ。無い・読めないなら None。
+    /// `id` のスロットのセーブ。無い・読めないなら None。
     pub fn get_by_id(self, id: String) -> Option[SaveData] {
         match journal::read_save(id) {
             Some(file) => Some(SaveData::new(file)),
@@ -91,13 +91,13 @@ impl SaveSlots {
     }
 }
 
-// 実行中のゲーム (`Game::exec` の間)。セーブはここから今のジャーナルを引く。`S` に依らない。
+/// 実行中のゲーム (`Game::exec` の間)。セーブはここから今のジャーナルを引く。`S` に依らない。
 pub(package) struct Session {
     running: Bool,
     name: String,
-    // 今の葉の scene を実行しているゲームのジャーナル (ドライバが葉を始めるたびに付け替える)。
+    /// 今の葉の scene を実行しているゲームのジャーナル (ドライバが葉を始めるたびに付け替える)。
     journal: Option[Journal],
-    // 根の scene の葉の id の列 (セーブに書き、ロードで確かめる)。
+    /// 根の scene の葉の id の列 (セーブに書き、ロードで確かめる)。
     root: Vec[String],
 }
 
@@ -122,7 +122,7 @@ impl Session {
         self.journal = Some(journal);
     }
 
-    // ゲームが終わった。早送りの途中なら止める。
+    /// ゲームが終わった。早送りの途中なら止める。
     pub(package) fn end(self) {
         match self.journal {
             Some(j) => { j.finish_replay(); },
@@ -136,7 +136,7 @@ impl Session {
         self.root
     }
 
-    // 今のバックログ (`Backlog::entries`)。ゲームの外では空。
+    /// 今のバックログ (`Backlog::entries`)。ゲームの外では空。
     pub(package) fn backlog_entries(self) -> Vec[BacklogEntry] {
         if self.running {
             match self.journal {

@@ -1,7 +1,7 @@
-// std は標準ライブラリ
-// - 言語のコア機能と、
-// - ノベルゲーム実装のためのAPI (game module)
-// の両方を提供する
+//! std は標準ライブラリ
+//! - 言語のコア機能と、
+//! - ノベルゲーム実装のためのAPI (game module)
+//! の両方を提供する
 
 pub(package) mod bytes;
 pub mod collections;

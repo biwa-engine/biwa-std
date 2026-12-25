@@ -28,8 +28,8 @@ import package::game::timeline::TimelineSync;
 import package::game::runtime;
 
 impl[P] Character[P] {
-    // ボイスを鳴らす。同じキャラの前のボイスは止める (違うキャラのボイスは重なってよい)。
-    // ボイスはラウドネス正規化をする。`>>` で止まるかはプレイヤーの設定 (`voice_continues`) で決まる。
+    /// ボイスを鳴らす。同じキャラの前のボイスは止める (違うキャラのボイスは重なってよい)。
+    /// ボイスはラウドネス正規化をする。`>>` で止まるかはプレイヤーの設定 (`voice_continues`) で決まる。
     pub fn voice(self, path: String) -> Self {
         self.voice_bus.queue_stop_all(Duration::ms(0));
         let playback = SoundPlayback::new(SoundRepetition::Count(1), Duration::ms(0), None, Loudness::Normalize);
@@ -38,7 +38,7 @@ impl[P] Character[P] {
         self
     }
 
-    // このキャラのボイスの音量 (バスの音量)。
+    /// このキャラのボイスの音量 (バスの音量)。
     pub fn set_voice_volume(self, v: Volume) {
         self.voice_bus.set_volume(v);
     }
@@ -67,7 +67,7 @@ impl[P] Character[P] {
         }
     }
 
-    // 描画の出力先。
+    /// 描画の出力先。
     fn canvas(self) -> CanvasHandle {
         self.window.canvas()
     }
@@ -76,11 +76,11 @@ impl[P] Character[P] {
         self.current_visual.is_some()
     }
 
-    // 画面上に登場する。
-    //
-    // 座標・大きさは canvas の範囲が -50.0 から 50.0 になる単位 (`std::game::canvas`)。
-    // `w` / `h` の片方だけ Auto なら画像の縦横比を保つように、両方 Auto なら画像の元の大きさ (px)。
-    // 透明 (alpha = 0) で出しておいて遷移で現す、という使い方をする。
+    /// 画面上に登場する。
+    ///
+    /// 座標・大きさは canvas の範囲が -50.0 から 50.0 になる単位 (`std::game::canvas`)。
+    /// `w` / `h` の片方だけ Auto なら画像の縦横比を保つように、両方 Auto なら画像の元の大きさ (px)。
+    /// 透明 (alpha = 0) で出しておいて遷移で現す、という使い方をする。
     pub fn appear(self, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha) -> Self {
         self.current_visual =
             Some(self.canvas().show(self.default_visual, z_index, x, y, w, h, alpha));
@@ -89,7 +89,7 @@ impl[P] Character[P] {
         self
     }
 
-    // 画面上から消える。
+    /// 画面上から消える。
     pub fn disappear(self, after: Duration) -> Self {
         match self.current_visual {
             Some(visual) => {
@@ -103,12 +103,12 @@ impl[P] Character[P] {
         }
     }
 
-    // 立ち絵を差し替える。
-    //
+    /// 立ち絵を差し替える。
+    ///
     // 動いている画像の「今の位置」はエンジンからは取れない。
     // 代わりに std が積んだ遷移の目標値 (= アニメーション後の値) を覚えているので、
     // そこへ新しい画像を出してから古いものを消す。
-    // 走っている遷移の途中で呼ぶと、その遷移の行き先に飛ぶことになる。
+    /// 走っている遷移の途中で呼ぶと、その遷移の行き先に飛ぶことになる。
     pub fn change_visual(self, visual: Image) -> Self {
         match self.current_visual {
             Some(old) => {
@@ -430,7 +430,7 @@ impl[P, V, D] CharacterParamChain[P, V, D] {
         self
     }
 
-    // 何もしない時間を置く (`ObjectParamChain::nothing_then`)。
+    /// 何もしない時間を置く (`ObjectParamChain::nothing_then`)。
     pub fn nothing_then(self, duration: Duration) -> Self {
         match self.inner {
             Some(inner) => { inner.nothing_then(duration); },

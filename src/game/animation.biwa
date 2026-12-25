@@ -1,37 +1,37 @@
-// アニメーションの式。
-//
-// パラメータを時間でどう動かすかを数式で書く (`docs/media-object-model.md`)。
-// 式は値として runtime に渡り、runtime が毎フレーム評価する (wasm は毎フレーム呼ばれない)。
-// 使う場所は canvas のアニメーション (`CanvasAnimation`)。
-//
+//! アニメーションの式。
+//!
+//! パラメータを時間でどう動かすかを数式で書く (`docs/media-object-model.md`)。
+//! 式は値として runtime に渡り、runtime が毎フレーム評価する (wasm は毎フレーム呼ばれない)。
+//! 使う場所は canvas のアニメーション (`CanvasAnimation`)。
+//!
 // 組んでいる間の式は木である。runtime の取り決め (命令の番号や積み方) は `game::runtime::animation` だけが知っていて、
 // 渡すときに初めて木をほどく。
 //
-// 変数は 3 つ:
-//
-// - `Expr::time()`: アニメーションが始まってからの時間 [ms]。
-// - `Expr::progress()`: 進み具合 (0〜1)。時間を決めたアニメーションでは `time / 時間`、ずっと続くものでは 0。
-// - `Expr::start_value()`: 始まった瞬間のそのパラメータの値 (replace では下の値、add / multiply では replace の結果)。
-//
-// 演算子にあたるもの (`add` `sub` `mul` `div` `rem` `neg`) はメソッド、それ以外の関数 (`sin` `ease_out` など) は
-// 数式と同じく関数の形で書く:
-//
-// ```biwa
-// // 2 sin(2π t / 2000)
-// Expr::num(2.0).mul(Expr::sin(Expr::tau().mul(Expr::time()).div(Expr::num(2000.0))))
-// // start_value から 20 へ、ease out で
-// Expr::mix(Expr::start_value(), Expr::num(20.0), Expr::ease_out(Expr::progress()))
-// ```
+//! 変数は 3 つ:
+//!
+//! - `Expr::time()`: アニメーションが始まってからの時間 [ms]。
+//! - `Expr::progress()`: 進み具合 (0〜1)。時間を決めたアニメーションでは `time / 時間`、ずっと続くものでは 0。
+//! - `Expr::start_value()`: 始まった瞬間のそのパラメータの値 (replace では下の値、add / multiply では replace の結果)。
+//!
+//! 演算子にあたるもの (`add` `sub` `mul` `div` `rem` `neg`) はメソッド、それ以外の関数 (`sin` `ease_out` など) は
+//! 数式と同じく関数の形で書く:
+//!
+//! ```biwa
+//! // 2 sin(2π t / 2000)
+//! Expr::num(2.0).mul(Expr::sin(Expr::tau().mul(Expr::time()).div(Expr::num(2000.0))))
+//! // start_value から 20 へ、ease out で
+//! Expr::mix(Expr::start_value(), Expr::num(20.0), Expr::ease_out(Expr::progress()))
+//! ```
 //
 // TODO: `std::ops` に `Add` などの演算子の trait が揃ったら、メソッドの代わりに `+` `*` で書けるようにする
 // (`Expr::num(2.0) * Expr::sin(Expr::tau() * Expr::time() / Expr::num(2000.0))`)。
 
-// 式。
+/// 式。
 pub struct Expr {
     node: ExprNode,
 }
 
-// 式の木の節。中身は `game::runtime::animation` が読む。
+/// 式の木の節。中身は `game::runtime::animation` が読む。
 pub(package) enum ExprNode {
     Const(Float),
     Var(ExprVar),
@@ -95,16 +95,16 @@ impl Expr {
 
     pub fn num(value: Float) -> Expr { Expr { node = ExprNode::Const(value) } }
 
-    // 円周率の 2 倍 (1 周の角度 [rad])。
+    /// 円周率の 2 倍 (1 周の角度 [rad])。
     pub fn tau() -> Expr { Expr::num(6.283185307179586) }
 
-    // アニメーションが始まってからの時間 [ms]。
+    /// アニメーションが始まってからの時間 [ms]。
     pub fn time() -> Expr { Expr::var(ExprVar::Time) }
 
-    // 進み具合 (0〜1)。ずっと続くアニメーションでは 0。
+    /// 進み具合 (0〜1)。ずっと続くアニメーションでは 0。
     pub fn progress() -> Expr { Expr::var(ExprVar::Progress) }
 
-    // 始まった瞬間のそのパラメータの値。
+    /// 始まった瞬間のそのパラメータの値。
     pub fn start_value() -> Expr { Expr::var(ExprVar::StartValue) }
 
     // ---- 演算子 (いずれ `+` `-` `*` `/` `%` と単項の `-` にする) ----
@@ -117,7 +117,7 @@ impl Expr {
 
     pub fn div(self, rhs: Expr) -> Expr { Expr::binary(BinaryOp::Div, self, rhs) }
 
-    // 余り。床除算の余りなので、`rhs` が正なら結果は負にならない (周期の中の位置に使える)。
+    /// 余り。床除算の余りなので、`rhs` が正なら結果は負にならない (周期の中の位置に使える)。
     pub fn rem(self, rhs: Expr) -> Expr { Expr::binary(BinaryOp::Rem, self, rhs) }
 
     pub fn neg(self) -> Expr { Expr::unary(UnaryOp::Neg, self) }
@@ -130,29 +130,29 @@ impl Expr {
 
     pub fn max(a: Expr, b: Expr) -> Expr { Expr::binary(BinaryOp::Max, a, b) }
 
-    // `lo` 以上 `hi` 以下に収める。
+    /// `lo` 以上 `hi` 以下に収める。
     pub fn clamp(x: Expr, lo: Expr, hi: Expr) -> Expr { Expr::ternary(TernaryOp::Clamp, x, lo, hi) }
 
-    // `a + (b - a) t`。
+    /// `a + (b - a) t`。
     pub fn mix(a: Expr, b: Expr, t: Expr) -> Expr { Expr::ternary(TernaryOp::Mix, a, b, t) }
 
     pub fn abs(x: Expr) -> Expr { Expr::unary(UnaryOp::Abs, x) }
 
-    // 引数は rad。
+    /// 引数は rad。
     pub fn sin(x: Expr) -> Expr { Expr::unary(UnaryOp::Sin, x) }
 
     pub fn cos(x: Expr) -> Expr { Expr::unary(UnaryOp::Cos, x) }
 
     pub fn exp(x: Expr) -> Expr { Expr::unary(UnaryOp::Exp, x) }
 
-    // 自然対数。
+    /// 自然対数。
     pub fn ln(x: Expr) -> Expr { Expr::unary(UnaryOp::Ln, x) }
 
     pub fn sqrt(x: Expr) -> Expr { Expr::unary(UnaryOp::Sqrt, x) }
 
     pub fn floor(x: Expr) -> Expr { Expr::unary(UnaryOp::Floor, x) }
 
-    // 0〜1 の進み具合を曲げる (CSS と同じ意味: ease in はゆっくり始まり、ease out はゆっくり終わる)。
+    /// 0〜1 の進み具合を曲げる (CSS と同じ意味: ease in はゆっくり始まり、ease out はゆっくり終わる)。
     pub fn ease_in(t: Expr) -> Expr { Expr::unary(UnaryOp::EaseIn, t) }
 
     pub fn ease_out(t: Expr) -> Expr { Expr::unary(UnaryOp::EaseOut, t) }
@@ -161,7 +161,7 @@ impl Expr {
 
     pub fn ease_out_in(t: Expr) -> Expr { Expr::unary(UnaryOp::EaseOutIn, t) }
 
-    // 周期 1 の波 (引数は周期の何回分か。どれも 0 で 0)。三角波は -1〜1、矩形波は 1 と -1、のこぎり波は 0〜1。
+    /// 周期 1 の波 (引数は周期の何回分か。どれも 0 で 0)。三角波は -1〜1、矩形波は 1 と -1、のこぎり波は 0〜1。
     pub fn triangle_wave(x: Expr) -> Expr { Expr::unary(UnaryOp::TriangleWave, x) }
 
     pub fn square_wave(x: Expr) -> Expr { Expr::unary(UnaryOp::SquareWave, x) }
