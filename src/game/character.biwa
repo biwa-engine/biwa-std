@@ -8,6 +8,7 @@ import package::game::Game;
 import package::game::ui::CanvasHandle;
 import package::game::image::Image;
 import package::game::canvas::CanvasObject;
+import package::game::canvas::ZIndex;
 import package::game::canvas::ObjectBatchChain;
 import package::game::canvas::ObjectParamChain;
 import package::game::canvas::Cx;
@@ -80,9 +81,9 @@ impl[P] Character[P] {
   // 座標・大きさは canvas の範囲が -50.0 から 50.0 になる単位 (`std::game::canvas`)。
   // `w` / `h` の片方だけ Auto なら画像の縦横比を保つように、両方 Auto なら画像の元の大きさ (px)。
   // 透明 (alpha = 0) で出しておいて遷移で現す、という使い方をする。
-  pub fn appear(self, layer: Uint, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha) -> Self {
+  pub fn appear(self, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha) -> Self {
     self.current_visual =
-      Some(self.canvas().show(self.default_visual, layer, x, y, w, h, alpha));
+      Some(self.canvas().show(self.default_visual, z_index, x, y, w, h, alpha));
     self.current_position = Some(Position::new(x, y));
 
     self
@@ -112,7 +113,7 @@ impl[P] Character[P] {
     match self.current_visual {
       Some(old) => {
         let fresh = CanvasObject::create(
-          visual, old.canvas(), old.layer(), old.x(), old.y(), old.w(), old.h(), old.alpha());
+          visual, old.canvas(), old.parent(), old.z_index(), old.x(), old.y(), old.w(), old.h(), old.alpha());
         old.delete(Duration::ms(0));
         self.current_visual = Some(fresh);
         self.default_visual = visual;
@@ -429,9 +430,10 @@ impl[P, V, D] CharacterParamChain[P, V, D] {
     self
   }
 
-  pub fn sleep_then(self, duration: Duration) -> Self {
+  // 何もしない時間を置く (`ObjectParamChain::nothing_then`)。
+  pub fn nothing_then(self, duration: Duration) -> Self {
     match self.inner {
-      Some(inner) => { inner.sleep_then(duration); },
+      Some(inner) => { inner.nothing_then(duration); },
       None => {},
     }
     self

@@ -1,9 +1,10 @@
 pub(package) mod runtime;
+pub mod animation;
 pub mod canvas;
 pub mod character;
 pub mod color;
 pub mod config;
-pub mod content;
+pub mod message;
 pub mod font;
 pub mod image;
 pub mod sound;
@@ -100,6 +101,39 @@ impl[S] Game[S] {
   // Canvas API の出力先。
   pub fn canvas(self) -> CanvasHandle {
     self.window.canvas()
+  }
+
+  // ---- 間と待ち ----
+  //
+  // どちらも止めるのは**物語の進行** (scene の文の実行。次の本文も、次の行の canvas の命令も進まない) だけで、
+  // presentations (アニメーション・音・転換) と UI (メニュー・セーブ) は動き続ける。
+  // checkpoint ではないので、バックログやセーブには出ない。ロードの早送りと既読を飛ばす間は止まらない。
+
+  // 物語の進行を `duration` (エンジン時計) 止める。「進む」で切り上げられる。
+  pub fn pause_story_for(self, duration: package::time::Duration) {
+    journal::pause_story(self, duration);
+  }
+
+  // 物語の進行を、presentations (`animate()` で始めたアニメーション・転換・`se_play_and_pause_story` の SE など、
+  // 物語の進行に結びつけたもの) が終わるまで止める。`animate_free()` で始めたものは待たない。
+  // 「進む」で presentations を畳んで (終わりまで飛ばして) 進む。
+  pub fn pause_story_until_presentations_end(self) {
+    journal::await_synced(self);
+  }
+
+  // ---- 画面の転換 ----
+
+  // 今の canvas を写し取り、次に画面を見せるまで (次の checkpoint の本文・`#select`・間と待ちの前まで) に canvas に
+  // 置いたものへ、`transition` で替える。scene の末尾に書いても中に書いても同じに動く (間に checkpoint が無いため)。
+  // 転換は presentations で、「進む」で畳める。替わるまで本文は出ない。
+  //
+  // ```biwa
+  // #g.transition_canvas(CanvasTransition::Crossfade(ms(800)))
+  // #-->next_scene   // next_scene の頭で置いた背景と立ち絵へ、最初の本文の前に溶けるように替わる
+  // ```
+  pub fn transition_canvas(self, transition: canvas::CanvasTransition) {
+    runtime::canvas::canvas_transition_freeze(self.window.canvas());
+    self.journal.set_pending_transition(transition);
   }
 }
 

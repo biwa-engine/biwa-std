@@ -1,4 +1,5 @@
-pub(super) mod content;
+pub(super) mod message;
+pub(super) mod animation;
 pub(super) mod canvas;
 pub(super) mod ui;
 pub(super) mod font;
@@ -43,10 +44,10 @@ pub(package) mod fs;
 // 完了までブロックするか積んで即座に返るかはエンジンの都合である。
 [[native(arch="wasm")]]
 {{
-  ;; Content SubSystem。第一引数は出力先の MessageArea の ui_id。
-  (import "biwa:engine" "sys_content_push_text" (func $sys_content_push_text (param i32 i32 i32 f32 i32 f32 i32 i32 i32 i32 i32 i32 i32)))
-  (import "biwa:engine" "sys_content_flush" (func $sys_content_flush (param i32)))
-  (import "biwa:engine" "sys_content_clear" (func $sys_content_clear (param i32)))
+  ;; Message SubSystem。第一引数は出力先の MessageArea の ui_id。
+  (import "biwa:engine" "sys_message_push_text" (func $sys_message_push_text (param i32 i32 i32 f32 i32 f32 i32 i32 i32 i32 i32 i32 i32)))
+  (import "biwa:engine" "sys_message_flush" (func $sys_message_flush (param i32)))
+  (import "biwa:engine" "sys_message_clear" (func $sys_message_clear (param i32)))
   
   ;; Timeline。演出 (canvas と音) の発火と待ち、エンジン時計の上の sleep、クリック待ち。
   (import "biwa:engine" "sys_timeline_fire" (func $sys_timeline_fire (param i32)))
@@ -54,17 +55,26 @@ pub(package) mod fs;
   (import "biwa:engine" "sys_timeline_wait_event" (func $sys_timeline_wait_event (param i32 i32) (result i32 i32 i32 f32 f32)))
   (import "biwa:engine" "sys_timeline_complete_synced" (func $sys_timeline_complete_synced (result i32)))
   (import "biwa:engine" "sys_timeline_has_synced" (func $sys_timeline_has_synced (result i32)))
-  (import "biwa:engine" "sys_content_reveal_all" (func $sys_content_reveal_all (param i32) (result i32)))
-  (import "biwa:engine" "sys_content_is_revealing" (func $sys_content_is_revealing (param i32) (result i32)))
+  (import "biwa:engine" "sys_message_reveal_all" (func $sys_message_reveal_all (param i32) (result i32)))
+  (import "biwa:engine" "sys_message_is_revealing" (func $sys_message_is_revealing (param i32) (result i32)))
   (import "biwa:engine" "sys_timeline_set_skip" (func $sys_timeline_set_skip (param i32)))
 
-  ;; Canvas API。第一引数は出力先の Canvas の ui_id。
-  ;; 座標・大きさ・theta は f32 (座標と大きさは canvas の範囲が -50.0..50.0 の単位)、alpha は i32。
-  (import "biwa:engine" "sys_canvas_object_create" (func $sys_canvas_object_create (param i32 i32 i32 i32 f32 f32 f32 f32 i32 f32) (result i32)))
+  ;; Canvas API (ABI 12)。第一引数は出力先の Canvas の ui_id。
+  ;; 座標・大きさ・alpha・theta は f32 (座標と大きさは canvas の範囲が -50.0..50.0 の単位)。parent はグループの id (0 は無し)。
+  (import "biwa:engine" "sys_canvas_object_create" (func $sys_canvas_object_create (param i32 i32 i32 i32 i32 f32 f32 f32 f32 f32 f32) (result i32)))
+  (import "biwa:engine" "sys_canvas_color_create" (func $sys_canvas_color_create (param i32 i32 i32 f32 f32 f32 f32 f32 f32 i32) (result i32)))
+  (import "biwa:engine" "sys_canvas_group_create" (func $sys_canvas_group_create (param i32 i32 i32 f32 f32 f32 f32) (result i32)))
+  (import "biwa:engine" "sys_canvas_object_set_blend" (func $sys_canvas_object_set_blend (param i32 i32)))
   (import "biwa:engine" "sys_canvas_object_delete" (func $sys_canvas_object_delete (param i32 i32)))
   (import "biwa:engine" "sys_canvas_clear" (func $sys_canvas_clear (param i32)))
-  ;; 値は val_i (i32) と val_f (f32) の 2 枠。パラメータごとに使う方が決まっていて、使わない方は 0。
-  (import "biwa:engine" "sys_canvas_object_add_transition" (func $sys_canvas_object_add_transition (param i32 i32 i32 i32 f32 i32 i32)))
+  ;; アニメーション: 式を作る (番号を返す)・命令を積む (op, 定数)・オブジェクトのパラメータに積む (ハンドルを返す)・止める。
+  (import "biwa:engine" "sys_canvas_animation_create_expression" (func $sys_canvas_animation_create_expression (result i32)))
+  (import "biwa:engine" "sys_canvas_animation_push_expression" (func $sys_canvas_animation_push_expression (param i32 i32 f32)))
+  (import "biwa:engine" "sys_canvas_animation_attach" (func $sys_canvas_animation_attach (param i32 i32 i32 i32 i32 i32 i32) (result i32)))
+  (import "biwa:engine" "sys_canvas_animation_detach" (func $sys_canvas_animation_detach (param i32)))
+  ;; 転換: 今の canvas を写し取る・次の発火で始める転換を積む (ルール画像のパスは (ptr, len))。
+  (import "biwa:engine" "sys_canvas_transition_freeze" (func $sys_canvas_transition_freeze (param i32)))
+  (import "biwa:engine" "sys_canvas_transition_add" (func $sys_canvas_transition_add (param i32 i32 i32 i32 f32 i32)))
 
   ;; UI Element (docs/ui-api.md)。kind の番号は engine の `api/ui.ts` が正。
   (import "biwa:engine" "sys_ui_create" (func $sys_ui_create (param i32) (result i32)))

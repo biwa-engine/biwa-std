@@ -766,8 +766,9 @@ impl[S] Game[S] {
     self.window.sound().buses().se().play(s, SoundPlayback::once())
   }
 
-  // SE を鳴らして終わるまで待つ。クリックで飛ばせる (飛ばすと止まる)。
-  pub fn se_play_and_wait(self, s: Sound) -> SoundObject {
+  // SE を鳴らし、鳴り終わるまで物語の進行を止める。「進む」で飛ばせる (飛ばすと止まる)。
+  // ほかの presentations (`animate()` で始めたアニメーションなど) の終わりも一緒に待つ。
+  pub fn se_play_and_pause_story(self, s: Sound) -> SoundObject {
     let object = self.window.sound().buses().se().queue_play(s, SoundPlayback::once());
     runtime::timeline::timeline_fire(TimelineSync::Sync);
     journal::await_synced(self);

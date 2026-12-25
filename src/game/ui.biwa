@@ -37,6 +37,8 @@ import package::game::color::Color;
 import package::game::color::Alpha;
 import package::game::image::Image;
 import package::game::canvas::CanvasObject;
+import package::game::canvas::CanvasGroup;
+import package::game::canvas::ZIndex;
 import package::game::canvas::Cx;
 import package::game::canvas::Cy;
 import package::game::canvas::Cw;
@@ -254,10 +256,24 @@ impl CanvasHandle {
     self.ui_id
   }
   
+  // 画像を置く。
   pub fn show(
-    self, image: Image, layer: Uint, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
+    self, image: Image, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
   ) -> CanvasObject {
-    CanvasObject::create(image, self, layer, x, y, w, h, alpha)
+    CanvasObject::create(image, self, None, z_index, x, y, w, h, alpha)
+  }
+
+  // 単色の面を置く (暗転の黒・フラッシュの白など)。
+  pub fn fill(
+    self, color: Color, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
+  ) -> CanvasObject {
+    CanvasObject::create_color(color, self, None, z_index, x, y, w, h, alpha)
+  }
+
+  // グループ (オブジェクトの入れ物) を置く。中身は `CanvasGroup::show` / `fill` / `group` で置き、
+  // グループの位置・回転・拡大・不透明度が中身にも掛かる (画面の揺れ・立ち絵の部品をまとめて動かす)。
+  pub fn group(self, z_index: ZIndex, x: Cx, y: Cy) -> CanvasGroup {
+    CanvasGroup::create(self, None, z_index, x, y)
   }
 }
 
@@ -273,33 +289,33 @@ impl MessageAreaHandle {
   // テキストを 1 つ積む。まだ描画されない。
   //
   // 引数はすべて**解決済みの絶対値**である。設定を読んで
-  // ここに渡す形にするのは `std::game::content` の仕事で、
+  // ここに渡す形にするのは `std::game::message` の仕事で、
   // ここは設定を知らない。
   //
   // `font` が None なら MessageArea (とその祖先) の `text_font` を受け継ぐ。
   pub(super) fn push_text(
     self, text: String, speed: Float, size: Size, weight: TextWeight, color: Color, font: Option[Font],
   ) {
-    runtime::content::content_push_text(self.ui_id, text, speed, size, weight, color, font);
+    runtime::message::message_push_text(self.ui_id, text, speed, size, weight, color, font);
   }
 
   // 積まれたものをまとめて出し始める。
   pub(super) fn flush(self) {
-    runtime::content::content_flush(self.ui_id);
+    runtime::message::message_flush(self.ui_id);
   }
 
   // 枠を空にする。呼ぶ時機を決めるのは std であってエンジンではない。
   pub(super) fn clear(self) {
-    runtime::content::content_clear(self.ui_id);
+    runtime::message::message_clear(self.ui_id);
   }
 
   // 文字送りを完了させる。途中だったら TRUE。
   pub(super) fn reveal_all(self) -> Bool {
-    runtime::content::content_reveal_all(self.ui_id)
+    runtime::message::message_reveal_all(self.ui_id)
   }
 
   pub(super) fn is_revealing(self) -> Bool {
-    runtime::content::content_is_revealing(self.ui_id)
+    runtime::message::message_is_revealing(self.ui_id)
   }
 
   // fn set_talker_name(self, name: String);
