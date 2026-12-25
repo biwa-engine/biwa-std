@@ -33,210 +33,210 @@ import package::game::runtime;
 // std だけの部品で、ランタイムから見れば Box である。子は持てない。テキストを持てる。
 
 pub struct Link {
-  // 押したときに見せる Page の名前。
-  page: String,
-  id: Option[String],
-  width: Option[UiSize],
-  height: Option[UiSize],
-  margin_left: Option[UiSize],
-  margin_right: Option[UiSize],
-  margin_top: Option[UiSize],
-  margin_bottom: Option[UiSize],
-  padding_left: Option[UiSize],
-  padding_right: Option[UiSize],
-  padding_top: Option[UiSize],
-  padding_bottom: Option[UiSize],
-  background: Option[Background],
-  text: Option[String],
-  text_font: Option[Font],
-  text_size: Option[UiSize],
-  text_weight: Option[Uint],
-  text_color: Option[Color],
-  extra: UiExtra,
+    // 押したときに見せる Page の名前。
+    page: String,
+    id: Option[String],
+    width: Option[UiSize],
+    height: Option[UiSize],
+    margin_left: Option[UiSize],
+    margin_right: Option[UiSize],
+    margin_top: Option[UiSize],
+    margin_bottom: Option[UiSize],
+    padding_left: Option[UiSize],
+    padding_right: Option[UiSize],
+    padding_top: Option[UiSize],
+    padding_bottom: Option[UiSize],
+    background: Option[Background],
+    text: Option[String],
+    text_font: Option[Font],
+    text_size: Option[UiSize],
+    text_weight: Option[Uint],
+    text_color: Option[Color],
+    extra: UiExtra,
 }
 
 impl Link {
-  // `page` は押したときに見せる Page の名前 (`Page::new` の名前)。
-  pub fn new(page: String) -> Self {
-    Self {
-      page = page,
-      id = None,
-      extra = UiExtra::new(),
-      width = None,
-      height = None,
-      margin_left = None,
-      margin_right = None,
-      margin_top = None,
-      margin_bottom = None,
-      padding_left = None,
-      padding_right = None,
-      padding_top = None,
-      padding_bottom = None,
-      background = None,
-      text = None,
-      text_font = None,
-      text_size = None,
-      text_weight = None,
-      text_color = None,
+    // `page` は押したときに見せる Page の名前 (`Page::new` の名前)。
+    pub fn new(page: String) -> Self {
+        Self {
+            page = page,
+            id = None,
+            extra = UiExtra::new(),
+            width = None,
+            height = None,
+            margin_left = None,
+            margin_right = None,
+            margin_top = None,
+            margin_bottom = None,
+            padding_left = None,
+            padding_right = None,
+            padding_top = None,
+            padding_bottom = None,
+            background = None,
+            text = None,
+            text_font = None,
+            text_size = None,
+            text_weight = None,
+            text_color = None,
+        }
     }
-  }
 
-  // すべての Element が持てる任意の識別子。
-  pub fn id(self, value: String) -> Self {
-    self.id = Some(value);
-    self
-  }
+    // すべての Element が持てる任意の識別子。
+    pub fn id(self, value: String) -> Self {
+        self.id = Some(value);
+        self
+    }
 
-  pub fn width(self, value: UiSize) -> Self {
-    self.width = Some(value);
-    self
-  }
+    pub fn width(self, value: UiSize) -> Self {
+        self.width = Some(value);
+        self
+    }
 
-  pub fn height(self, value: UiSize) -> Self {
-    self.height = Some(value);
-    self
-  }
+    pub fn height(self, value: UiSize) -> Self {
+        self.height = Some(value);
+        self
+    }
 
-  pub fn margin_left(self, value: UiSize) -> Self {
-    self.margin_left = Some(value);
-    self
-  }
+    pub fn margin_left(self, value: UiSize) -> Self {
+        self.margin_left = Some(value);
+        self
+    }
 
-  pub fn margin_right(self, value: UiSize) -> Self {
-    self.margin_right = Some(value);
-    self
-  }
+    pub fn margin_right(self, value: UiSize) -> Self {
+        self.margin_right = Some(value);
+        self
+    }
 
-  pub fn margin_top(self, value: UiSize) -> Self {
-    self.margin_top = Some(value);
-    self
-  }
+    pub fn margin_top(self, value: UiSize) -> Self {
+        self.margin_top = Some(value);
+        self
+    }
 
-  pub fn margin_bottom(self, value: UiSize) -> Self {
-    self.margin_bottom = Some(value);
-    self
-  }
+    pub fn margin_bottom(self, value: UiSize) -> Self {
+        self.margin_bottom = Some(value);
+        self
+    }
 
-  pub fn padding_left(self, value: UiSize) -> Self {
-    self.padding_left = Some(value);
-    self
-  }
+    pub fn padding_left(self, value: UiSize) -> Self {
+        self.padding_left = Some(value);
+        self
+    }
 
-  pub fn padding_right(self, value: UiSize) -> Self {
-    self.padding_right = Some(value);
-    self
-  }
+    pub fn padding_right(self, value: UiSize) -> Self {
+        self.padding_right = Some(value);
+        self
+    }
 
-  pub fn padding_top(self, value: UiSize) -> Self {
-    self.padding_top = Some(value);
-    self
-  }
+    pub fn padding_top(self, value: UiSize) -> Self {
+        self.padding_top = Some(value);
+        self
+    }
 
-  pub fn padding_bottom(self, value: UiSize) -> Self {
-    self.padding_bottom = Some(value);
-    self
-  }
+    pub fn padding_bottom(self, value: UiSize) -> Self {
+        self.padding_bottom = Some(value);
+        self
+    }
 
-  pub fn background_color(self, value: Color) -> Self {
-    self.background = Some(Background::Color(value));
-    self
-  }
+    pub fn background_color(self, value: Color) -> Self {
+        self.background = Some(Background::Color(value));
+        self
+    }
 
-  // `background_color` とは排他 (どちらか後に呼んだ方が勝つ)。
-  pub fn background_image(self, value: String) -> Self {
-    self.background = Some(Background::Image(value));
-    self
-  }
+    // `background_color` とは排他 (どちらか後に呼んだ方が勝つ)。
+    pub fn background_image(self, value: String) -> Self {
+        self.background = Some(Background::Image(value));
+        self
+    }
 
-  // 表示する文字列。
-  pub fn text(self, value: String) -> Self {
-    self.text = Some(value);
-    self
-  }
+    // 表示する文字列。
+    pub fn text(self, value: String) -> Self {
+        self.text = Some(value);
+        self
+    }
 
-  // フォント (候補の列)。子に受け継ぐ。省くと親のもの (Window まで無ければエンジンの既定の sans-serif)。
-  pub fn text_font(self, value: Font) -> Self {
-    self.text_font = Some(value);
-    self
-  }
+    // フォント (候補の列)。子に受け継ぐ。省くと親のもの (Window まで無ければエンジンの既定の sans-serif)。
+    pub fn text_font(self, value: Font) -> Self {
+        self.text_font = Some(value);
+        self
+    }
 
-  pub fn text_size(self, value: UiSize) -> Self {
-    self.text_size = Some(value);
-    self
-  }
+    pub fn text_size(self, value: UiSize) -> Self {
+        self.text_size = Some(value);
+        self
+    }
 
-  // 100〜900。
-  pub fn text_weight(self, value: Uint) -> Self {
-    self.text_weight = Some(value);
-    self
-  }
+    // 100〜900。
+    pub fn text_weight(self, value: Uint) -> Self {
+        self.text_weight = Some(value);
+        self
+    }
 
-  pub fn text_color(self, value: Color) -> Self {
-    self.text_color = Some(value);
-    self
-  }
+    pub fn text_color(self, value: Color) -> Self {
+        self.text_color = Some(value);
+        self
+    }
 
-  // 中身 (文字と子) の横の揃え (既定は `Stretch`。Box は中身を縦に並べる)。
-  pub fn align(self, value: Align) -> Self { self.extra.align = Some(value); self }
-  // 中身 (文字と子) の縦の置き方 (既定は `Start`。`Center` で縦の中央)。
-  pub fn justify(self, value: Justify) -> Self { self.extra.justify = Some(value); self }
-  // はみ出した文字をどうするか (既定は `Hidden`。切るのは文字だけで、子要素は切らない)。子に受け継ぐ。
-  pub fn text_overflow(self, value: TextOverflow) -> Self { self.extra.text_overflow = Some(value); self }
-  // 文字の揃え (既定は左)。子に受け継ぐ。
-  pub fn text_align(self, value: TextAlign) -> Self { self.extra.text_align = Some(value); self }
-  // 行の高さ (文字の大きさに対する倍率。1.2 なら 1.2 倍)。子に受け継ぐ。
-  pub fn line_height(self, value: Float) -> Self { self.extra.line_height = Some(value); self }
-  // 枠線 (四辺とも、実線)。太さは箱の外側に足す。percent は使えない (0 になる)。
-  pub fn border_width(self, value: UiSize) -> Self { self.extra.border_width = Some(value); self }
-  // 枠線の色。省くと文字の色。
-  pub fn border_color(self, value: Color) -> Self { self.extra.border_color = Some(value); self }
-  // 角丸の半径。percent は使えない (0 になる)。
-  pub fn corner_radius(self, value: UiSize) -> Self { self.extra.corner_radius = Some(value); self }
-  // 角ごとの角丸の半径 (`corner_radius` より勝つ)。
-  pub fn corner_radius_top_left(self, value: UiSize) -> Self { self.extra.corner_radius_top_left = Some(value); self }
-  pub fn corner_radius_top_right(self, value: UiSize) -> Self { self.extra.corner_radius_top_right = Some(value); self }
-  pub fn corner_radius_bottom_right(self, value: UiSize) -> Self { self.extra.corner_radius_bottom_right = Some(value); self }
-  pub fn corner_radius_bottom_left(self, value: UiSize) -> Self { self.extra.corner_radius_bottom_left = Some(value); self }
+    // 中身 (文字と子) の横の揃え (既定は `Stretch`。Box は中身を縦に並べる)。
+    pub fn align(self, value: Align) -> Self { self.extra.align = Some(value); self }
+    // 中身 (文字と子) の縦の置き方 (既定は `Start`。`Center` で縦の中央)。
+    pub fn justify(self, value: Justify) -> Self { self.extra.justify = Some(value); self }
+    // はみ出した文字をどうするか (既定は `Hidden`。切るのは文字だけで、子要素は切らない)。子に受け継ぐ。
+    pub fn text_overflow(self, value: TextOverflow) -> Self { self.extra.text_overflow = Some(value); self }
+    // 文字の揃え (既定は左)。子に受け継ぐ。
+    pub fn text_align(self, value: TextAlign) -> Self { self.extra.text_align = Some(value); self }
+    // 行の高さ (文字の大きさに対する倍率。1.2 なら 1.2 倍)。子に受け継ぐ。
+    pub fn line_height(self, value: Float) -> Self { self.extra.line_height = Some(value); self }
+    // 枠線 (四辺とも、実線)。太さは箱の外側に足す。percent は使えない (0 になる)。
+    pub fn border_width(self, value: UiSize) -> Self { self.extra.border_width = Some(value); self }
+    // 枠線の色。省くと文字の色。
+    pub fn border_color(self, value: Color) -> Self { self.extra.border_color = Some(value); self }
+    // 角丸の半径。percent は使えない (0 になる)。
+    pub fn corner_radius(self, value: UiSize) -> Self { self.extra.corner_radius = Some(value); self }
+    // 角ごとの角丸の半径 (`corner_radius` より勝つ)。
+    pub fn corner_radius_top_left(self, value: UiSize) -> Self { self.extra.corner_radius_top_left = Some(value); self }
+    pub fn corner_radius_top_right(self, value: UiSize) -> Self { self.extra.corner_radius_top_right = Some(value); self }
+    pub fn corner_radius_bottom_right(self, value: UiSize) -> Self { self.extra.corner_radius_bottom_right = Some(value); self }
+    pub fn corner_radius_bottom_left(self, value: UiSize) -> Self { self.extra.corner_radius_bottom_left = Some(value); self }
 
-  // 木を辿って syscall を発行する。子を持てないため push_child は発行しない。
-  // 不透明度 (0〜1。既定は 1)。子も含めて薄くする。
-  pub fn opacity(self, value: Float) -> Self { self.extra.opacity = Some(value); self }
-  // 描く大きさの倍率 (既定は 1)。中央を中心に、子も含めて拡大する。レイアウト (場所・大きさ) は変えない。
-  pub fn scale(self, value: Float) -> Self { self.extra.scale = Some(value); self }
-  // 状態 `states` (すべて付いているとき) の値。状態を 1 つも渡さなければ、ふつうの状態の値になる。
-  //
-  // ```biwa
-  // .style(UiStyle::new().background_color(light), UiState::Hover)
-  // .style(UiStyle::new().background_color(blue), UiState::Checked, UiState::Hover)
-  // ```
-  pub fn style(self, style: UiStyle, states: UiState...) -> Self { self.extra.add_style(style, Vec::vec(states...)); self }
-  // 状態 `states` へ移るときの遷移。状態を 1 つも渡さなければ、ふつうの状態へ戻るときの遷移になる。
-  pub fn transition(self, t: UiTransition, states: UiState...) -> Self { self.extra.add_transition(t, Vec::vec(states...)); self }
-  // ポインタが乗った (値が TRUE)・離れた (FALSE) ときに呼ぶ。子に乗っていても乗っていると数える。
-  pub fn on_hover(self, f: fn(WindowHandle, UiEvent[Bool])) -> Self { self.extra.on_hover = Some(f); self }
-  // 押せなくする (`UiState::Disabled`)。押しても何も起こらず、hover・focus も付かない。
-  pub fn disabled(self, value: Bool) -> Self { self.extra.disabled = value; self }
+    // 木を辿って syscall を発行する。子を持てないため push_child は発行しない。
+    // 不透明度 (0〜1。既定は 1)。子も含めて薄くする。
+    pub fn opacity(self, value: Float) -> Self { self.extra.opacity = Some(value); self }
+    // 描く大きさの倍率 (既定は 1)。中央を中心に、子も含めて拡大する。レイアウト (場所・大きさ) は変えない。
+    pub fn scale(self, value: Float) -> Self { self.extra.scale = Some(value); self }
+    // 状態 `states` (すべて付いているとき) の値。状態を 1 つも渡さなければ、ふつうの状態の値になる。
+    //
+    // ```biwa
+    // .style(UiStyle::new().background_color(light), UiState::Hover)
+    // .style(UiStyle::new().background_color(blue), UiState::Checked, UiState::Hover)
+    // ```
+    pub fn style(self, style: UiStyle, states: UiState...) -> Self { self.extra.add_style(style, Vec::vec(states...)); self }
+    // 状態 `states` へ移るときの遷移。状態を 1 つも渡さなければ、ふつうの状態へ戻るときの遷移になる。
+    pub fn transition(self, t: UiTransition, states: UiState...) -> Self { self.extra.add_transition(t, Vec::vec(states...)); self }
+    // ポインタが乗った (値が TRUE)・離れた (FALSE) ときに呼ぶ。子に乗っていても乗っていると数える。
+    pub fn on_hover(self, f: fn(WindowHandle, UiEvent[Bool])) -> Self { self.extra.on_hover = Some(f); self }
+    // 押せなくする (`UiState::Disabled`)。押しても何も起こらず、hover・focus も付かない。
+    pub fn disabled(self, value: Bool) -> Self { self.extra.disabled = value; self }
 
-  pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
-    let id = runtime::ui::ui_create(self.into());
-    apply_id(id, self.id);
-    reg.add(id, self.id, TRUE);
-    apply_extra(id, self.extra);
-    apply_states(reg, id, self.extra);
-    reg.set_behavior(id, Behavior::Link(self.page));
-    apply_layout_properties(
-      id, self.width, self.height,
-      self.margin_left, self.margin_right, self.margin_top, self.margin_bottom,
-      self.padding_left, self.padding_right, self.padding_top, self.padding_bottom,
-      self.background,
-    );
-    apply_text_properties(id, self.text, self.text_font, self.text_size, self.text_weight, self.text_color);
-    id
-  }
+    pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
+        let id = runtime::ui::ui_create(self.into());
+        apply_id(id, self.id);
+        reg.add(id, self.id, TRUE);
+        apply_extra(id, self.extra);
+        apply_states(reg, id, self.extra);
+        reg.set_behavior(id, Behavior::Link(self.page));
+        apply_layout_properties(
+            id, self.width, self.height,
+            self.margin_left, self.margin_right, self.margin_top, self.margin_bottom,
+            self.padding_left, self.padding_right, self.padding_top, self.padding_bottom,
+            self.background,
+        );
+        apply_text_properties(id, self.text, self.text_font, self.text_size, self.text_weight, self.text_color);
+        id
+    }
 }
 
 impl Link: Into[UiElement] {
-  fn into(self) -> UiElement {
-    UiElement::Link(self)
-  }
+    fn into(self) -> UiElement {
+        UiElement::Link(self)
+    }
 }

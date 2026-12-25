@@ -32,132 +32,132 @@ import package::game::runtime;
 
 // canvas 上の x 座標。
 pub struct Cx {
-  value: Float,
+    value: Float,
 }
 
 // canvas 上の y 座標。
 pub struct Cy {
-  value: Float,
+    value: Float,
 }
 
 // canvas 上の幅。
 pub enum Cw {
-  Auto,
-  Configured(Float),
+    Auto,
+    Configured(Float),
 }
 
 // canvas 上の高さ。
 pub enum Ch {
-  Auto,
-  Configured(Float),
+    Auto,
+    Configured(Float),
 }
 
 // canvas 上の回転角度
 pub struct Theta {
-  value: Float,
+    value: Float,
 }
 
 // canvas object 上の x 座標。
 pub struct Ox {
-  value: Float,
+    value: Float,
 }
 
 // canvas object 上の y 座標。
 pub struct Oy {
-  value: Float,
+    value: Float,
 }
 
 // 同じ親 (canvas の直下、またはグループ) の中での前後。大きいほど手前で、同じ値なら後に置いたものが手前。
 // 比べるのは兄弟の間だけで、グループの中身はグループの前後の位置にまとめて描かれる
 // (CSS の z-index と同じ。全体で固定の重なりの段ではない)。負でもよい。
 pub struct ZIndex {
-  value: Int,
+    value: Int,
 }
 
 impl Cx {
-  pub fn cx(value: Float) -> Self { Self { value = value } }
+    pub fn cx(value: Float) -> Self { Self { value = value } }
 }
 
 impl Cx: Into[Float] {
-  fn into(self) -> Float {
-    self.value
-  }
+    fn into(self) -> Float {
+        self.value
+    }
 }
 
 impl Cy {
-  pub fn cy(value: Float) -> Self { Self { value = value } }
+    pub fn cy(value: Float) -> Self { Self { value = value } }
 }
 
 impl Cy: Into[Float] {
-  fn into(self) -> Float {
-    self.value
-  }
+    fn into(self) -> Float {
+        self.value
+    }
 }
 
 impl Cw {
-  pub fn cw(value: Float) -> Self { Cw::Configured(value) }
+    pub fn cw(value: Float) -> Self { Cw::Configured(value) }
 }
 
 impl Cw: Into[Float] {
-  fn into(self) -> Float {
-    match self {
-      Cw::Auto => -1.0,
-      Cw::Configured(value) => value,
+    fn into(self) -> Float {
+        match self {
+            Cw::Auto => -1.0,
+            Cw::Configured(value) => value,
+        }
     }
-  }
 }
 
 impl Ch {
-  pub fn ch(value: Float) -> Self { Ch::Configured(value) }
+    pub fn ch(value: Float) -> Self { Ch::Configured(value) }
 }
 
 impl Ch: Into[Float] {
-  fn into(self) -> Float {
-    match self {
-      Ch::Auto => -1.0,
-      Ch::Configured(value) => value,
+    fn into(self) -> Float {
+        match self {
+            Ch::Auto => -1.0,
+            Ch::Configured(value) => value,
+        }
     }
-  }
 }
 
 impl Theta {
-  pub fn theta(value: Float) -> Self { Self { value = value } }
+    pub fn theta(value: Float) -> Self { Self { value = value } }
 
-  pub(package) fn add(self, rhs: Self) -> Self { Self { value = self.value + rhs.value } }
+    pub(package) fn add(self, rhs: Self) -> Self { Self { value = self.value + rhs.value } }
 
-  pub(package) fn sub(self, rhs: Self) -> Self { Self { value = self.value - rhs.value } }
+    pub(package) fn sub(self, rhs: Self) -> Self { Self { value = self.value - rhs.value } }
 }
 
 impl Theta: Into[Float] {
-  fn into(self) -> Float {
-    self.value
-  }
+    fn into(self) -> Float {
+        self.value
+    }
 }
 
 impl Ox {
-  pub fn ox(value: Float) -> Self { Self { value = value } }
+    pub fn ox(value: Float) -> Self { Self { value = value } }
 }
 
 impl Ox: Into[Float] {
-  fn into(self) -> Float {
-    self.value
-  }
+    fn into(self) -> Float {
+        self.value
+    }
 }
 
 impl Oy {
-  pub fn oy(value: Float) -> Self { Self { value = value } }
+    pub fn oy(value: Float) -> Self { Self { value = value } }
 }
 
 impl Oy: Into[Float] {
-  fn into(self) -> Float {
-    self.value
-  }
+    fn into(self) -> Float {
+        self.value
+    }
 }
 
 impl ZIndex {
-  pub fn z_index(value: Int) -> Self { Self { value = value } }
+    pub fn z_index(value: Int) -> Self { Self { value = value } }
 
-  pub(super) fn as_raw(self) -> Int { self.value }
+    pub(super) fn as_raw(self) -> Int { self.value }
 }
 
 // アニメーションできるパラメータ。
@@ -171,16 +171,16 @@ impl ZIndex {
 //   立ち絵なら `AnchorY` を -50 (足元) にすると、伸び縮みで足が浮かない。グループの軸はグループの位置そのもの。
 // - `ScaleX` / `ScaleY`: 拡大率 (1 が等倍)。軸のまわりに掛かる。
 pub enum CanvasParam {
-  X,
-  Y,
-  W,
-  H,
-  Alpha,
-  Theta,
-  AnchorX,
-  AnchorY,
-  ScaleX,
-  ScaleY,
+    X,
+    Y,
+    W,
+    H,
+    Alpha,
+    Theta,
+    AnchorX,
+    AnchorY,
+    ScaleX,
+    ScaleY,
 }
 
 pub(super) type CanvasObjectParam = CanvasParam;
@@ -193,58 +193,58 @@ pub(super) type CanvasObjectParam = CanvasParam;
 //
 // 値は `Replace の結果 × (Multiply の積) + (Add の和)`。
 pub enum Composite {
-  Replace,
-  Add,
-  Multiply,
+    Replace,
+    Add,
+    Multiply,
 }
 
 // アニメーションがいつまで続くか。
 pub enum Lasting {
-  // この時間で終わる (`Expr::progress()` がこの時間で 0 から 1 になる)。
-  For(Duration),
-  // 止めるまで続く (`CanvasAnimationHandle::stop`)。`Expr::progress()` は 0。
-  Forever,
+    // この時間で終わる (`Expr::progress()` がこの時間で 0 から 1 になる)。
+    For(Duration),
+    // 止めるまで続く (`CanvasAnimationHandle::stop`)。`Expr::progress()` は 0。
+    Forever,
 }
 
 // 1 つのパラメータを式で動かすアニメーション。`CanvasObject::animate_with` で始める。
 pub struct CanvasAnimation {
-  param: CanvasParam,
-  composite: Composite,
-  expr: Expr,
-  lasting: Lasting,
-  delay: Duration,
+    param: CanvasParam,
+    composite: Composite,
+    expr: Expr,
+    lasting: Lasting,
+    delay: Duration,
 }
 
 impl CanvasAnimation {
-  pub fn new(param: CanvasParam, composite: Composite, expr: Expr, lasting: Lasting) -> Self {
-    Self { param = param, composite = composite, expr = expr, lasting = lasting, delay = Duration::ms(0) }
-  }
+    pub fn new(param: CanvasParam, composite: Composite, expr: Expr, lasting: Lasting) -> Self {
+        Self { param = param, composite = composite, expr = expr, lasting = lasting, delay = Duration::ms(0) }
+    }
 
-  // 始めてから `delay` 遅れて始まる版。
-  pub fn delayed(self, delay: Duration) -> Self {
-    Self { param = self.param, composite = self.composite, expr = self.expr, lasting = self.lasting, delay = delay }
-  }
+    // 始めてから `delay` 遅れて始まる版。
+    pub fn delayed(self, delay: Duration) -> Self {
+        Self { param = self.param, composite = self.composite, expr = self.expr, lasting = self.lasting, delay = delay }
+    }
 
-  pub(super) fn param(self) -> CanvasParam { self.param }
+    pub(super) fn param(self) -> CanvasParam { self.param }
 
-  pub(super) fn composite(self) -> Composite { self.composite }
+    pub(super) fn composite(self) -> Composite { self.composite }
 
-  pub(super) fn expr(self) -> Expr { self.expr }
+    pub(super) fn expr(self) -> Expr { self.expr }
 
-  pub(super) fn lasting(self) -> Lasting { self.lasting }
+    pub(super) fn lasting(self) -> Lasting { self.lasting }
 
-  pub(super) fn delay(self) -> Duration { self.delay }
+    pub(super) fn delay(self) -> Duration { self.delay }
 }
 
 // runtime に積んだアニメーション 1 つの番号 (vm が採番)。中身を取り出すのは `mod runtime` だけである。
 pub(package) struct CanvasAnimationId {
-  value: Uint,
+    value: Uint,
 }
 
 impl CanvasAnimationId {
-  pub(super) fn new(value: Uint) -> Self { Self { value = value } }
+    pub(super) fn new(value: Uint) -> Self { Self { value = value } }
 
-  pub(super) fn as_raw(self) -> Uint { self.value }
+    pub(super) fn as_raw(self) -> Uint { self.value }
 }
 
 // 始めたアニメーションへのハンドル。止めるのに使う。
@@ -252,73 +252,73 @@ impl CanvasAnimationId {
 // 1 回の `animate_with` / `animate_free_with` で始めたもの全部を指す (まとめて始めたものは、まとめて止めたいことが多い)。
 // 1 つずつ止めたいときは `split`、別々に始めたものを一緒に止めたいときは `join`。
 pub struct CanvasAnimationHandle {
-  ids: Vec[CanvasAnimationId],
+    ids: Vec[CanvasAnimationId],
 }
 
 impl CanvasAnimationHandle {
-  pub(super) fn new(ids: Vec[CanvasAnimationId]) -> Self { Self { ids = ids } }
+    pub(super) fn new(ids: Vec[CanvasAnimationId]) -> Self { Self { ids = ids } }
 
-  // 全部すぐ止める。Replace なら今の値が残り、Add / Multiply なら寄与が消える。終わったものを止めてもよい。
-  pub fn stop(self) {
-    for id in self.ids {
-      runtime::canvas::canvas_animation_detach(id);
+    // 全部すぐ止める。Replace なら今の値が残り、Add / Multiply なら寄与が消える。終わったものを止めてもよい。
+    pub fn stop(self) {
+        for id in self.ids {
+            runtime::canvas::canvas_animation_detach(id);
+        }
     }
-  }
 
-  // 1 つずつのハンドルに分ける (始めたときの引数の順)。
-  pub fn split(self) -> Vec[CanvasAnimationHandle] {
-    let parts: Vec[CanvasAnimationHandle] = Vec::new();
-    for id in self.ids {
-      parts.push(CanvasAnimationHandle::new(Vec::vec(id)));
+    // 1 つずつのハンドルに分ける (始めたときの引数の順)。
+    pub fn split(self) -> Vec[CanvasAnimationHandle] {
+        let parts: Vec[CanvasAnimationHandle] = Vec::new();
+        for id in self.ids {
+            parts.push(CanvasAnimationHandle::new(Vec::vec(id)));
+        }
+        parts
     }
-    parts
-  }
 
-  // `other` の指すものも合わせて指すハンドル。
-  pub fn join(self, other: CanvasAnimationHandle) -> CanvasAnimationHandle {
-    let ids: Vec[CanvasAnimationId] = Vec::new();
-    for id in self.ids {
-      ids.push(id);
+    // `other` の指すものも合わせて指すハンドル。
+    pub fn join(self, other: CanvasAnimationHandle) -> CanvasAnimationHandle {
+        let ids: Vec[CanvasAnimationId] = Vec::new();
+        for id in self.ids {
+            ids.push(id);
+        }
+        for id in other.ids {
+            ids.push(id);
+        }
+        CanvasAnimationHandle::new(ids)
     }
-    for id in other.ids {
-      ids.push(id);
-    }
-    CanvasAnimationHandle::new(ids)
-  }
 }
 
 // 下に描いてあるものとの合わせ方。グループに付けると、normal の中身はそれを受け継ぐ。
 pub enum Blend {
-  Normal,
-  // 足す (光)。
-  Add,
-  // 掛ける (影)。
-  Multiply,
-  // スクリーン (明るくする)。
-  Screen,
+    Normal,
+    // 足す (光)。
+    Add,
+    // 掛ける (影)。
+    Multiply,
+    // スクリーン (明るくする)。
+    Screen,
 }
 
 // 画面の転換 (`Game::transition_canvas`)。
 pub enum CanvasTransition {
-  // 前の画面から後の画面へ溶けるように替わる。
-  Crossfade(Duration),
-  // 境目が `direction` の向きに動いて替わる。
-  Wipe(WipeDirection, Duration),
-  // ルール画像 (白黒の画像) の暗いところから先に替わる。`vague` は境目のぼかし (0〜1。0 でくっきり)。
-  Rule(Image, Float, Duration),
+    // 前の画面から後の画面へ溶けるように替わる。
+    Crossfade(Duration),
+    // 境目が `direction` の向きに動いて替わる。
+    Wipe(WipeDirection, Duration),
+    // ルール画像 (白黒の画像) の暗いところから先に替わる。`vague` は境目のぼかし (0〜1。0 でくっきり)。
+    Rule(Image, Float, Duration),
 }
 
 pub enum WipeDirection {
-  LeftToRight,
-  RightToLeft,
-  TopToBottom,
-  BottomToTop,
+    LeftToRight,
+    RightToLeft,
+    TopToBottom,
+    BottomToTop,
 }
 
 // チェーンに積んだ遷移 1 つと、その開始時刻 (`animate()` 系で発火してからの遅れ)。
 pub(super) struct CanvasObjectScheduledTransition[V, D] {
-  after: Duration,
-  transition: Transition[V, D],
+    after: Duration,
+    transition: Transition[V, D],
 }
 
 pub(super) type CanvasObjectXTransition = Transition[Cx, Cw];
@@ -333,13 +333,13 @@ pub(super) type CanvasObjectThetaTransition = Transition[Theta, Theta];
 // canvas のオブジェクトの id (UI Element と同じ空間で vm が採番)。素の `Uint` と取り違えないよう包んである。
 // 中身を取り出すのはエンジンとの境界 (`mod runtime`) だけである。
 pub(package) struct CanvasObjectId {
-  value: Uint,
+    value: Uint,
 }
 
 impl CanvasObjectId {
-  pub(super) fn new(value: Uint) -> Self { Self { value = value } }
+    pub(super) fn new(value: Uint) -> Self { Self { value = value } }
 
-  pub(super) fn as_raw(self) -> Uint { self.value }
+    pub(super) fn as_raw(self) -> Uint { self.value }
 }
 
 // エンジンに置かれたオブジェクトへのハンドル。常に canvas 上に実在する
@@ -353,149 +353,149 @@ impl CanvasObjectId {
 //   立ち絵の差し替え (`Character::change_visual`) ではこれを使う。
 //   チェーンが `animate()` 系で発火するときに書き込む。
 pub struct CanvasObject {
-  id: CanvasObjectId,
-  // 置いた先の Canvas。差し替え (`Character::change_visual`) で同じ所に出し直すのに使う。
-  canvas: CanvasHandle,
-  // 入っているグループ (`None` なら canvas の直下)。
-  parent: Option[CanvasObjectId],
-  z_index: ZIndex,
-  x: Cx,
-  y: Cy,
-  w: Cw,
-  h: Ch,
-  alpha: Alpha,
-  theta: Theta,
+    id: CanvasObjectId,
+    // 置いた先の Canvas。差し替え (`Character::change_visual`) で同じ所に出し直すのに使う。
+    canvas: CanvasHandle,
+    // 入っているグループ (`None` なら canvas の直下)。
+    parent: Option[CanvasObjectId],
+    z_index: ZIndex,
+    x: Cx,
+    y: Cy,
+    w: Cw,
+    h: Ch,
+    alpha: Alpha,
+    theta: Theta,
 }
 
 impl CanvasObject {
-  pub(super) fn create(
-    image: Image, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
-  ) -> Self {
-    let id = runtime::canvas::canvas_object_create(
-      canvas, parent, image.path(), z_index, x, y, w, h, alpha, Theta::theta(0.0));
-    CanvasObject::made(id, canvas, parent, z_index, x, y, w, h, alpha)
-  }
-
-  pub(super) fn create_color(
-    color: Color, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
-  ) -> Self {
-    let id = runtime::canvas::canvas_color_create(canvas, parent, color, z_index, x, y, w, h, alpha);
-    CanvasObject::made(id, canvas, parent, z_index, x, y, w, h, alpha)
-  }
-
-  fn made(
-    id: CanvasObjectId, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex,
-    x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
-  ) -> Self {
-    Self {
-      id = id,
-      canvas = canvas,
-      parent = parent,
-      z_index = z_index,
-      x = x,
-      y = y,
-      w = w,
-      h = h,
-      alpha = alpha,
-      theta = Theta::theta(0.0),
+    pub(super) fn create(
+        image: Image, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
+    ) -> Self {
+        let id = runtime::canvas::canvas_object_create(
+            canvas, parent, image.path(), z_index, x, y, w, h, alpha, Theta::theta(0.0));
+        CanvasObject::made(id, canvas, parent, z_index, x, y, w, h, alpha)
     }
-  }
 
-  pub(super) fn canvas(self) -> CanvasHandle { self.canvas }
-
-  pub(super) fn parent(self) -> Option[CanvasObjectId] { self.parent }
-
-  // 下に描いてあるものとの合わせ方を変える。
-  pub fn set_blend(self, blend: Blend) -> Self {
-    runtime::canvas::canvas_object_set_blend(self.id, blend);
-    self
-  }
-
-  // ---- 式のアニメーション ----
-
-  // アニメーションを一斉に始める。物語の進行に結びつける (presentations。「進む」で畳まれ、
-  // `pause_story_until_presentations_end` に待たれる)。ずっと続くもの (`Lasting::Forever`) は待たれない。
-  // 返すハンドルは始めたもの全部を指す (`split` で分けると `animations` と同じ順)。
-  pub fn animate_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
-    let handle = CanvasObject::attach_all(self.id, Vec::vec(animations...));
-    runtime::timeline::timeline_fire(TimelineSync::Sync);
-    handle
-  }
-
-  // 物語の進行とは無関係に始める版 (「進む」では畳まれず、待たれもしない)。
-  pub fn animate_free_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
-    let handle = CanvasObject::attach_all(self.id, Vec::vec(animations...));
-    runtime::timeline::timeline_fire(TimelineSync::Free);
-    handle
-  }
-
-  fn attach_all(id: CanvasObjectId, animations: Vec[CanvasAnimation]) -> CanvasAnimationHandle {
-    let ids: Vec[CanvasAnimationId] = Vec::new();
-    for a in animations {
-      ids.push(runtime::canvas::canvas_animation_attach(id, a, FALSE));
+    pub(super) fn create_color(
+        color: Color, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
+    ) -> Self {
+        let id = runtime::canvas::canvas_color_create(canvas, parent, color, z_index, x, y, w, h, alpha);
+        CanvasObject::made(id, canvas, parent, z_index, x, y, w, h, alpha)
     }
-    CanvasAnimationHandle::new(ids)
-  }
 
-  // 軸 (anchor) をすぐ変える (`CanvasParam::AnchorX` / `AnchorY`)。中央が 0、端が ±50。
-  pub fn set_anchor(self, x: Ox, y: Oy) -> Self {
-    runtime::canvas::canvas_animation_attach(self.id,
-      CanvasAnimation::new(CanvasParam::AnchorX, Composite::Replace, Expr::num(x.into()), Lasting::For(Duration::ms(0))), TRUE);
-    runtime::canvas::canvas_animation_attach(self.id,
-      CanvasAnimation::new(CanvasParam::AnchorY, Composite::Replace, Expr::num(y.into()), Lasting::For(Duration::ms(0))), TRUE);
-    runtime::timeline::timeline_fire(TimelineSync::Free);
-    self
-  }
+    fn made(
+        id: CanvasObjectId, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex,
+        x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
+    ) -> Self {
+        Self {
+            id = id,
+            canvas = canvas,
+            parent = parent,
+            z_index = z_index,
+            x = x,
+            y = y,
+            w = w,
+            h = h,
+            alpha = alpha,
+            theta = Theta::theta(0.0),
+        }
+    }
 
-  pub(super) fn z_index(self) -> ZIndex { self.z_index }
+    pub(super) fn canvas(self) -> CanvasHandle { self.canvas }
 
-  pub(super) fn x(self) -> Cx { self.x }
+    pub(super) fn parent(self) -> Option[CanvasObjectId] { self.parent }
 
-  pub(super) fn y(self) -> Cy { self.y }
+    // 下に描いてあるものとの合わせ方を変える。
+    pub fn set_blend(self, blend: Blend) -> Self {
+        runtime::canvas::canvas_object_set_blend(self.id, blend);
+        self
+    }
 
-  pub(super) fn w(self) -> Cw { self.w }
+    // ---- 式のアニメーション ----
 
-  pub(super) fn h(self) -> Ch { self.h }
+    // アニメーションを一斉に始める。物語の進行に結びつける (presentations。「進む」で畳まれ、
+    // `pause_story_until_presentations_end` に待たれる)。ずっと続くもの (`Lasting::Forever`) は待たれない。
+    // 返すハンドルは始めたもの全部を指す (`split` で分けると `animations` と同じ順)。
+    pub fn animate_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
+        let handle = CanvasObject::attach_all(self.id, Vec::vec(animations...));
+        runtime::timeline::timeline_fire(TimelineSync::Sync);
+        handle
+    }
 
-  pub(super) fn alpha(self) -> Alpha { self.alpha }
+    // 物語の進行とは無関係に始める版 (「進む」では畳まれず、待たれもしない)。
+    pub fn animate_free_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
+        let handle = CanvasObject::attach_all(self.id, Vec::vec(animations...));
+        runtime::timeline::timeline_fire(TimelineSync::Free);
+        handle
+    }
 
-  pub fn delete(self, after: Duration) {
-    runtime::canvas::canvas_object_delete(self.id, after);
-  }
+    fn attach_all(id: CanvasObjectId, animations: Vec[CanvasAnimation]) -> CanvasAnimationHandle {
+        let ids: Vec[CanvasAnimationId] = Vec::new();
+        for a in animations {
+            ids.push(runtime::canvas::canvas_animation_attach(id, a, FALSE));
+        }
+        CanvasAnimationHandle::new(ids)
+    }
 
-  // --- チェーンの入口 ---
-  //
-  // 複数のパラメータを同じ時間で一斉に動かすときは `and()`。
-  // 1 つのパラメータを連続して動かすときは `*_then()`。
-  // どちらも `animate()` 系を呼ぶまで何も起きない (syscall も発行しない)。
+    // 軸 (anchor) をすぐ変える (`CanvasParam::AnchorX` / `AnchorY`)。中央が 0、端が ±50。
+    pub fn set_anchor(self, x: Ox, y: Oy) -> Self {
+        runtime::canvas::canvas_animation_attach(self.id,
+            CanvasAnimation::new(CanvasParam::AnchorX, Composite::Replace, Expr::num(x.into()), Lasting::For(Duration::ms(0))), TRUE);
+        runtime::canvas::canvas_animation_attach(self.id,
+            CanvasAnimation::new(CanvasParam::AnchorY, Composite::Replace, Expr::num(y.into()), Lasting::For(Duration::ms(0))), TRUE);
+        runtime::timeline::timeline_fire(TimelineSync::Free);
+        self
+    }
 
-  pub fn and(self) -> ObjectBatchChain {
-    ObjectBatchChain::new(self)
-  }
+    pub(super) fn z_index(self) -> ZIndex { self.z_index }
 
-  pub fn x_then(self) -> ObjectParamXChain {
-    ObjectParamXChain::new(self)
-  }
+    pub(super) fn x(self) -> Cx { self.x }
 
-  pub fn y_then(self) -> ObjectParamYChain {
-    ObjectParamYChain::new(self)
-  }
+    pub(super) fn y(self) -> Cy { self.y }
 
-  pub fn w_then(self) -> ObjectParamWChain {
-    ObjectParamWChain::new(self)
-  }
+    pub(super) fn w(self) -> Cw { self.w }
 
-  pub fn h_then(self) -> ObjectParamHChain {
-    ObjectParamHChain::new(self)
-  }
+    pub(super) fn h(self) -> Ch { self.h }
 
-  pub fn alpha_then(self) -> ObjectParamAlphaChain {
-    ObjectParamAlphaChain::new(self)
-  }
+    pub(super) fn alpha(self) -> Alpha { self.alpha }
 
-  pub fn theta_then(self) -> ObjectParamThetaChain {
-    ObjectParamThetaChain::new(self)
-  }
+    pub fn delete(self, after: Duration) {
+        runtime::canvas::canvas_object_delete(self.id, after);
+    }
+
+    // --- チェーンの入口 ---
+    //
+    // 複数のパラメータを同じ時間で一斉に動かすときは `and()`。
+    // 1 つのパラメータを連続して動かすときは `*_then()`。
+    // どちらも `animate()` 系を呼ぶまで何も起きない (syscall も発行しない)。
+
+    pub fn and(self) -> ObjectBatchChain {
+        ObjectBatchChain::new(self)
+    }
+
+    pub fn x_then(self) -> ObjectParamXChain {
+        ObjectParamXChain::new(self)
+    }
+
+    pub fn y_then(self) -> ObjectParamYChain {
+        ObjectParamYChain::new(self)
+    }
+
+    pub fn w_then(self) -> ObjectParamWChain {
+        ObjectParamWChain::new(self)
+    }
+
+    pub fn h_then(self) -> ObjectParamHChain {
+        ObjectParamHChain::new(self)
+    }
+
+    pub fn alpha_then(self) -> ObjectParamAlphaChain {
+        ObjectParamAlphaChain::new(self)
+    }
+
+    pub fn theta_then(self) -> ObjectParamThetaChain {
+        ObjectParamThetaChain::new(self)
+    }
 }
 
 // --- グループ -----------------------------------------------------------------
@@ -507,67 +507,67 @@ impl CanvasObject {
 // 中身はグループの前後の位置 (兄弟の中での `ZIndex`) にまとめて描かれ、中身どうしの前後は中身の `ZIndex` で決まる。
 // 大きさを持たないので、`w` / `h` / 軸のアニメーションは効かない。
 pub struct CanvasGroup {
-  object: CanvasObject,
+    object: CanvasObject,
 }
 
 impl CanvasGroup {
-  pub(super) fn create(canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: Cx, y: Cy) -> Self {
-    let id = runtime::canvas::canvas_group_create(canvas, parent, z_index, x, y);
-    CanvasGroup { object = CanvasObject::made(id, canvas, parent, z_index, x, y, Cw::Auto, Ch::Auto, Alpha::opaque()) }
-  }
+    pub(super) fn create(canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: Cx, y: Cy) -> Self {
+        let id = runtime::canvas::canvas_group_create(canvas, parent, z_index, x, y);
+        CanvasGroup { object = CanvasObject::made(id, canvas, parent, z_index, x, y, Cw::Auto, Ch::Auto, Alpha::opaque()) }
+    }
 
-  // ---- 中身 ----
+    // ---- 中身 ----
 
-  // 画像を置く。
-  pub fn show(self, image: Image, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha) -> CanvasObject {
-    CanvasObject::create(image, self.object.canvas, Some(self.object.id), z_index, x, y, w, h, alpha)
-  }
+    // 画像を置く。
+    pub fn show(self, image: Image, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha) -> CanvasObject {
+        CanvasObject::create(image, self.object.canvas, Some(self.object.id), z_index, x, y, w, h, alpha)
+    }
 
-  // 単色の面を置く。
-  pub fn fill(self, color: Color, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha) -> CanvasObject {
-    CanvasObject::create_color(color, self.object.canvas, Some(self.object.id), z_index, x, y, w, h, alpha)
-  }
+    // 単色の面を置く。
+    pub fn fill(self, color: Color, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha) -> CanvasObject {
+        CanvasObject::create_color(color, self.object.canvas, Some(self.object.id), z_index, x, y, w, h, alpha)
+    }
 
-  // グループを入れ子にする。
-  pub fn group(self, z_index: ZIndex, x: Cx, y: Cy) -> CanvasGroup {
-    CanvasGroup::create(self.object.canvas, Some(self.object.id), z_index, x, y)
-  }
+    // グループを入れ子にする。
+    pub fn group(self, z_index: ZIndex, x: Cx, y: Cy) -> CanvasGroup {
+        CanvasGroup::create(self.object.canvas, Some(self.object.id), z_index, x, y)
+    }
 
-  // ---- グループそのものを動かす (`CanvasObject` と同じ) ----
+    // ---- グループそのものを動かす (`CanvasObject` と同じ) ----
 
-  // 下に描いてあるものとの合わせ方を変える。normal の中身はこれを受け継ぐ。
-  pub fn set_blend(self, blend: Blend) -> Self {
-    self.object.set_blend(blend);
-    self
-  }
+    // 下に描いてあるものとの合わせ方を変える。normal の中身はこれを受け継ぐ。
+    pub fn set_blend(self, blend: Blend) -> Self {
+        self.object.set_blend(blend);
+        self
+    }
 
-  pub fn animate_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
-    let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
-    runtime::timeline::timeline_fire(TimelineSync::Sync);
-    handle
-  }
+    pub fn animate_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
+        let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
+        runtime::timeline::timeline_fire(TimelineSync::Sync);
+        handle
+    }
 
-  pub fn animate_free_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
-    let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
-    runtime::timeline::timeline_fire(TimelineSync::Free);
-    handle
-  }
+    pub fn animate_free_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
+        let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
+        runtime::timeline::timeline_fire(TimelineSync::Free);
+        handle
+    }
 
-  // 中身ごと消す。
-  pub fn delete(self, after: Duration) {
-    self.object.delete(after);
-  }
+    // 中身ごと消す。
+    pub fn delete(self, after: Duration) {
+        self.object.delete(after);
+    }
 
-  // チェーンの入口。`animate()` 系はグループを指す `CanvasObject` を返す。
-  pub fn and(self) -> ObjectBatchChain { self.object.and() }
+    // チェーンの入口。`animate()` 系はグループを指す `CanvasObject` を返す。
+    pub fn and(self) -> ObjectBatchChain { self.object.and() }
 
-  pub fn x_then(self) -> ObjectParamXChain { self.object.x_then() }
+    pub fn x_then(self) -> ObjectParamXChain { self.object.x_then() }
 
-  pub fn y_then(self) -> ObjectParamYChain { self.object.y_then() }
+    pub fn y_then(self) -> ObjectParamYChain { self.object.y_then() }
 
-  pub fn alpha_then(self) -> ObjectParamAlphaChain { self.object.alpha_then() }
+    pub fn alpha_then(self) -> ObjectParamAlphaChain { self.object.alpha_then() }
 
-  pub fn theta_then(self) -> ObjectParamThetaChain { self.object.theta_then() }
+    pub fn theta_then(self) -> ObjectParamThetaChain { self.object.theta_then() }
 }
 
 // --- 1 つのパラメータを連続して動かすチェーン -------------------------------
@@ -582,13 +582,13 @@ impl CanvasGroup {
 // (`ObjectParamXChain` は `Cx` / `Cw` しか受け取らない)。
 
 pub struct ObjectParamChain[V, D] {
-  obj: CanvasObject,
-  // 積んだ遷移。先頭から順に、それぞれの開始時刻で始まる。
-  transitions: Vec[CanvasObjectScheduledTransition[V, D]],
-  // 次に積む遷移の開始時刻。前の遷移が終わる時刻である。
-  after: Duration,
-  // 最後に積んだ一度限りの遷移の目標値。発火したら `obj` に書き込む。
-  target: Option[V],
+    obj: CanvasObject,
+    // 積んだ遷移。先頭から順に、それぞれの開始時刻で始まる。
+    transitions: Vec[CanvasObjectScheduledTransition[V, D]],
+    // 次に積む遷移の開始時刻。前の遷移が終わる時刻である。
+    after: Duration,
+    // 最後に積んだ一度限りの遷移の目標値。発火したら `obj` に書き込む。
+    target: Option[V],
 }
 
 pub type ObjectParamXChain = ObjectParamChain[Cx, Cw];
@@ -599,88 +599,88 @@ pub type ObjectParamAlphaChain = ObjectParamChain[Alpha, Alpha];
 pub type ObjectParamThetaChain = ObjectParamChain[Theta, Theta];
 
 impl[V, D] ObjectParamChain[V, D] {
-  fn new(obj: CanvasObject) -> Self {
-    Self {
-      obj = obj,
-      transitions = Vec::new(),
-      after = Duration::ms(0),
-      target = None,
+    fn new(obj: CanvasObject) -> Self {
+        Self {
+            obj = obj,
+            transitions = Vec::new(),
+            after = Duration::ms(0),
+            target = None,
+        }
     }
-  }
 
-  // 遷移を今の開始時刻で積み、開始時刻を `advance` だけ進める。
-  fn push(self, transition: Transition[V, D], advance: Duration) {
-    self.transitions.push(CanvasObjectScheduledTransition {
-      after = self.after,
-      transition = transition,
-    });
-    self.after = self.after.add(advance);
-  }
+    // 遷移を今の開始時刻で積み、開始時刻を `advance` だけ進める。
+    fn push(self, transition: Transition[V, D], advance: Duration) {
+        self.transitions.push(CanvasObjectScheduledTransition {
+            after = self.after,
+            transition = transition,
+        });
+        self.after = self.after.add(advance);
+    }
 
-  fn push_once(self, transition: Transition[V, D], value: V, duration: Duration) -> Self {
-    self.push(transition, duration);
-    self.target = Some(value);
-    self
-  }
+    fn push_once(self, transition: Transition[V, D], value: V, duration: Duration) -> Self {
+        self.push(transition, duration);
+        self.target = Some(value);
+        self
+    }
 
-  pub fn linear_then(self, value: V, duration: Duration) -> Self {
-    self.push_once(
-      Transition::Linear(TransitionOnce::new(value, duration)),
-      value, duration)
-  }
+    pub fn linear_then(self, value: V, duration: Duration) -> Self {
+        self.push_once(
+            Transition::Linear(TransitionOnce::new(value, duration)),
+            value, duration)
+    }
 
-  pub fn easein_then(self, value: V, duration: Duration) -> Self {
-    self.push_once(
-      Transition::EaseIn(TransitionOnce::new(value, duration)),
-      value, duration)
-  }
+    pub fn easein_then(self, value: V, duration: Duration) -> Self {
+        self.push_once(
+            Transition::EaseIn(TransitionOnce::new(value, duration)),
+            value, duration)
+    }
 
-  pub fn easeout_then(self, value: V, duration: Duration) -> Self {
-    self.push_once(
-      Transition::EaseOut(TransitionOnce::new(value, duration)),
-      value, duration)
-  }
+    pub fn easeout_then(self, value: V, duration: Duration) -> Self {
+        self.push_once(
+            Transition::EaseOut(TransitionOnce::new(value, duration)),
+            value, duration)
+    }
 
-  pub fn easeinout_then(self, value: V, duration: Duration) -> Self {
-    self.push_once(
-      Transition::EaseInOut(TransitionOnce::new(value, duration)),
-      value, duration)
-  }
+    pub fn easeinout_then(self, value: V, duration: Duration) -> Self {
+        self.push_once(
+            Transition::EaseInOut(TransitionOnce::new(value, duration)),
+            value, duration)
+    }
 
-  pub fn easeoutin_then(self, value: V, duration: Duration) -> Self {
-    self.push_once(
-      Transition::EaseOutIn(TransitionOnce::new(value, duration)),
-      value, duration)
-  }
+    pub fn easeoutin_then(self, value: V, duration: Duration) -> Self {
+        self.push_once(
+            Transition::EaseOutIn(TransitionOnce::new(value, duration)),
+            value, duration)
+    }
 
-  // `until` の間だけ揺らす。多くの場合は終わりを決めたいのでこちらを使う。
-  pub fn sin_then(self, amplitude: D, period: Duration, until: Duration) -> Self {
-    self.push(
-      Transition::Sin(TransitionLoop::new(amplitude, period, TransitionContinuity::For(until))),
-      until);
-    self
-  }
+    // `until` の間だけ揺らす。多くの場合は終わりを決めたいのでこちらを使う。
+    pub fn sin_then(self, amplitude: D, period: Duration, until: Duration) -> Self {
+        self.push(
+            Transition::Sin(TransitionLoop::new(amplitude, period, TransitionContinuity::For(until))),
+            until);
+        self
+    }
 
-  // 止めずに揺らし続ける。次に同じパラメータを駆動するまで続く。
-  pub fn sin_forever(self, amplitude: D, period: Duration) -> Self {
-    self.push(
-      Transition::Sin(TransitionLoop::new(amplitude, period, TransitionContinuity::Infinite)),
-      Duration::ms(0));
-    self
-  }
+    // 止めずに揺らし続ける。次に同じパラメータを駆動するまで続く。
+    pub fn sin_forever(self, amplitude: D, period: Duration) -> Self {
+        self.push(
+            Transition::Sin(TransitionLoop::new(amplitude, period, TransitionContinuity::Infinite)),
+            Duration::ms(0));
+        self
+    }
 
-  // その時点でそのパラメータの遷移を止める。
-  pub fn stop_then(self) -> Self {
-    self.push(Transition::None, Duration::ms(0));
-    self
-  }
+    // その時点でそのパラメータの遷移を止める。
+    pub fn stop_then(self) -> Self {
+        self.push(Transition::None, Duration::ms(0));
+        self
+    }
 
-  // 何もしない時間を置く (次の遷移までの間を空ける)。走っている揺れ (`sin_forever` など) は止まらない
-  // (新しく何も積まないだけ)。
-  pub fn nothing_then(self, duration: Duration) -> Self {
-    self.after = self.after.add(duration);
-    self
-  }
+    // 何もしない時間を置く (次の遷移までの間を空ける)。走っている揺れ (`sin_forever` など) は止まらない
+    // (新しく何も積まないだけ)。
+    pub fn nothing_then(self, duration: Duration) -> Self {
+        self.after = self.after.add(duration);
+        self
+    }
 }
 
 // 発火 (`animate()` / `animate_free()`) はパラメータごとに書く。
@@ -689,171 +689,171 @@ impl[V, D] ObjectParamChain[V, D] {
 // テキストとは無関係に走らせる (クリックでは飛ばない) のが `animate_free()`。
 
 impl ObjectParamXChain {
-  fn submit(self) {
-    let i = 0;
-    while i < self.transitions.len() {
-      let scheduled = self.transitions.get(i).unwrap();
-      runtime::canvas::canvas_object_add_x_transition(
-        self.obj.id, scheduled.transition, scheduled.after, i == 0);
-      i = i + 1;
+    fn submit(self) {
+        let i = 0;
+        while i < self.transitions.len() {
+            let scheduled = self.transitions.get(i).unwrap();
+            runtime::canvas::canvas_object_add_x_transition(
+                self.obj.id, scheduled.transition, scheduled.after, i == 0);
+            i = i + 1;
+        }
+        match self.target {
+            Some(value) => { self.obj.x = value; },
+            None => {},
+        }
     }
-    match self.target {
-      Some(value) => { self.obj.x = value; },
-      None => {},
+
+    pub fn animate(self) -> CanvasObject {
+        self.submit();
+        runtime::timeline::timeline_fire(TimelineSync::Sync);
+        self.obj
     }
-  }
 
-  pub fn animate(self) -> CanvasObject {
-    self.submit();
-    runtime::timeline::timeline_fire(TimelineSync::Sync);
-    self.obj
-  }
-
-  pub fn animate_free(self) -> CanvasObject {
-    self.submit();
-    runtime::timeline::timeline_fire(TimelineSync::Free);
-    self.obj
-  }
+    pub fn animate_free(self) -> CanvasObject {
+        self.submit();
+        runtime::timeline::timeline_fire(TimelineSync::Free);
+        self.obj
+    }
 }
 
 impl ObjectParamYChain {
-  fn submit(self) {
-    let i = 0;
-    while i < self.transitions.len() {
-      let scheduled = self.transitions.get(i).unwrap();
-      runtime::canvas::canvas_object_add_y_transition(
-        self.obj.id, scheduled.transition, scheduled.after, i == 0);
-      i = i + 1;
+    fn submit(self) {
+        let i = 0;
+        while i < self.transitions.len() {
+            let scheduled = self.transitions.get(i).unwrap();
+            runtime::canvas::canvas_object_add_y_transition(
+                self.obj.id, scheduled.transition, scheduled.after, i == 0);
+            i = i + 1;
+        }
+        match self.target {
+            Some(value) => { self.obj.y = value; },
+            None => {},
+        }
     }
-    match self.target {
-      Some(value) => { self.obj.y = value; },
-      None => {},
+
+    pub fn animate(self) -> CanvasObject {
+        self.submit();
+        runtime::timeline::timeline_fire(TimelineSync::Sync);
+        self.obj
     }
-  }
 
-  pub fn animate(self) -> CanvasObject {
-    self.submit();
-    runtime::timeline::timeline_fire(TimelineSync::Sync);
-    self.obj
-  }
-
-  pub fn animate_free(self) -> CanvasObject {
-    self.submit();
-    runtime::timeline::timeline_fire(TimelineSync::Free);
-    self.obj
-  }
+    pub fn animate_free(self) -> CanvasObject {
+        self.submit();
+        runtime::timeline::timeline_fire(TimelineSync::Free);
+        self.obj
+    }
 }
 
 impl ObjectParamWChain {
-  fn submit(self) {
-    let i = 0;
-    while i < self.transitions.len() {
-      let scheduled = self.transitions.get(i).unwrap();
-      runtime::canvas::canvas_object_add_w_transition(
-        self.obj.id, scheduled.transition, scheduled.after, i == 0);
-      i = i + 1;
+    fn submit(self) {
+        let i = 0;
+        while i < self.transitions.len() {
+            let scheduled = self.transitions.get(i).unwrap();
+            runtime::canvas::canvas_object_add_w_transition(
+                self.obj.id, scheduled.transition, scheduled.after, i == 0);
+            i = i + 1;
+        }
+        match self.target {
+            Some(value) => { self.obj.w = value; },
+            None => {},
+        }
     }
-    match self.target {
-      Some(value) => { self.obj.w = value; },
-      None => {},
+
+    pub fn animate(self) -> CanvasObject {
+        self.submit();
+        runtime::timeline::timeline_fire(TimelineSync::Sync);
+        self.obj
     }
-  }
 
-  pub fn animate(self) -> CanvasObject {
-    self.submit();
-    runtime::timeline::timeline_fire(TimelineSync::Sync);
-    self.obj
-  }
-
-  pub fn animate_free(self) -> CanvasObject {
-    self.submit();
-    runtime::timeline::timeline_fire(TimelineSync::Free);
-    self.obj
-  }
+    pub fn animate_free(self) -> CanvasObject {
+        self.submit();
+        runtime::timeline::timeline_fire(TimelineSync::Free);
+        self.obj
+    }
 }
 
 impl ObjectParamHChain {
-  fn submit(self) {
-    let i = 0;
-    while i < self.transitions.len() {
-      let scheduled = self.transitions.get(i).unwrap();
-      runtime::canvas::canvas_object_add_h_transition(
-        self.obj.id, scheduled.transition, scheduled.after, i == 0);
-      i = i + 1;
+    fn submit(self) {
+        let i = 0;
+        while i < self.transitions.len() {
+            let scheduled = self.transitions.get(i).unwrap();
+            runtime::canvas::canvas_object_add_h_transition(
+                self.obj.id, scheduled.transition, scheduled.after, i == 0);
+            i = i + 1;
+        }
+        match self.target {
+            Some(value) => { self.obj.h = value; },
+            None => {},
+        }
     }
-    match self.target {
-      Some(value) => { self.obj.h = value; },
-      None => {},
+
+    pub fn animate(self) -> CanvasObject {
+        self.submit();
+        runtime::timeline::timeline_fire(TimelineSync::Sync);
+        self.obj
     }
-  }
 
-  pub fn animate(self) -> CanvasObject {
-    self.submit();
-    runtime::timeline::timeline_fire(TimelineSync::Sync);
-    self.obj
-  }
-
-  pub fn animate_free(self) -> CanvasObject {
-    self.submit();
-    runtime::timeline::timeline_fire(TimelineSync::Free);
-    self.obj
-  }
+    pub fn animate_free(self) -> CanvasObject {
+        self.submit();
+        runtime::timeline::timeline_fire(TimelineSync::Free);
+        self.obj
+    }
 }
 
 impl ObjectParamAlphaChain {
-  fn submit(self) {
-    let i = 0;
-    while i < self.transitions.len() {
-      let scheduled = self.transitions.get(i).unwrap();
-      runtime::canvas::canvas_object_add_alpha_transition(
-        self.obj.id, scheduled.transition, scheduled.after, i == 0);
-      i = i + 1;
+    fn submit(self) {
+        let i = 0;
+        while i < self.transitions.len() {
+            let scheduled = self.transitions.get(i).unwrap();
+            runtime::canvas::canvas_object_add_alpha_transition(
+                self.obj.id, scheduled.transition, scheduled.after, i == 0);
+            i = i + 1;
+        }
+        match self.target {
+            Some(value) => { self.obj.alpha = value; },
+            None => {},
+        }
     }
-    match self.target {
-      Some(value) => { self.obj.alpha = value; },
-      None => {},
+
+    pub fn animate(self) -> CanvasObject {
+        self.submit();
+        runtime::timeline::timeline_fire(TimelineSync::Sync);
+        self.obj
     }
-  }
 
-  pub fn animate(self) -> CanvasObject {
-    self.submit();
-    runtime::timeline::timeline_fire(TimelineSync::Sync);
-    self.obj
-  }
-
-  pub fn animate_free(self) -> CanvasObject {
-    self.submit();
-    runtime::timeline::timeline_fire(TimelineSync::Free);
-    self.obj
-  }
+    pub fn animate_free(self) -> CanvasObject {
+        self.submit();
+        runtime::timeline::timeline_fire(TimelineSync::Free);
+        self.obj
+    }
 }
 
 impl ObjectParamThetaChain {
-  fn submit(self) {
-    let i = 0;
-    while i < self.transitions.len() {
-      let scheduled = self.transitions.get(i).unwrap();
-      runtime::canvas::canvas_object_add_theta_transition(
-        self.obj.id, scheduled.transition, scheduled.after, i == 0);
-      i = i + 1;
+    fn submit(self) {
+        let i = 0;
+        while i < self.transitions.len() {
+            let scheduled = self.transitions.get(i).unwrap();
+            runtime::canvas::canvas_object_add_theta_transition(
+                self.obj.id, scheduled.transition, scheduled.after, i == 0);
+            i = i + 1;
+        }
+        match self.target {
+            Some(value) => { self.obj.theta = value; },
+            None => {},
+        }
     }
-    match self.target {
-      Some(value) => { self.obj.theta = value; },
-      None => {},
+
+    pub fn animate(self) -> CanvasObject {
+        self.submit();
+        runtime::timeline::timeline_fire(TimelineSync::Sync);
+        self.obj
     }
-  }
 
-  pub fn animate(self) -> CanvasObject {
-    self.submit();
-    runtime::timeline::timeline_fire(TimelineSync::Sync);
-    self.obj
-  }
-
-  pub fn animate_free(self) -> CanvasObject {
-    self.submit();
-    runtime::timeline::timeline_fire(TimelineSync::Free);
-    self.obj
-  }
+    pub fn animate_free(self) -> CanvasObject {
+        self.submit();
+        runtime::timeline::timeline_fire(TimelineSync::Free);
+        self.obj
+    }
 }
 
 // --- 複数のパラメータを一斉に動かすチェーン ---------------------------------
@@ -863,13 +863,13 @@ impl ObjectParamThetaChain {
 // それまでパラメータごとに 1 つずつ積んでおく。発火するまで syscall は発行しない。
 
 pub struct ObjectBatchChain {
-  obj: CanvasObject,
-  x: Option[CanvasObjectXBatchTransition],
-  y: Option[CanvasObjectYBatchTransition],
-  w: Option[CanvasObjectWBatchTransition],
-  h: Option[CanvasObjectHBatchTransition],
-  alpha: Option[CanvasObjectAlphaBatchTransition],
-  theta: Option[CanvasObjectThetaBatchTransition],
+    obj: CanvasObject,
+    x: Option[CanvasObjectXBatchTransition],
+    y: Option[CanvasObjectYBatchTransition],
+    w: Option[CanvasObjectWBatchTransition],
+    h: Option[CanvasObjectHBatchTransition],
+    alpha: Option[CanvasObjectAlphaBatchTransition],
+    theta: Option[CanvasObjectThetaBatchTransition],
 }
 
 // 時間がまだ決まっていない遷移。`animate_for()` で時間を与えて `Transition` にする。
@@ -877,25 +877,25 @@ pub struct ObjectBatchChain {
 // V: value
 // D: difference
 enum CanvasObjectBatchTransition[V, D] {
-  None,
-  Linear(CanvasObjectBatchTransitionOnce[V]),
-  EaseIn(CanvasObjectBatchTransitionOnce[V]),
-  EaseOut(CanvasObjectBatchTransitionOnce[V]),
-  EaseInOut(CanvasObjectBatchTransitionOnce[V]),
-  EaseOutIn(CanvasObjectBatchTransitionOnce[V]),
-  Sin(CanvasObjectBatchTransitionLoop[D]),
-  Triangle(CanvasObjectBatchTransitionLoop[D]),
-  Square(CanvasObjectBatchTransitionLoop[D]),
-  Saw(CanvasObjectBatchTransitionLoop[D]),
+    None,
+    Linear(CanvasObjectBatchTransitionOnce[V]),
+    EaseIn(CanvasObjectBatchTransitionOnce[V]),
+    EaseOut(CanvasObjectBatchTransitionOnce[V]),
+    EaseInOut(CanvasObjectBatchTransitionOnce[V]),
+    EaseOutIn(CanvasObjectBatchTransitionOnce[V]),
+    Sin(CanvasObjectBatchTransitionLoop[D]),
+    Triangle(CanvasObjectBatchTransitionLoop[D]),
+    Square(CanvasObjectBatchTransitionLoop[D]),
+    Saw(CanvasObjectBatchTransitionLoop[D]),
 }
 
 struct CanvasObjectBatchTransitionOnce[V] {
-  value: V,
+    value: V,
 }
 
 struct CanvasObjectBatchTransitionLoop[D] {
-  diff: D,
-  period: Duration,
+    diff: D,
+    period: Duration,
 }
 
 type CanvasObjectXBatchTransition = CanvasObjectBatchTransition[Cx, Cw];
@@ -906,239 +906,239 @@ type CanvasObjectAlphaBatchTransition = CanvasObjectBatchTransition[Alpha, Alpha
 type CanvasObjectThetaBatchTransition = CanvasObjectBatchTransition[Theta, Theta];
 
 impl[V, D] CanvasObjectBatchTransition[V, D] {
-  fn as_transition(self, duration: Duration) -> Transition[V, D] {
-    match self {
-      CanvasObjectBatchTransition::None => Transition::None,
-      CanvasObjectBatchTransition::Linear(once) => Transition::Linear(once.as_transition_once(duration)),
-      CanvasObjectBatchTransition::EaseIn(once) => Transition::EaseIn(once.as_transition_once(duration)),
-      CanvasObjectBatchTransition::EaseOut(once) => Transition::EaseOut(once.as_transition_once(duration)),
-      CanvasObjectBatchTransition::EaseInOut(once) => Transition::EaseInOut(once.as_transition_once(duration)),
-      CanvasObjectBatchTransition::EaseOutIn(once) => Transition::EaseOutIn(once.as_transition_once(duration)),
-      CanvasObjectBatchTransition::Sin(lo) => Transition::Sin(lo.as_transition_loop(duration)),
-      CanvasObjectBatchTransition::Triangle(lo) => Transition::Triangle(lo.as_transition_loop(duration)),
-      CanvasObjectBatchTransition::Square(lo) => Transition::Square(lo.as_transition_loop(duration)),
-      CanvasObjectBatchTransition::Saw(lo) => Transition::Saw(lo.as_transition_loop(duration)),
+    fn as_transition(self, duration: Duration) -> Transition[V, D] {
+        match self {
+            CanvasObjectBatchTransition::None => Transition::None,
+            CanvasObjectBatchTransition::Linear(once) => Transition::Linear(once.as_transition_once(duration)),
+            CanvasObjectBatchTransition::EaseIn(once) => Transition::EaseIn(once.as_transition_once(duration)),
+            CanvasObjectBatchTransition::EaseOut(once) => Transition::EaseOut(once.as_transition_once(duration)),
+            CanvasObjectBatchTransition::EaseInOut(once) => Transition::EaseInOut(once.as_transition_once(duration)),
+            CanvasObjectBatchTransition::EaseOutIn(once) => Transition::EaseOutIn(once.as_transition_once(duration)),
+            CanvasObjectBatchTransition::Sin(lo) => Transition::Sin(lo.as_transition_loop(duration)),
+            CanvasObjectBatchTransition::Triangle(lo) => Transition::Triangle(lo.as_transition_loop(duration)),
+            CanvasObjectBatchTransition::Square(lo) => Transition::Square(lo.as_transition_loop(duration)),
+            CanvasObjectBatchTransition::Saw(lo) => Transition::Saw(lo.as_transition_loop(duration)),
+        }
     }
-  }
 
-  // 一度限りの遷移なら、その目標値。発火したら `obj` に書き込む。
-  fn target(self) -> Option[V] {
-    match self {
-      CanvasObjectBatchTransition::Linear(once) => Some(once.value),
-      CanvasObjectBatchTransition::EaseIn(once) => Some(once.value),
-      CanvasObjectBatchTransition::EaseOut(once) => Some(once.value),
-      CanvasObjectBatchTransition::EaseInOut(once) => Some(once.value),
-      CanvasObjectBatchTransition::EaseOutIn(once) => Some(once.value),
-      _ => None,
+    // 一度限りの遷移なら、その目標値。発火したら `obj` に書き込む。
+    fn target(self) -> Option[V] {
+        match self {
+            CanvasObjectBatchTransition::Linear(once) => Some(once.value),
+            CanvasObjectBatchTransition::EaseIn(once) => Some(once.value),
+            CanvasObjectBatchTransition::EaseOut(once) => Some(once.value),
+            CanvasObjectBatchTransition::EaseInOut(once) => Some(once.value),
+            CanvasObjectBatchTransition::EaseOutIn(once) => Some(once.value),
+            _ => None,
+        }
     }
-  }
 }
 
 impl[V] CanvasObjectBatchTransitionOnce[V] {
-  fn as_transition_once(self, duration: Duration) -> TransitionOnce[V] {
-    TransitionOnce::new(self.value, duration)
-  }
+    fn as_transition_once(self, duration: Duration) -> TransitionOnce[V] {
+        TransitionOnce::new(self.value, duration)
+    }
 }
 
 impl[D] CanvasObjectBatchTransitionLoop[D] {
-  // 周期系はその周期で揺れ、`duration` 経ったところで止まる。
-  fn as_transition_loop(self, duration: Duration) -> TransitionLoop[D] {
-    TransitionLoop::new(self.diff, self.period, TransitionContinuity::For(duration))
-  }
+    // 周期系はその周期で揺れ、`duration` 経ったところで止まる。
+    fn as_transition_loop(self, duration: Duration) -> TransitionLoop[D] {
+        TransitionLoop::new(self.diff, self.period, TransitionContinuity::For(duration))
+    }
 }
 
 impl ObjectBatchChain {
-  fn new(obj: CanvasObject) -> Self {
-    Self {
-      obj = obj,
-      x = None,
-      y = None,
-      w = None,
-      h = None,
-      alpha = None,
-      theta = None,
-    }
-  }
-
-  pub fn x_move_and(self, x: Cx) -> Self {
-    self.x = Some(CanvasObjectXBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = x }));
-    self
-  }
-
-  pub fn y_move_and(self, y: Cy) -> Self {
-    self.y = Some(CanvasObjectYBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = y }));
-    self
-  }
-
-  pub fn x_easein_and(self, x: Cx) -> Self {
-    self.x = Some(CanvasObjectXBatchTransition::EaseIn(CanvasObjectBatchTransitionOnce { value = x }));
-    self
-  }
-
-  pub fn x_easeout_and(self, x: Cx) -> Self {
-    self.x = Some(CanvasObjectXBatchTransition::EaseOut(CanvasObjectBatchTransitionOnce { value = x }));
-    self
-  }
-
-  pub fn y_easein_and(self, y: Cy) -> Self {
-    self.y = Some(CanvasObjectYBatchTransition::EaseIn(CanvasObjectBatchTransitionOnce { value = y }));
-    self
-  }
-
-  pub fn y_easeout_and(self, y: Cy) -> Self {
-    self.y = Some(CanvasObjectYBatchTransition::EaseOut(CanvasObjectBatchTransitionOnce { value = y }));
-    self
-  }
-
-  pub fn w_resize_and(self, w: Cw) -> Self {
-    self.w = Some(CanvasObjectWBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = w }));
-    self
-  }
-
-  pub fn h_resize_and(self, h: Ch) -> Self {
-    self.h = Some(CanvasObjectHBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = h }));
-    self
-  }
-
-  pub fn fade_to_and(self, alpha: Alpha) -> Self {
-    self.alpha = Some(CanvasObjectAlphaBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = alpha }));
-    self
-  }
-
-  pub fn be_visible_and(self) -> Self {
-    self.fade_to_and(Alpha::opaque())
-  }
-
-  pub fn be_invisible_and(self) -> Self {
-    self.fade_to_and(Alpha::transparent())
-  }
-
-  pub fn rotate_and(self, theta: Theta) -> Self {
-    self.theta = Some(CanvasObjectThetaBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = theta }));
-    self
-  }
-
-  pub fn x_sin_and(self, amplitude: Cw, period: Duration) -> Self {
-    self.x = Some(CanvasObjectXBatchTransition::Sin(CanvasObjectBatchTransitionLoop {
-      diff = amplitude,
-      period = period,
-    }));
-    self
-  }
-
-  pub fn y_sin_and(self, amplitude: Ch, period: Duration) -> Self {
-    self.y = Some(CanvasObjectYBatchTransition::Sin(CanvasObjectBatchTransitionLoop {
-      diff = amplitude,
-      period = period,
-    }));
-    self
-  }
-
-  pub fn theta_sin_and(self, amplitude: Theta, period: Duration) -> Self {
-    self.theta = Some(CanvasObjectThetaBatchTransition::Sin(CanvasObjectBatchTransitionLoop {
-      diff = amplitude,
-      period = period,
-    }));
-    self
-  }
-
-  // 積んだものを `duration` かけて一斉に動かす。
-  // 周期系はその周期で揺れ、`duration` 経ったところで止まる。
-  pub fn animate_for(self, duration: Duration) -> CanvasObject {
-    self.stage(duration);
-    runtime::timeline::timeline_fire(TimelineSync::Sync);
-    self.obj
-  }
-
-  // テキストとは無関係に走らせる版。クリックでは飛ばない。
-  pub fn animate_free_for(self, duration: Duration) -> CanvasObject {
-    self.stage(duration);
-    runtime::timeline::timeline_fire(TimelineSync::Free);
-    self.obj
-  }
-
-  // 積んだ遷移をパラメータごとに出し、一度限りの遷移なら目標値を `obj` に書き込む。
-  fn stage(self, duration: Duration) {
-    match self.x {
-      Some(batch) => {
-        runtime::canvas::canvas_object_add_x_transition(
-          self.obj.id, batch.as_transition(duration), Duration::ms(0), TRUE);
-        match batch.target() {
-          Some(value) => { self.obj.x = value; },
-          None => {},
+    fn new(obj: CanvasObject) -> Self {
+        Self {
+            obj = obj,
+            x = None,
+            y = None,
+            w = None,
+            h = None,
+            alpha = None,
+            theta = None,
         }
-      },
-      None => {},
     }
-    match self.y {
-      Some(batch) => {
-        runtime::canvas::canvas_object_add_y_transition(
-          self.obj.id, batch.as_transition(duration), Duration::ms(0), TRUE);
-        match batch.target() {
-          Some(value) => { self.obj.y = value; },
-          None => {},
+
+    pub fn x_move_and(self, x: Cx) -> Self {
+        self.x = Some(CanvasObjectXBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = x }));
+        self
+    }
+
+    pub fn y_move_and(self, y: Cy) -> Self {
+        self.y = Some(CanvasObjectYBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = y }));
+        self
+    }
+
+    pub fn x_easein_and(self, x: Cx) -> Self {
+        self.x = Some(CanvasObjectXBatchTransition::EaseIn(CanvasObjectBatchTransitionOnce { value = x }));
+        self
+    }
+
+    pub fn x_easeout_and(self, x: Cx) -> Self {
+        self.x = Some(CanvasObjectXBatchTransition::EaseOut(CanvasObjectBatchTransitionOnce { value = x }));
+        self
+    }
+
+    pub fn y_easein_and(self, y: Cy) -> Self {
+        self.y = Some(CanvasObjectYBatchTransition::EaseIn(CanvasObjectBatchTransitionOnce { value = y }));
+        self
+    }
+
+    pub fn y_easeout_and(self, y: Cy) -> Self {
+        self.y = Some(CanvasObjectYBatchTransition::EaseOut(CanvasObjectBatchTransitionOnce { value = y }));
+        self
+    }
+
+    pub fn w_resize_and(self, w: Cw) -> Self {
+        self.w = Some(CanvasObjectWBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = w }));
+        self
+    }
+
+    pub fn h_resize_and(self, h: Ch) -> Self {
+        self.h = Some(CanvasObjectHBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = h }));
+        self
+    }
+
+    pub fn fade_to_and(self, alpha: Alpha) -> Self {
+        self.alpha = Some(CanvasObjectAlphaBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = alpha }));
+        self
+    }
+
+    pub fn be_visible_and(self) -> Self {
+        self.fade_to_and(Alpha::opaque())
+    }
+
+    pub fn be_invisible_and(self) -> Self {
+        self.fade_to_and(Alpha::transparent())
+    }
+
+    pub fn rotate_and(self, theta: Theta) -> Self {
+        self.theta = Some(CanvasObjectThetaBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = theta }));
+        self
+    }
+
+    pub fn x_sin_and(self, amplitude: Cw, period: Duration) -> Self {
+        self.x = Some(CanvasObjectXBatchTransition::Sin(CanvasObjectBatchTransitionLoop {
+            diff = amplitude,
+            period = period,
+        }));
+        self
+    }
+
+    pub fn y_sin_and(self, amplitude: Ch, period: Duration) -> Self {
+        self.y = Some(CanvasObjectYBatchTransition::Sin(CanvasObjectBatchTransitionLoop {
+            diff = amplitude,
+            period = period,
+        }));
+        self
+    }
+
+    pub fn theta_sin_and(self, amplitude: Theta, period: Duration) -> Self {
+        self.theta = Some(CanvasObjectThetaBatchTransition::Sin(CanvasObjectBatchTransitionLoop {
+            diff = amplitude,
+            period = period,
+        }));
+        self
+    }
+
+    // 積んだものを `duration` かけて一斉に動かす。
+    // 周期系はその周期で揺れ、`duration` 経ったところで止まる。
+    pub fn animate_for(self, duration: Duration) -> CanvasObject {
+        self.stage(duration);
+        runtime::timeline::timeline_fire(TimelineSync::Sync);
+        self.obj
+    }
+
+    // テキストとは無関係に走らせる版。クリックでは飛ばない。
+    pub fn animate_free_for(self, duration: Duration) -> CanvasObject {
+        self.stage(duration);
+        runtime::timeline::timeline_fire(TimelineSync::Free);
+        self.obj
+    }
+
+    // 積んだ遷移をパラメータごとに出し、一度限りの遷移なら目標値を `obj` に書き込む。
+    fn stage(self, duration: Duration) {
+        match self.x {
+            Some(batch) => {
+                runtime::canvas::canvas_object_add_x_transition(
+                    self.obj.id, batch.as_transition(duration), Duration::ms(0), TRUE);
+                match batch.target() {
+                    Some(value) => { self.obj.x = value; },
+                    None => {},
+                }
+            },
+            None => {},
         }
-      },
-      None => {},
-    }
-    match self.w {
-      Some(batch) => {
-        runtime::canvas::canvas_object_add_w_transition(
-          self.obj.id, batch.as_transition(duration), Duration::ms(0), TRUE);
-        match batch.target() {
-          Some(value) => { self.obj.w = value; },
-          None => {},
+        match self.y {
+            Some(batch) => {
+                runtime::canvas::canvas_object_add_y_transition(
+                    self.obj.id, batch.as_transition(duration), Duration::ms(0), TRUE);
+                match batch.target() {
+                    Some(value) => { self.obj.y = value; },
+                    None => {},
+                }
+            },
+            None => {},
         }
-      },
-      None => {},
-    }
-    match self.h {
-      Some(batch) => {
-        runtime::canvas::canvas_object_add_h_transition(
-          self.obj.id, batch.as_transition(duration), Duration::ms(0), TRUE);
-        match batch.target() {
-          Some(value) => { self.obj.h = value; },
-          None => {},
+        match self.w {
+            Some(batch) => {
+                runtime::canvas::canvas_object_add_w_transition(
+                    self.obj.id, batch.as_transition(duration), Duration::ms(0), TRUE);
+                match batch.target() {
+                    Some(value) => { self.obj.w = value; },
+                    None => {},
+                }
+            },
+            None => {},
         }
-      },
-      None => {},
-    }
-    match self.alpha {
-      Some(batch) => {
-        runtime::canvas::canvas_object_add_alpha_transition(
-          self.obj.id, batch.as_transition(duration), Duration::ms(0), TRUE);
-        match batch.target() {
-          Some(value) => { self.obj.alpha = value; },
-          None => {},
+        match self.h {
+            Some(batch) => {
+                runtime::canvas::canvas_object_add_h_transition(
+                    self.obj.id, batch.as_transition(duration), Duration::ms(0), TRUE);
+                match batch.target() {
+                    Some(value) => { self.obj.h = value; },
+                    None => {},
+                }
+            },
+            None => {},
         }
-      },
-      None => {},
-    }
-    match self.theta {
-      Some(batch) => {
-        runtime::canvas::canvas_object_add_theta_transition(
-          self.obj.id, batch.as_transition(duration), Duration::ms(0), TRUE);
-        match batch.target() {
-          Some(value) => { self.obj.theta = value; },
-          None => {},
+        match self.alpha {
+            Some(batch) => {
+                runtime::canvas::canvas_object_add_alpha_transition(
+                    self.obj.id, batch.as_transition(duration), Duration::ms(0), TRUE);
+                match batch.target() {
+                    Some(value) => { self.obj.alpha = value; },
+                    None => {},
+                }
+            },
+            None => {},
         }
-      },
-      None => {},
+        match self.theta {
+            Some(batch) => {
+                runtime::canvas::canvas_object_add_theta_transition(
+                    self.obj.id, batch.as_transition(duration), Duration::ms(0), TRUE);
+                match batch.target() {
+                    Some(value) => { self.obj.theta = value; },
+                    None => {},
+                }
+            },
+            None => {},
+        }
     }
-  }
 }
 
 // canvas 上の位置
 pub struct Position {
-  x: Cx,
-  y: Cy,
+    x: Cx,
+    y: Cy,
 }
 
 impl Position {
-  pub(super) fn new(x: Cx, y: Cy) -> Self {
-    Self {
-      x = x,
-      y = y,
+    pub(super) fn new(x: Cx, y: Cy) -> Self {
+        Self {
+            x = x,
+            y = y,
+        }
     }
-  }
 }

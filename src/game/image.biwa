@@ -13,15 +13,15 @@ import package::game::canvas::CanvasObject;
 // まだエンジン上ではロード/描画されていない画像を表す構造体。
 // 描画したキャンバス上のオブジェクトとしては CanvasObject 構造体で表す。
 pub struct Image {
-  path: String,
+    path: String,
 }
 
 impl Image {
-  pub fn new(path: String) -> Self {
-    Self { path = path }
-  }
+    pub fn new(path: String) -> Self {
+        Self { path = path }
+    }
 
-  pub(super) fn path(self) -> String {
-    self.path
-  }
+    pub(super) fn path(self) -> String {
+        self.path
+    }
 }

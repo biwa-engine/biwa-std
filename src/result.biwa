@@ -3,30 +3,30 @@
 // enum で表現されており、成功または失敗の結果を表す。
 [[serialize]]
 pub enum Result[V, E] {
-  Err(E),
-  Ok(V),
+    Err(E),
+    Ok(V),
 }
 
 impl[V, E] Result[V, E] {
-  pub fn is_ok(self) -> Bool {
-    match self {
-      Result::Ok(_) => TRUE,
-      Result::Err(_) => FALSE,
+    pub fn is_ok(self) -> Bool {
+        match self {
+            Result::Ok(_) => TRUE,
+            Result::Err(_) => FALSE,
+        }
     }
-  }
-  
-  pub fn is_err(self) -> Bool {
-    match self {
-      Result::Ok(_) => FALSE,
-      Result::Err(_) => TRUE,
-    }
-  }
 
-  // 中身を取り出す。Err なら失敗する。
-  pub fn unwrap(self) -> V {
-    match self {
-      Result::Ok(value) => value,
-      Result::Err(_) => package::panic::abort(),
+    pub fn is_err(self) -> Bool {
+        match self {
+            Result::Ok(_) => FALSE,
+            Result::Err(_) => TRUE,
+        }
     }
-  }
+
+    // 中身を取り出す。Err なら失敗する。
+    pub fn unwrap(self) -> V {
+        match self {
+            Result::Ok(value) => value,
+            Result::Err(_) => package::panic::abort(),
+        }
+    }
 }

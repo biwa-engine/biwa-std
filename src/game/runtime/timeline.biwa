@@ -33,8 +33,8 @@ import package::game::ui::UiId;
 // std は、プレイヤーの「進む」でまずこれを畳み (`sys_timeline_complete_synced`)、`await_synced` で終わりを待つ。
 [[native(arch="wasm")]]
 fn sys_timeline_fire(sync: Uint) {{
-  local.get 0
-  call $sys_timeline_fire
+    local.get 0
+    call $sys_timeline_fire
 }}
 
 // イベントが来るまで待ち、その種類 (kind) を返す。残りの値は global に置く (`event_a` など)。
@@ -42,52 +42,52 @@ fn sys_timeline_fire(sync: Uint) {{
 // `timeout` [ms] が過ぎたら Timeout。負なら時間切れ無し、0 ならすぐ返る。
 [[native(arch="wasm")]]
 fn sys_timeline_wait_event(timeout: Int, mask: Uint) -> Uint {{
-  local.get 0
-  local.get 1
-  call $sys_timeline_wait_event
-  global.set $biwa.event_y
-  global.set $biwa.event_x
-  global.set $biwa.event_b
-  global.set $biwa.event_a
+    local.get 0
+    local.get 1
+    call $sys_timeline_wait_event
+    global.set $biwa.event_y
+    global.set $biwa.event_x
+    global.set $biwa.event_b
+    global.set $biwa.event_a
 }}
 
 [[native(arch="wasm")]]
 fn event_a() -> Int {{
-  global.get $biwa.event_a
+    global.get $biwa.event_a
 }}
 
 [[native(arch="wasm")]]
 fn event_b() -> Int {{
-  global.get $biwa.event_b
+    global.get $biwa.event_b
 }}
 
 [[native(arch="wasm")]]
 fn event_x() -> Float {{
-  global.get $biwa.event_x
+    global.get $biwa.event_x
 }}
 
 [[native(arch="wasm")]]
 fn event_y() -> Float {{
-  global.get $biwa.event_y
+    global.get $biwa.event_y
 }}
 
 // sync 印の演出 (canvas と音) を終端にする。進行中だったら 1。
 [[native(arch="wasm")]]
 fn sys_timeline_complete_synced() -> Uint {{
-  call $sys_timeline_complete_synced
+    call $sys_timeline_complete_synced
 }}
 
 // sync 印の演出が進行中なら 1。
 [[native(arch="wasm")]]
 fn sys_timeline_has_synced() -> Uint {{
-  call $sys_timeline_has_synced
+    call $sys_timeline_has_synced
 }}
 
 // 早送りモードを切り替える。早送りの間、エンジンは待たず、時間で動くものを終端まで進め、音を鳴らさない。
 [[native(arch="wasm")]]
 fn sys_timeline_set_skip(on: Uint) {{
-  local.get 0
-  call $sys_timeline_set_skip
+    local.get 0
+    call $sys_timeline_set_skip
 }}
 
 // --- wrapper with std types and its abstraction ---
@@ -105,235 +105,242 @@ pub(package) fn mask_all() -> Uint { 1023 }
 
 // イベントを待つ。`timeout` が None なら時間切れ無し。
 pub(package) fn timeline_wait_event(timeout: Option[Duration], mask: Uint) -> Event {
-  let ms: Int = -1;
-  match timeout {
-    Some(d) => { ms = d.as_ms() as Int; }
-    None => {}
-  }
-  let kind = sys_timeline_wait_event(ms, mask);
-  let a = event_a();
-  let b = event_b();
-  // 押されている修飾キーを覚える (`timeline_modifiers`)。
-  if kind == 1 { track_modifier(a as Uint, TRUE); }
-  if kind == 2 { track_modifier(a as Uint, FALSE); }
-  if kind == 1 {
-    Event::KeyDown { key = InputKey::from_hid(a as Uint), repeat = b == 1 }
-  } else { if kind == 2 {
-    Event::KeyUp { key = InputKey::from_hid(a as Uint) }
-  } else { if kind == 3 {
-    Event::Wheel { dy = a, dx = b }
-  } else { if kind == 4 {
-    Event::ClickDown { button = MouseButton::from_raw((a as Uint) % 256), target = click_target(a, b), x = Cx::cx(event_x()), y = Cy::cy(event_y()) }
-  } else { if kind == 5 {
-    Event::ClickUp { button = MouseButton::from_raw((a as Uint) % 256), target = click_target(a, b), x = Cx::cx(event_x()), y = Cy::cy(event_y()) }
-  } else { if kind == 6 {
-    if a == 2 { Event::SyncFinished } else { Event::RevealFinished }
-  } else { if kind == 7 {
-    Event::Close
-  } else { if kind == 8 {
-    Event::PointerMove { button = MouseButton::from_raw((a as Uint) % 256), target = click_target(a, b), x = Cx::cx(event_x()), y = Cy::cy(event_y()) }
-  } else { if kind == 9 {
-    Event::Hover { target = click_target(a, b) }
-  } else {
-    Event::Timeout
-  } } } } } } } } }
+    let ms: Int = -1;
+    match timeout {
+        Some(d) => { ms = d.as_ms() as Int; },
+        None => {},
+    }
+    let kind = sys_timeline_wait_event(ms, mask);
+    let a = event_a();
+    let b = event_b();
+    // 押されている修飾キーを覚える (`timeline_modifiers`)。
+    if kind == 1 { track_modifier(a as Uint, TRUE); }
+    if kind == 2 { track_modifier(a as Uint, FALSE); }
+    if kind == 1 {
+        Event::KeyDown { key = InputKey::from_hid(a as Uint), repeat = b == 1 }
+    } else { if kind == 2 {
+        Event::KeyUp { key = InputKey::from_hid(a as Uint) }
+    } else { if kind == 3 {
+        Event::Wheel { dy = a, dx = b }
+    } else { if kind == 4 {
+        Event::ClickDown { button = MouseButton::from_raw((a as Uint) % 256), target = click_target(a, b), x = Cx::cx(event_x()), y = Cy::cy(event_y()) }
+    } else { if kind == 5 {
+        Event::ClickUp { button = MouseButton::from_raw((a as Uint) % 256), target = click_target(a, b), x = Cx::cx(event_x()), y = Cy::cy(event_y()) }
+    } else { if kind == 6 {
+        if a == 2 { Event::SyncFinished } else { Event::RevealFinished }
+    } else { if kind == 7 {
+        Event::Close
+    } else { if kind == 8 {
+        Event::PointerMove { button = MouseButton::from_raw((a as Uint) % 256), target = click_target(a, b), x = Cx::cx(event_x()), y = Cy::cy(event_y()) }
+    } else { if kind == 9 {
+        Event::Hover { target = click_target(a, b) }
+    } else {
+        Event::Timeout
+    } } } } } } } } }
 }
 
 // 修飾キーのビット (shift 1・ctrl 2・alt 4・meta 8)。左右どちらも同じ。0 なら修飾キーではない。
 fn modifier_bit(hid: Uint) -> Uint {
-  if hid == 225 || hid == 229 { 1 } else {
-  if hid == 224 || hid == 228 { 2 } else {
-  if hid == 226 || hid == 230 { 4 } else {
-  if hid == 227 || hid == 231 { 8 } else { 0 } } } }
+    if hid == 225 || hid == 229 {
+        1
+    } else if hid == 224 || hid == 228 {
+        2
+    } else if hid == 226 || hid == 230 {
+        4
+    } else if hid == 227 || hid == 231 {
+        8
+    } else {
+        0
+    }
 }
 
 fn track_modifier(hid: Uint, down: Bool) {
-  let bit = modifier_bit(hid);
-  if bit != 0 {
-    if down {
-      set_modifiers(timeline_modifiers() | bit);
-    } else {
-      set_modifiers(timeline_modifiers() & (15 - bit));
+    let bit = modifier_bit(hid);
+    if bit != 0 {
+        if down {
+            set_modifiers(timeline_modifiers() | bit);
+        } else {
+            set_modifiers(timeline_modifiers() & (15 - bit));
+        }
     }
-  }
 }
 
 // 押されている修飾キー (shift 1・ctrl 2・alt 4・meta 8 の和)。
 pub(package) fn timeline_modifiers() -> Uint {
-  modifiers_raw() as Uint
+    modifiers_raw() as Uint
 }
 
 [[native(arch="wasm")]]
 fn modifiers_raw() -> Int {{
-  global.get $biwa.modifiers
+    global.get $biwa.modifiers
 }}
 
 [[native(arch="wasm")]]
 fn set_modifiers(bits: Uint) {{
-  local.get 0
-  global.set $biwa.modifiers
+    local.get 0
+    global.set $biwa.modifiers
 }}
 
 fn click_target(a: Int, b: Int) -> ClickTarget {
-  let kind = (a as Uint) / 256;
-  if kind == 1 {
-    ClickTarget::Ui(UiId::new(b as Uint))
-  } else {
-    if kind == 2 { ClickTarget::CanvasObject(b as Uint) } else { ClickTarget::Nothing }
-  }
+    let kind = (a as Uint) / 256;
+    if kind == 1 {
+        ClickTarget::Ui(UiId::new(b as Uint))
+    } else {
+        if kind == 2 { ClickTarget::CanvasObject(b as Uint) } else { ClickTarget::Nothing }
+    }
 }
 
 // 溜まっているプレイヤーの操作を捨てる (ロードの早送りの間に押されたものなど)。
 pub(package) fn timeline_drain_inputs() {
-  let draining = TRUE;
-  while draining {
-    // 閉じる要求 (Close) は捨てない。
-    match timeline_wait_event(Some(Duration::ms(0)), mask_input()) {
-      Event::Timeout => { draining = FALSE; }
-      _ => {}
+    let draining = TRUE;
+    while draining {
+        // 閉じる要求 (Close) は捨てない。
+        match timeline_wait_event(Some(Duration::ms(0)), mask_input()) {
+            Event::Timeout => { draining = FALSE; },
+            _ => {},
+        }
     }
-  }
 }
 
 pub(package) fn timeline_complete_synced() -> Bool {
-  sys_timeline_complete_synced() == 1
+    sys_timeline_complete_synced() == 1
 }
 
 pub(package) fn timeline_has_synced() -> Bool {
-  sys_timeline_has_synced() == 1
+    sys_timeline_has_synced() == 1
 }
 
 pub(package) fn timeline_set_skip(on: Bool) {
-  if on { sys_timeline_set_skip(1); } else { sys_timeline_set_skip(0); }
+    if on { sys_timeline_set_skip(1); } else { sys_timeline_set_skip(0); }
 }
 
 impl TimelineSync {
-  fn as_raw(self) -> Uint {
-    match self {
-      TimelineSync::Free => 0,
-      TimelineSync::Sync => 1,
+    fn as_raw(self) -> Uint {
+        match self {
+            TimelineSync::Free => 0,
+            TimelineSync::Sync => 1,
+        }
     }
-  }
 }
 
 pub(package) fn timeline_fire(sync: TimelineSync) {
-  sys_timeline_fire(sync.as_raw());
+    sys_timeline_fire(sync.as_raw());
 }
 
 // `duration` の間止まる (エンジン時計の上で。プレイヤーの操作では終わらない)。
 pub(package) fn timeline_sleep(duration: Duration) {
-  timeline_wait_event(Some(duration), mask_timeout());
+    timeline_wait_event(Some(duration), mask_timeout());
 }
 
 // 遷移を syscall の引数 (kind・値・時間) に割るための補助。各 subsystem の runtime が使う。
 impl[V, D] Transition[V, D] {
-  pub(super) fn as_raw_kind(self) -> Uint {
-    match self {
-      Transition::None => 0,
-      Transition::Linear(_) => 1,
-      Transition::EaseIn(_) => 2,
-      Transition::EaseOut(_) => 3,
-      Transition::EaseInOut(_) => 4,
-      Transition::EaseOutIn(_) => 5,
-      Transition::Sin(_) => 16,
-      Transition::Triangle(_) => 17,
-      Transition::Square(_) => 18,
-      Transition::Saw(_) => 19,
-    }
-  }
-
-  // syscall の `duration` (一度限りなら遷移時間、周期系なら周期)。
-  pub(super) fn as_duration(self) -> Duration {
-    match self {
-      Transition::None => Duration::ms(0),
-      Transition::Linear(once) => once.duration(),
-      Transition::EaseIn(once) => once.duration(),
-      Transition::EaseOut(once) => once.duration(),
-      Transition::EaseInOut(once) => once.duration(),
-      Transition::EaseOutIn(once) => once.duration(),
-      Transition::Sin(lo) => lo.period(),
-      Transition::Triangle(lo) => lo.period(),
-      Transition::Square(lo) => lo.period(),
-      Transition::Saw(lo) => lo.period(),
-    }
-  }
-
-  // syscall の値 (一度限りなら目標値、周期系なら振幅) を、値と差分の変換で求める。`None` は 0。
-  pub(super) fn as_fval_with(self, value: fn(V) -> Float, diff: fn(D) -> Float) -> Float {
-    match self {
-      Transition::None => 0.0,
-      Transition::Linear(once) => value(once.value()),
-      Transition::EaseIn(once) => value(once.value()),
-      Transition::EaseOut(once) => value(once.value()),
-      Transition::EaseInOut(once) => value(once.value()),
-      Transition::EaseOutIn(once) => value(once.value()),
-      Transition::Sin(lo) => diff(lo.diff()),
-      Transition::Triangle(lo) => diff(lo.diff()),
-      Transition::Square(lo) => diff(lo.diff()),
-      Transition::Saw(lo) => diff(lo.diff()),
-    }
-  }
-
-  // 同じ型の `None` (そのパラメータの遷移を止める遷移)。
-  //
-  // `Transition::None` と直接書くと、ペイロードが無いので
-  // 型引数 (V, D) がどこからも決まらない。戻り値を `Self` にして `self` の型から決める。
-  pub(super) fn stop(self) -> Self {
-    Transition::None
-  }
-
-  // 周期系で終わりがあるものは、終わる時刻 (発火からの遅れ) に `None` を積んで止める必要がある。
-  // エンジンの周期系の遷移は止まらないので、終わりは std がこうして作る。その時刻を返す。
-  pub(super) fn loop_end(self, after: Duration) -> Option[Duration] {
-    let opt_continuity = match self {
-      Transition::Sin(lo) => Some(lo.continuity()),
-      Transition::Triangle(lo) => Some(lo.continuity()),
-      Transition::Square(lo) => Some(lo.continuity()),
-      Transition::Saw(lo) => Some(lo.continuity()),
-      _ => None,
-    };
-    match opt_continuity {
-      Some(continuity) => {
-        match continuity {
-          TransitionContinuity::Infinite => None,
-          TransitionContinuity::For(until) => Some(after.add(until)),
+    pub(super) fn as_raw_kind(self) -> Uint {
+        match self {
+            Transition::None => 0,
+            Transition::Linear(_) => 1,
+            Transition::EaseIn(_) => 2,
+            Transition::EaseOut(_) => 3,
+            Transition::EaseInOut(_) => 4,
+            Transition::EaseOutIn(_) => 5,
+            Transition::Sin(_) => 16,
+            Transition::Triangle(_) => 17,
+            Transition::Square(_) => 18,
+            Transition::Saw(_) => 19,
         }
-      },
-      None => None,
     }
-  }
+
+    // syscall の `duration` (一度限りなら遷移時間、周期系なら周期)。
+    pub(super) fn as_duration(self) -> Duration {
+        match self {
+            Transition::None => Duration::ms(0),
+            Transition::Linear(once) => once.duration(),
+            Transition::EaseIn(once) => once.duration(),
+            Transition::EaseOut(once) => once.duration(),
+            Transition::EaseInOut(once) => once.duration(),
+            Transition::EaseOutIn(once) => once.duration(),
+            Transition::Sin(lo) => lo.period(),
+            Transition::Triangle(lo) => lo.period(),
+            Transition::Square(lo) => lo.period(),
+            Transition::Saw(lo) => lo.period(),
+        }
+    }
+
+    // syscall の値 (一度限りなら目標値、周期系なら振幅) を、値と差分の変換で求める。`None` は 0。
+    pub(super) fn as_fval_with(self, value: fn(V) -> Float, diff: fn(D) -> Float) -> Float {
+        match self {
+            Transition::None => 0.0,
+            Transition::Linear(once) => value(once.value()),
+            Transition::EaseIn(once) => value(once.value()),
+            Transition::EaseOut(once) => value(once.value()),
+            Transition::EaseInOut(once) => value(once.value()),
+            Transition::EaseOutIn(once) => value(once.value()),
+            Transition::Sin(lo) => diff(lo.diff()),
+            Transition::Triangle(lo) => diff(lo.diff()),
+            Transition::Square(lo) => diff(lo.diff()),
+            Transition::Saw(lo) => diff(lo.diff()),
+        }
+    }
+
+    // 同じ型の `None` (そのパラメータの遷移を止める遷移)。
+    //
+    // `Transition::None` と直接書くと、ペイロードが無いので
+    // 型引数 (V, D) がどこからも決まらない。戻り値を `Self` にして `self` の型から決める。
+    pub(super) fn stop(self) -> Self {
+        Transition::None
+    }
+
+    // 周期系で終わりがあるものは、終わる時刻 (発火からの遅れ) に `None` を積んで止める必要がある。
+    // エンジンの周期系の遷移は止まらないので、終わりは std がこうして作る。その時刻を返す。
+    pub(super) fn loop_end(self, after: Duration) -> Option[Duration] {
+        let opt_continuity = match self {
+            Transition::Sin(lo) => Some(lo.continuity()),
+            Transition::Triangle(lo) => Some(lo.continuity()),
+            Transition::Square(lo) => Some(lo.continuity()),
+            Transition::Saw(lo) => Some(lo.continuity()),
+            _ => None,
+        };
+        match opt_continuity {
+            Some(continuity) => {
+                match continuity {
+                    TransitionContinuity::Infinite => None,
+                    TransitionContinuity::For(until) => Some(after.add(until)),
+                }
+            },
+            None => None,
+        }
+    }
 }
 
 impl[V: Into[Float], D: Into[Float]] Transition[V, D] {
-  pub(super) fn as_fval(self) -> Float {
-    match self {
-      Transition::None => 0.0,
-      Transition::Linear(once) => once.value().into(),
-      Transition::EaseIn(once) => once.value().into(),
-      Transition::EaseOut(once) => once.value().into(),
-      Transition::EaseInOut(once) => once.value().into(),
-      Transition::EaseOutIn(once) => once.value().into(),
-      Transition::Sin(lo) => lo.diff().into(),
-      Transition::Triangle(lo) => lo.diff().into(),
-      Transition::Square(lo) => lo.diff().into(),
-      Transition::Saw(lo) => lo.diff().into(),
+    pub(super) fn as_fval(self) -> Float {
+        match self {
+            Transition::None => 0.0,
+            Transition::Linear(once) => once.value().into(),
+            Transition::EaseIn(once) => once.value().into(),
+            Transition::EaseOut(once) => once.value().into(),
+            Transition::EaseInOut(once) => once.value().into(),
+            Transition::EaseOutIn(once) => once.value().into(),
+            Transition::Sin(lo) => lo.diff().into(),
+            Transition::Triangle(lo) => lo.diff().into(),
+            Transition::Square(lo) => lo.diff().into(),
+            Transition::Saw(lo) => lo.diff().into(),
+        }
     }
-  }
 }
 
 impl[V: Into[Uint], D: Into[Uint]] Transition[V, D] {
-  pub(super) fn as_uval(self) -> Uint {
-    match self {
-      Transition::None => 0,
-      Transition::Linear(once) => once.value().into(),
-      Transition::EaseIn(once) => once.value().into(),
-      Transition::EaseOut(once) => once.value().into(),
-      Transition::EaseInOut(once) => once.value().into(),
-      Transition::EaseOutIn(once) => once.value().into(),
-      Transition::Sin(lo) => lo.diff().into(),
-      Transition::Triangle(lo) => lo.diff().into(),
-      Transition::Square(lo) => lo.diff().into(),
-      Transition::Saw(lo) => lo.diff().into(),
+    pub(super) fn as_uval(self) -> Uint {
+        match self {
+            Transition::None => 0,
+            Transition::Linear(once) => once.value().into(),
+            Transition::EaseIn(once) => once.value().into(),
+            Transition::EaseOut(once) => once.value().into(),
+            Transition::EaseInOut(once) => once.value().into(),
+            Transition::EaseOutIn(once) => once.value().into(),
+            Transition::Sin(lo) => lo.diff().into(),
+            Transition::Triangle(lo) => lo.diff().into(),
+            Transition::Square(lo) => lo.diff().into(),
+            Transition::Saw(lo) => lo.diff().into(),
+        }
     }
-  }
 }

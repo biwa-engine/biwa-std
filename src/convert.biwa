@@ -1,7 +1,7 @@
 pub trait From[T] {
-  fn from(value: T) -> Self;
+    fn from(value: T) -> Self;
 }
 
 pub trait Into[T] {
-  fn into(self) -> T;
+    fn into(self) -> T;
 }

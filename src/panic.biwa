@@ -10,5 +10,5 @@
 // wasm の `unreachable` に落ちる (trap)。
 [[native(arch="wasm")]]
 pub(package) fn abort[T]() -> T {{
-  unreachable
+    unreachable
 }}

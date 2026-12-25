@@ -17,41 +17,49 @@ import package::game::event::Event;
 import package::game::runtime;
 
 pub enum MouseButton {
-  Left,
-  Middle,
-  Right,
-  Back,
-  Forward,
-  Other(Uint),
+    Left,
+    Middle,
+    Right,
+    Back,
+    Forward,
+    Other(Uint),
 }
 
 impl MouseButton {
-  pub(package) fn from_raw(raw: Uint) -> Self {
-    if raw == 0 { MouseButton::Left } else {
-    if raw == 1 { MouseButton::Middle } else {
-    if raw == 2 { MouseButton::Right } else {
-    if raw == 3 { MouseButton::Back } else {
-    if raw == 4 { MouseButton::Forward } else { MouseButton::Other(raw) } } } } }
-  }
-
-  pub(package) fn raw(self) -> Uint {
-    match self {
-      MouseButton::Left => 0,
-      MouseButton::Middle => 1,
-      MouseButton::Right => 2,
-      MouseButton::Back => 3,
-      MouseButton::Forward => 4,
-      MouseButton::Other(r) => r,
+    pub(package) fn from_raw(raw: Uint) -> Self {
+        if raw == 0 {
+            MouseButton::Left
+        } else if raw == 1 {
+            MouseButton::Middle
+        } else if raw == 2 {
+            MouseButton::Right
+        } else if raw == 3 {
+            MouseButton::Back
+        } else if raw == 4 {
+            MouseButton::Forward
+        } else {
+            MouseButton::Other(raw)
+        }
     }
-  }
+
+    pub(package) fn raw(self) -> Uint {
+        match self {
+            MouseButton::Left => 0,
+            MouseButton::Middle => 1,
+            MouseButton::Right => 2,
+            MouseButton::Back => 3,
+            MouseButton::Forward => 4,
+            MouseButton::Other(r) => r,
+        }
+    }
 }
 
 // クリックで当たったもの。
 pub enum ClickTarget {
-  Nothing,
-  Ui(UiId),
-  // canvas のオブジェクト (今は返らない)。
-  CanvasObject(Uint),
+    Nothing,
+    Ui(UiId),
+    // canvas のオブジェクト (今は返らない)。
+    CanvasObject(Uint),
 }
 
 // 修飾キー (Shift・Ctrl・Alt・Meta) の組み合わせ。左右は区別しない。
@@ -60,530 +68,530 @@ pub enum ClickTarget {
 // Trigger::KeyWith(InputKey::Tab, Modifiers::none().shift())
 // ```
 pub struct Modifiers {
-  bits: Uint,
+    bits: Uint,
 }
 
 impl Modifiers {
-  // 修飾キーを押していない。
-  pub fn none() -> Self { Self { bits = 0 } }
-  pub fn shift(self) -> Self { Self { bits = self.bits | 1 } }
-  pub fn ctrl(self) -> Self { Self { bits = self.bits | 2 } }
-  pub fn alt(self) -> Self { Self { bits = self.bits | 4 } }
-  pub fn meta(self) -> Self { Self { bits = self.bits | 8 } }
+    // 修飾キーを押していない。
+    pub fn none() -> Self { Self { bits = 0 } }
+    pub fn shift(self) -> Self { Self { bits = self.bits | 1 } }
+    pub fn ctrl(self) -> Self { Self { bits = self.bits | 2 } }
+    pub fn alt(self) -> Self { Self { bits = self.bits | 4 } }
+    pub fn meta(self) -> Self { Self { bits = self.bits | 8 } }
 }
 
 // 入力と意味の対応の 1 つ。
 pub enum Trigger {
-  // キーを押す (繰り返しは含めない)。修飾キーを押していないときだけ (`KeyWith(key, Modifiers::none())` と同じ)。
-  Key(InputKey),
-  // 修飾キーをちょうどその組み合わせで押しながら、キーを押す (繰り返しは含めない)。
-  KeyWith(InputKey, Modifiers),
-  // ボタンを押す。
-  Click(MouseButton),
-  WheelUp,
-  WheelDown,
+    // キーを押す (繰り返しは含めない)。修飾キーを押していないときだけ (`KeyWith(key, Modifiers::none())` と同じ)。
+    Key(InputKey),
+    // 修飾キーをちょうどその組み合わせで押しながら、キーを押す (繰り返しは含めない)。
+    KeyWith(InputKey, Modifiers),
+    // ボタンを押す。
+    Click(MouseButton),
+    WheelUp,
+    WheelDown,
 }
 
 impl Trigger {
-  pub(package) fn matches(self, input: Event) -> Bool {
-    match self {
-      Trigger::Key(k) => key_matches(input, k, 0),
-      Trigger::KeyWith(k, m) => key_matches(input, k, m.bits),
-      Trigger::Click(b) => {
-        match input {
-          Event::ClickDown { button = button, target = _t, x = _x, y = _y } => button.raw() == b.raw(),
-          _ => FALSE,
+    pub(package) fn matches(self, input: Event) -> Bool {
+        match self {
+            Trigger::Key(k) => key_matches(input, k, 0),
+            Trigger::KeyWith(k, m) => key_matches(input, k, m.bits),
+            Trigger::Click(b) => {
+                match input {
+                    Event::ClickDown { button = button, target = _t, x = _x, y = _y } => button.raw() == b.raw(),
+                    _ => FALSE,
+                }
+            },
+            Trigger::WheelUp => {
+                match input {
+                    Event::Wheel { dy = dy, dx = _dx } => dy < 0,
+                    _ => FALSE,
+                }
+            },
+            Trigger::WheelDown => {
+                match input {
+                    Event::Wheel { dy = dy, dx = _dx } => dy > 0,
+                    _ => FALSE,
+                }
+            },
         }
-      },
-      Trigger::WheelUp => {
-        match input {
-          Event::Wheel { dy = dy, dx = _dx } => dy < 0,
-          _ => FALSE,
-        }
-      },
-      Trigger::WheelDown => {
-        match input {
-          Event::Wheel { dy = dy, dx = _dx } => dy > 0,
-          _ => FALSE,
-        }
-      },
     }
-  }
 }
 
 // キーを押した (繰り返しではない) ときで、押されている修飾キーがちょうど `modifiers` か。
 fn key_matches(input: Event, k: InputKey, modifiers: Uint) -> Bool {
-  match input {
-    Event::KeyDown { key = key, repeat = repeat } => {
-      !repeat && key.is(k) && runtime::timeline::timeline_modifiers() == modifiers
-    },
-    _ => FALSE,
-  }
+    match input {
+        Event::KeyDown { key = key, repeat = repeat } => {
+            !repeat && key.is(k) && runtime::timeline::timeline_modifiers() == modifiers
+        },
+        _ => FALSE,
+    }
 }
 
 // 入力と意味の対応。それぞれの意味に、それを起こす入力の列を持つ。
 //
 // セーブ・ロード・メニューは割り当てない。それらはゲームが UI の Page で作る (`WindowHandle::load_page`)。
 pub struct KeyBindings {
-  // 進む (文字送りや演出の途中なら、まずそれを畳む)。
-  advance: Vec[Trigger],
-  // 既読のチェックポイントを飛ばす。
-  skip_read: Vec[Trigger],
-  // オートモードの切り替え。
-  auto: Vec[Trigger],
-  // UI の focus を次の要素・前の要素へ移す (木の順。端では反対の端へ回る)。
-  focus_next: Vec[Trigger],
-  focus_prev: Vec[Trigger],
-  // focus のある要素を押す (focus が無ければ、この入力は他の意味 (進むなど) に使われる)。
-  activate: Vec[Trigger],
-  // focus を外す。
-  unfocus: Vec[Trigger],
+    // 進む (文字送りや演出の途中なら、まずそれを畳む)。
+    advance: Vec[Trigger],
+    // 既読のチェックポイントを飛ばす。
+    skip_read: Vec[Trigger],
+    // オートモードの切り替え。
+    auto: Vec[Trigger],
+    // UI の focus を次の要素・前の要素へ移す (木の順。端では反対の端へ回る)。
+    focus_next: Vec[Trigger],
+    focus_prev: Vec[Trigger],
+    // focus のある要素を押す (focus が無ければ、この入力は他の意味 (進むなど) に使われる)。
+    activate: Vec[Trigger],
+    // focus を外す。
+    unfocus: Vec[Trigger],
 }
 
 impl KeyBindings {
-  // std の既定。
-  pub fn standard() -> Self {
-    let advance: Vec[Trigger] = Vec::vec(Trigger::Click(MouseButton::Left));
-    advance.push(Trigger::Key(InputKey::Enter));
-    advance.push(Trigger::Key(InputKey::Space));
-    advance.push(Trigger::Key(InputKey::NumpadEnter));
-    let focus_next: Vec[Trigger] = Vec::vec(Trigger::Key(InputKey::Tab));
-    focus_next.push(Trigger::Key(InputKey::ArrowDown));
-    focus_next.push(Trigger::Key(InputKey::ArrowRight));
-    let focus_prev: Vec[Trigger] = Vec::vec(Trigger::KeyWith(InputKey::Tab, Modifiers::none().shift()));
-    focus_prev.push(Trigger::Key(InputKey::ArrowUp));
-    focus_prev.push(Trigger::Key(InputKey::ArrowLeft));
-    let activate: Vec[Trigger] = Vec::vec(Trigger::Key(InputKey::Enter));
-    activate.push(Trigger::Key(InputKey::Space));
-    activate.push(Trigger::Key(InputKey::NumpadEnter));
-    Self {
-      advance = advance,
-      skip_read = Vec::vec(Trigger::Key(InputKey::K)),
-      auto = Vec::vec(Trigger::Key(InputKey::A)),
-      focus_next = focus_next,
-      focus_prev = focus_prev,
-      activate = activate,
-      unfocus = Vec::vec(Trigger::Key(InputKey::Escape)),
+    // std の既定。
+    pub fn standard() -> Self {
+        let advance: Vec[Trigger] = Vec::vec(Trigger::Click(MouseButton::Left));
+        advance.push(Trigger::Key(InputKey::Enter));
+        advance.push(Trigger::Key(InputKey::Space));
+        advance.push(Trigger::Key(InputKey::NumpadEnter));
+        let focus_next: Vec[Trigger] = Vec::vec(Trigger::Key(InputKey::Tab));
+        focus_next.push(Trigger::Key(InputKey::ArrowDown));
+        focus_next.push(Trigger::Key(InputKey::ArrowRight));
+        let focus_prev: Vec[Trigger] = Vec::vec(Trigger::KeyWith(InputKey::Tab, Modifiers::none().shift()));
+        focus_prev.push(Trigger::Key(InputKey::ArrowUp));
+        focus_prev.push(Trigger::Key(InputKey::ArrowLeft));
+        let activate: Vec[Trigger] = Vec::vec(Trigger::Key(InputKey::Enter));
+        activate.push(Trigger::Key(InputKey::Space));
+        activate.push(Trigger::Key(InputKey::NumpadEnter));
+        Self {
+            advance = advance,
+            skip_read = Vec::vec(Trigger::Key(InputKey::K)),
+            auto = Vec::vec(Trigger::Key(InputKey::A)),
+            focus_next = focus_next,
+            focus_prev = focus_prev,
+            activate = activate,
+            unfocus = Vec::vec(Trigger::Key(InputKey::Escape)),
+        }
     }
-  }
 
-  pub fn with_advance(self, v: Vec[Trigger]) -> Self { self.advance = v; self }
-  pub fn with_skip_read(self, v: Vec[Trigger]) -> Self { self.skip_read = v; self }
-  pub fn with_auto(self, v: Vec[Trigger]) -> Self { self.auto = v; self }
-  pub fn with_focus_next(self, v: Vec[Trigger]) -> Self { self.focus_next = v; self }
-  pub fn with_focus_prev(self, v: Vec[Trigger]) -> Self { self.focus_prev = v; self }
-  pub fn with_activate(self, v: Vec[Trigger]) -> Self { self.activate = v; self }
-  pub fn with_unfocus(self, v: Vec[Trigger]) -> Self { self.unfocus = v; self }
+    pub fn with_advance(self, v: Vec[Trigger]) -> Self { self.advance = v; self }
+    pub fn with_skip_read(self, v: Vec[Trigger]) -> Self { self.skip_read = v; self }
+    pub fn with_auto(self, v: Vec[Trigger]) -> Self { self.auto = v; self }
+    pub fn with_focus_next(self, v: Vec[Trigger]) -> Self { self.focus_next = v; self }
+    pub fn with_focus_prev(self, v: Vec[Trigger]) -> Self { self.focus_prev = v; self }
+    pub fn with_activate(self, v: Vec[Trigger]) -> Self { self.activate = v; self }
+    pub fn with_unfocus(self, v: Vec[Trigger]) -> Self { self.unfocus = v; self }
 
-  pub(package) fn is_advance(self, i: Event) -> Bool { any(self.advance, i) }
-  pub(package) fn is_skip_read(self, i: Event) -> Bool { any(self.skip_read, i) }
-  pub(package) fn is_auto(self, i: Event) -> Bool { any(self.auto, i) }
-  pub(package) fn is_focus_next(self, i: Event) -> Bool { any(self.focus_next, i) }
-  pub(package) fn is_focus_prev(self, i: Event) -> Bool { any(self.focus_prev, i) }
-  pub(package) fn is_activate(self, i: Event) -> Bool { any(self.activate, i) }
-  pub(package) fn is_unfocus(self, i: Event) -> Bool { any(self.unfocus, i) }
+    pub(package) fn is_advance(self, i: Event) -> Bool { any(self.advance, i) }
+    pub(package) fn is_skip_read(self, i: Event) -> Bool { any(self.skip_read, i) }
+    pub(package) fn is_auto(self, i: Event) -> Bool { any(self.auto, i) }
+    pub(package) fn is_focus_next(self, i: Event) -> Bool { any(self.focus_next, i) }
+    pub(package) fn is_focus_prev(self, i: Event) -> Bool { any(self.focus_prev, i) }
+    pub(package) fn is_activate(self, i: Event) -> Bool { any(self.activate, i) }
+    pub(package) fn is_unfocus(self, i: Event) -> Bool { any(self.unfocus, i) }
 }
 
 fn any(triggers: Vec[Trigger], input: Event) -> Bool {
-  let i = 0;
-  let hit = FALSE;
-  while i < triggers.len() {
-    if triggers.get(i).unwrap().matches(input) { hit = TRUE; }
-    i = i + 1;
-  }
-  hit
+    let i = 0;
+    let hit = FALSE;
+    while i < triggers.len() {
+        if triggers.get(i).unwrap().matches(input) { hit = TRUE; }
+        i = i + 1;
+    }
+    hit
 }
 
 // 数字のキー (1〜9。テンキーも) なら、その数。選択肢を直接選ぶのに使う。
 pub(package) fn digit(input: Event) -> Option[Uint] {
-  match input {
-    Event::KeyDown { key = key, repeat = repeat } => {
-      if repeat {
-        None
-      } else {
-        let h = key.hid();
-        if h >= 30 && h <= 38 {
-          Some(h - 29)
-        } else {
-          if h >= 89 && h <= 97 { Some(h - 88) } else { None }
-        }
-      }
-    },
-    _ => None,
-  }
+    match input {
+        Event::KeyDown { key = key, repeat = repeat } => {
+            if repeat {
+                None
+            } else {
+                let h = key.hid();
+                if h >= 30 && h <= 38 {
+                    Some(h - 29)
+                } else {
+                    if h >= 89 && h <= 97 { Some(h - 88) } else { None }
+                }
+            }
+        },
+        _ => None,
+    }
 }
 
 // 配列によらない物理的なキー。番号は USB HID の Keyboard/Keypad Usage ID (W3C の `KeyboardEvent.code` と対応する)。
 // 文字の入力 (配列・IME に依る) ではない。名前の入力などは、後で足す文字入力のイベントで扱う。
 pub enum InputKey {
-  A,
-  B,
-  C,
-  D,
-  E,
-  F,
-  G,
-  H,
-  I,
-  J,
-  K,
-  L,
-  M,
-  N,
-  O,
-  P,
-  Q,
-  R,
-  S,
-  T,
-  U,
-  V,
-  W,
-  X,
-  Y,
-  Z,
-  Num1,
-  Num2,
-  Num3,
-  Num4,
-  Num5,
-  Num6,
-  Num7,
-  Num8,
-  Num9,
-  Num0,
-  Enter,
-  Escape,
-  Backspace,
-  Tab,
-  Space,
-  Minus,
-  Equal,
-  BracketLeft,
-  BracketRight,
-  Backslash,
-  Semicolon,
-  Quote,
-  Backquote,
-  Comma,
-  Period,
-  Slash,
-  CapsLock,
-  F1,
-  F2,
-  F3,
-  F4,
-  F5,
-  F6,
-  F7,
-  F8,
-  F9,
-  F10,
-  F11,
-  F12,
-  PrintScreen,
-  ScrollLock,
-  Pause,
-  Insert,
-  Home,
-  PageUp,
-  Delete,
-  End,
-  PageDown,
-  ArrowRight,
-  ArrowLeft,
-  ArrowDown,
-  ArrowUp,
-  NumLock,
-  NumpadDivide,
-  NumpadMultiply,
-  NumpadSubtract,
-  NumpadAdd,
-  NumpadEnter,
-  Numpad1,
-  Numpad2,
-  Numpad3,
-  Numpad4,
-  Numpad5,
-  Numpad6,
-  Numpad7,
-  Numpad8,
-  Numpad9,
-  Numpad0,
-  NumpadDecimal,
-  IntlBackslash,
-  ContextMenu,
-  IntlRo,
-  KanaMode,
-  IntlYen,
-  Convert,
-  NonConvert,
-  Lang1,
-  Lang2,
-  ControlLeft,
-  ShiftLeft,
-  AltLeft,
-  MetaLeft,
-  ControlRight,
-  ShiftRight,
-  AltRight,
-  MetaRight,
-  // 一覧に無いキー (HID の番号)。
-  Other(Uint),
+    A,
+    B,
+    C,
+    D,
+    E,
+    F,
+    G,
+    H,
+    I,
+    J,
+    K,
+    L,
+    M,
+    N,
+    O,
+    P,
+    Q,
+    R,
+    S,
+    T,
+    U,
+    V,
+    W,
+    X,
+    Y,
+    Z,
+    Num1,
+    Num2,
+    Num3,
+    Num4,
+    Num5,
+    Num6,
+    Num7,
+    Num8,
+    Num9,
+    Num0,
+    Enter,
+    Escape,
+    Backspace,
+    Tab,
+    Space,
+    Minus,
+    Equal,
+    BracketLeft,
+    BracketRight,
+    Backslash,
+    Semicolon,
+    Quote,
+    Backquote,
+    Comma,
+    Period,
+    Slash,
+    CapsLock,
+    F1,
+    F2,
+    F3,
+    F4,
+    F5,
+    F6,
+    F7,
+    F8,
+    F9,
+    F10,
+    F11,
+    F12,
+    PrintScreen,
+    ScrollLock,
+    Pause,
+    Insert,
+    Home,
+    PageUp,
+    Delete,
+    End,
+    PageDown,
+    ArrowRight,
+    ArrowLeft,
+    ArrowDown,
+    ArrowUp,
+    NumLock,
+    NumpadDivide,
+    NumpadMultiply,
+    NumpadSubtract,
+    NumpadAdd,
+    NumpadEnter,
+    Numpad1,
+    Numpad2,
+    Numpad3,
+    Numpad4,
+    Numpad5,
+    Numpad6,
+    Numpad7,
+    Numpad8,
+    Numpad9,
+    Numpad0,
+    NumpadDecimal,
+    IntlBackslash,
+    ContextMenu,
+    IntlRo,
+    KanaMode,
+    IntlYen,
+    Convert,
+    NonConvert,
+    Lang1,
+    Lang2,
+    ControlLeft,
+    ShiftLeft,
+    AltLeft,
+    MetaLeft,
+    ControlRight,
+    ShiftRight,
+    AltRight,
+    MetaRight,
+    // 一覧に無いキー (HID の番号)。
+    Other(Uint),
 }
 
 impl InputKey {
-  // USB HID の Usage ID。
-  pub fn hid(self) -> Uint {
-    match self {
-      InputKey::A => 4,
-      InputKey::B => 5,
-      InputKey::C => 6,
-      InputKey::D => 7,
-      InputKey::E => 8,
-      InputKey::F => 9,
-      InputKey::G => 10,
-      InputKey::H => 11,
-      InputKey::I => 12,
-      InputKey::J => 13,
-      InputKey::K => 14,
-      InputKey::L => 15,
-      InputKey::M => 16,
-      InputKey::N => 17,
-      InputKey::O => 18,
-      InputKey::P => 19,
-      InputKey::Q => 20,
-      InputKey::R => 21,
-      InputKey::S => 22,
-      InputKey::T => 23,
-      InputKey::U => 24,
-      InputKey::V => 25,
-      InputKey::W => 26,
-      InputKey::X => 27,
-      InputKey::Y => 28,
-      InputKey::Z => 29,
-      InputKey::Num1 => 30,
-      InputKey::Num2 => 31,
-      InputKey::Num3 => 32,
-      InputKey::Num4 => 33,
-      InputKey::Num5 => 34,
-      InputKey::Num6 => 35,
-      InputKey::Num7 => 36,
-      InputKey::Num8 => 37,
-      InputKey::Num9 => 38,
-      InputKey::Num0 => 39,
-      InputKey::Enter => 40,
-      InputKey::Escape => 41,
-      InputKey::Backspace => 42,
-      InputKey::Tab => 43,
-      InputKey::Space => 44,
-      InputKey::Minus => 45,
-      InputKey::Equal => 46,
-      InputKey::BracketLeft => 47,
-      InputKey::BracketRight => 48,
-      InputKey::Backslash => 49,
-      InputKey::Semicolon => 51,
-      InputKey::Quote => 52,
-      InputKey::Backquote => 53,
-      InputKey::Comma => 54,
-      InputKey::Period => 55,
-      InputKey::Slash => 56,
-      InputKey::CapsLock => 57,
-      InputKey::F1 => 58,
-      InputKey::F2 => 59,
-      InputKey::F3 => 60,
-      InputKey::F4 => 61,
-      InputKey::F5 => 62,
-      InputKey::F6 => 63,
-      InputKey::F7 => 64,
-      InputKey::F8 => 65,
-      InputKey::F9 => 66,
-      InputKey::F10 => 67,
-      InputKey::F11 => 68,
-      InputKey::F12 => 69,
-      InputKey::PrintScreen => 70,
-      InputKey::ScrollLock => 71,
-      InputKey::Pause => 72,
-      InputKey::Insert => 73,
-      InputKey::Home => 74,
-      InputKey::PageUp => 75,
-      InputKey::Delete => 76,
-      InputKey::End => 77,
-      InputKey::PageDown => 78,
-      InputKey::ArrowRight => 79,
-      InputKey::ArrowLeft => 80,
-      InputKey::ArrowDown => 81,
-      InputKey::ArrowUp => 82,
-      InputKey::NumLock => 83,
-      InputKey::NumpadDivide => 84,
-      InputKey::NumpadMultiply => 85,
-      InputKey::NumpadSubtract => 86,
-      InputKey::NumpadAdd => 87,
-      InputKey::NumpadEnter => 88,
-      InputKey::Numpad1 => 89,
-      InputKey::Numpad2 => 90,
-      InputKey::Numpad3 => 91,
-      InputKey::Numpad4 => 92,
-      InputKey::Numpad5 => 93,
-      InputKey::Numpad6 => 94,
-      InputKey::Numpad7 => 95,
-      InputKey::Numpad8 => 96,
-      InputKey::Numpad9 => 97,
-      InputKey::Numpad0 => 98,
-      InputKey::NumpadDecimal => 99,
-      InputKey::IntlBackslash => 100,
-      InputKey::ContextMenu => 101,
-      InputKey::IntlRo => 135,
-      InputKey::KanaMode => 136,
-      InputKey::IntlYen => 137,
-      InputKey::Convert => 138,
-      InputKey::NonConvert => 139,
-      InputKey::Lang1 => 144,
-      InputKey::Lang2 => 145,
-      InputKey::ControlLeft => 224,
-      InputKey::ShiftLeft => 225,
-      InputKey::AltLeft => 226,
-      InputKey::MetaLeft => 227,
-      InputKey::ControlRight => 228,
-      InputKey::ShiftRight => 229,
-      InputKey::AltRight => 230,
-      InputKey::MetaRight => 231,
-      InputKey::Other(h) => h,
+    // USB HID の Usage ID。
+    pub fn hid(self) -> Uint {
+        match self {
+            InputKey::A => 4,
+            InputKey::B => 5,
+            InputKey::C => 6,
+            InputKey::D => 7,
+            InputKey::E => 8,
+            InputKey::F => 9,
+            InputKey::G => 10,
+            InputKey::H => 11,
+            InputKey::I => 12,
+            InputKey::J => 13,
+            InputKey::K => 14,
+            InputKey::L => 15,
+            InputKey::M => 16,
+            InputKey::N => 17,
+            InputKey::O => 18,
+            InputKey::P => 19,
+            InputKey::Q => 20,
+            InputKey::R => 21,
+            InputKey::S => 22,
+            InputKey::T => 23,
+            InputKey::U => 24,
+            InputKey::V => 25,
+            InputKey::W => 26,
+            InputKey::X => 27,
+            InputKey::Y => 28,
+            InputKey::Z => 29,
+            InputKey::Num1 => 30,
+            InputKey::Num2 => 31,
+            InputKey::Num3 => 32,
+            InputKey::Num4 => 33,
+            InputKey::Num5 => 34,
+            InputKey::Num6 => 35,
+            InputKey::Num7 => 36,
+            InputKey::Num8 => 37,
+            InputKey::Num9 => 38,
+            InputKey::Num0 => 39,
+            InputKey::Enter => 40,
+            InputKey::Escape => 41,
+            InputKey::Backspace => 42,
+            InputKey::Tab => 43,
+            InputKey::Space => 44,
+            InputKey::Minus => 45,
+            InputKey::Equal => 46,
+            InputKey::BracketLeft => 47,
+            InputKey::BracketRight => 48,
+            InputKey::Backslash => 49,
+            InputKey::Semicolon => 51,
+            InputKey::Quote => 52,
+            InputKey::Backquote => 53,
+            InputKey::Comma => 54,
+            InputKey::Period => 55,
+            InputKey::Slash => 56,
+            InputKey::CapsLock => 57,
+            InputKey::F1 => 58,
+            InputKey::F2 => 59,
+            InputKey::F3 => 60,
+            InputKey::F4 => 61,
+            InputKey::F5 => 62,
+            InputKey::F6 => 63,
+            InputKey::F7 => 64,
+            InputKey::F8 => 65,
+            InputKey::F9 => 66,
+            InputKey::F10 => 67,
+            InputKey::F11 => 68,
+            InputKey::F12 => 69,
+            InputKey::PrintScreen => 70,
+            InputKey::ScrollLock => 71,
+            InputKey::Pause => 72,
+            InputKey::Insert => 73,
+            InputKey::Home => 74,
+            InputKey::PageUp => 75,
+            InputKey::Delete => 76,
+            InputKey::End => 77,
+            InputKey::PageDown => 78,
+            InputKey::ArrowRight => 79,
+            InputKey::ArrowLeft => 80,
+            InputKey::ArrowDown => 81,
+            InputKey::ArrowUp => 82,
+            InputKey::NumLock => 83,
+            InputKey::NumpadDivide => 84,
+            InputKey::NumpadMultiply => 85,
+            InputKey::NumpadSubtract => 86,
+            InputKey::NumpadAdd => 87,
+            InputKey::NumpadEnter => 88,
+            InputKey::Numpad1 => 89,
+            InputKey::Numpad2 => 90,
+            InputKey::Numpad3 => 91,
+            InputKey::Numpad4 => 92,
+            InputKey::Numpad5 => 93,
+            InputKey::Numpad6 => 94,
+            InputKey::Numpad7 => 95,
+            InputKey::Numpad8 => 96,
+            InputKey::Numpad9 => 97,
+            InputKey::Numpad0 => 98,
+            InputKey::NumpadDecimal => 99,
+            InputKey::IntlBackslash => 100,
+            InputKey::ContextMenu => 101,
+            InputKey::IntlRo => 135,
+            InputKey::KanaMode => 136,
+            InputKey::IntlYen => 137,
+            InputKey::Convert => 138,
+            InputKey::NonConvert => 139,
+            InputKey::Lang1 => 144,
+            InputKey::Lang2 => 145,
+            InputKey::ControlLeft => 224,
+            InputKey::ShiftLeft => 225,
+            InputKey::AltLeft => 226,
+            InputKey::MetaLeft => 227,
+            InputKey::ControlRight => 228,
+            InputKey::ShiftRight => 229,
+            InputKey::AltRight => 230,
+            InputKey::MetaRight => 231,
+            InputKey::Other(h) => h,
+        }
     }
-  }
 
-  // USB HID の Usage ID から。一覧に無ければ `Other`。
-  pub fn from_hid(hid: Uint) -> Self {
-    let all = InputKey::all();
-    let i = 0;
-    let found: Option[InputKey] = None;
-    while i < all.len() {
-      let k = all.get(i).unwrap();
-      if k.hid() == hid { found = Some(k); i = all.len(); } else { i = i + 1; }
+    // USB HID の Usage ID から。一覧に無ければ `Other`。
+    pub fn from_hid(hid: Uint) -> Self {
+        let all = InputKey::all();
+        let i = 0;
+        let found: Option[InputKey] = None;
+        while i < all.len() {
+            let k = all.get(i).unwrap();
+            if k.hid() == hid { found = Some(k); i = all.len(); } else { i = i + 1; }
+        }
+        match found {
+            Some(k) => k,
+            None => InputKey::Other(hid),
+        }
     }
-    match found {
-      Some(k) => k,
-      None => InputKey::Other(hid),
+
+    // 一覧のすべてのキー。
+    fn all() -> Vec[InputKey] {
+        Vec::vec(
+            InputKey::A,
+            InputKey::B,
+            InputKey::C,
+            InputKey::D,
+            InputKey::E,
+            InputKey::F,
+            InputKey::G,
+            InputKey::H,
+            InputKey::I,
+            InputKey::J,
+            InputKey::K,
+            InputKey::L,
+            InputKey::M,
+            InputKey::N,
+            InputKey::O,
+            InputKey::P,
+            InputKey::Q,
+            InputKey::R,
+            InputKey::S,
+            InputKey::T,
+            InputKey::U,
+            InputKey::V,
+            InputKey::W,
+            InputKey::X,
+            InputKey::Y,
+            InputKey::Z,
+            InputKey::Num1,
+            InputKey::Num2,
+            InputKey::Num3,
+            InputKey::Num4,
+            InputKey::Num5,
+            InputKey::Num6,
+            InputKey::Num7,
+            InputKey::Num8,
+            InputKey::Num9,
+            InputKey::Num0,
+            InputKey::Enter,
+            InputKey::Escape,
+            InputKey::Backspace,
+            InputKey::Tab,
+            InputKey::Space,
+            InputKey::Minus,
+            InputKey::Equal,
+            InputKey::BracketLeft,
+            InputKey::BracketRight,
+            InputKey::Backslash,
+            InputKey::Semicolon,
+            InputKey::Quote,
+            InputKey::Backquote,
+            InputKey::Comma,
+            InputKey::Period,
+            InputKey::Slash,
+            InputKey::CapsLock,
+            InputKey::F1,
+            InputKey::F2,
+            InputKey::F3,
+            InputKey::F4,
+            InputKey::F5,
+            InputKey::F6,
+            InputKey::F7,
+            InputKey::F8,
+            InputKey::F9,
+            InputKey::F10,
+            InputKey::F11,
+            InputKey::F12,
+            InputKey::PrintScreen,
+            InputKey::ScrollLock,
+            InputKey::Pause,
+            InputKey::Insert,
+            InputKey::Home,
+            InputKey::PageUp,
+            InputKey::Delete,
+            InputKey::End,
+            InputKey::PageDown,
+            InputKey::ArrowRight,
+            InputKey::ArrowLeft,
+            InputKey::ArrowDown,
+            InputKey::ArrowUp,
+            InputKey::NumLock,
+            InputKey::NumpadDivide,
+            InputKey::NumpadMultiply,
+            InputKey::NumpadSubtract,
+            InputKey::NumpadAdd,
+            InputKey::NumpadEnter,
+            InputKey::Numpad1,
+            InputKey::Numpad2,
+            InputKey::Numpad3,
+            InputKey::Numpad4,
+            InputKey::Numpad5,
+            InputKey::Numpad6,
+            InputKey::Numpad7,
+            InputKey::Numpad8,
+            InputKey::Numpad9,
+            InputKey::Numpad0,
+            InputKey::NumpadDecimal,
+            InputKey::IntlBackslash,
+            InputKey::ContextMenu,
+            InputKey::IntlRo,
+            InputKey::KanaMode,
+            InputKey::IntlYen,
+            InputKey::Convert,
+            InputKey::NonConvert,
+            InputKey::Lang1,
+            InputKey::Lang2,
+            InputKey::ControlLeft,
+            InputKey::ShiftLeft,
+            InputKey::AltLeft,
+            InputKey::MetaLeft,
+            InputKey::ControlRight,
+            InputKey::ShiftRight,
+            InputKey::AltRight,
+            InputKey::MetaRight,
+        )
     }
-  }
 
-  // 一覧のすべてのキー。
-  fn all() -> Vec[InputKey] {
-    Vec::vec(
-      InputKey::A,
-      InputKey::B,
-      InputKey::C,
-      InputKey::D,
-      InputKey::E,
-      InputKey::F,
-      InputKey::G,
-      InputKey::H,
-      InputKey::I,
-      InputKey::J,
-      InputKey::K,
-      InputKey::L,
-      InputKey::M,
-      InputKey::N,
-      InputKey::O,
-      InputKey::P,
-      InputKey::Q,
-      InputKey::R,
-      InputKey::S,
-      InputKey::T,
-      InputKey::U,
-      InputKey::V,
-      InputKey::W,
-      InputKey::X,
-      InputKey::Y,
-      InputKey::Z,
-      InputKey::Num1,
-      InputKey::Num2,
-      InputKey::Num3,
-      InputKey::Num4,
-      InputKey::Num5,
-      InputKey::Num6,
-      InputKey::Num7,
-      InputKey::Num8,
-      InputKey::Num9,
-      InputKey::Num0,
-      InputKey::Enter,
-      InputKey::Escape,
-      InputKey::Backspace,
-      InputKey::Tab,
-      InputKey::Space,
-      InputKey::Minus,
-      InputKey::Equal,
-      InputKey::BracketLeft,
-      InputKey::BracketRight,
-      InputKey::Backslash,
-      InputKey::Semicolon,
-      InputKey::Quote,
-      InputKey::Backquote,
-      InputKey::Comma,
-      InputKey::Period,
-      InputKey::Slash,
-      InputKey::CapsLock,
-      InputKey::F1,
-      InputKey::F2,
-      InputKey::F3,
-      InputKey::F4,
-      InputKey::F5,
-      InputKey::F6,
-      InputKey::F7,
-      InputKey::F8,
-      InputKey::F9,
-      InputKey::F10,
-      InputKey::F11,
-      InputKey::F12,
-      InputKey::PrintScreen,
-      InputKey::ScrollLock,
-      InputKey::Pause,
-      InputKey::Insert,
-      InputKey::Home,
-      InputKey::PageUp,
-      InputKey::Delete,
-      InputKey::End,
-      InputKey::PageDown,
-      InputKey::ArrowRight,
-      InputKey::ArrowLeft,
-      InputKey::ArrowDown,
-      InputKey::ArrowUp,
-      InputKey::NumLock,
-      InputKey::NumpadDivide,
-      InputKey::NumpadMultiply,
-      InputKey::NumpadSubtract,
-      InputKey::NumpadAdd,
-      InputKey::NumpadEnter,
-      InputKey::Numpad1,
-      InputKey::Numpad2,
-      InputKey::Numpad3,
-      InputKey::Numpad4,
-      InputKey::Numpad5,
-      InputKey::Numpad6,
-      InputKey::Numpad7,
-      InputKey::Numpad8,
-      InputKey::Numpad9,
-      InputKey::Numpad0,
-      InputKey::NumpadDecimal,
-      InputKey::IntlBackslash,
-      InputKey::ContextMenu,
-      InputKey::IntlRo,
-      InputKey::KanaMode,
-      InputKey::IntlYen,
-      InputKey::Convert,
-      InputKey::NonConvert,
-      InputKey::Lang1,
-      InputKey::Lang2,
-      InputKey::ControlLeft,
-      InputKey::ShiftLeft,
-      InputKey::AltLeft,
-      InputKey::MetaLeft,
-      InputKey::ControlRight,
-      InputKey::ShiftRight,
-      InputKey::AltRight,
-      InputKey::MetaRight
-    )
-  }
-
-  pub fn is(self, other: InputKey) -> Bool { self.hid() == other.hid() }
+    pub fn is(self, other: InputKey) -> Bool { self.hid() == other.hid() }
 }

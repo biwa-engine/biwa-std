@@ -22,24 +22,24 @@ import package::game::backlog::BacklogEntry;
 
 // 1 つのセーブ。`WindowHandle::load_scene_page(Some(save))` でロードし、`Game::load` でゲームを作る。
 pub struct SaveData {
-  file: SaveFile,
+    file: SaveFile,
 }
 
 impl SaveData {
-  pub(package) fn new(file: SaveFile) -> Self {
-    Self { file = file }
-  }
+    pub(package) fn new(file: SaveFile) -> Self {
+        Self { file = file }
+    }
 
-  pub(package) fn file(self) -> SaveFile {
-    self.file
-  }
+    pub(package) fn file(self) -> SaveFile {
+        self.file
+    }
 
-  // セーブしたチェックポイントの記録 (スロットの見出しに使う)。選択肢で待っていたなら、その選択肢の文字も入る。
-  //
-  // 見出しの見せ方 (選択肢をどう書くか・長い本文をどこで切るか) はゲームの UI が決める。
-  pub fn checkpoint_record(self) -> CheckpointRecord {
-    self.file.checkpoint_record()
-  }
+    // セーブしたチェックポイントの記録 (スロットの見出しに使う)。選択肢で待っていたなら、その選択肢の文字も入る。
+    //
+    // 見出しの見せ方 (選択肢をどう書くか・長い本文をどこで切るか) はゲームの UI が決める。
+    pub fn checkpoint_record(self) -> CheckpointRecord {
+        self.file.checkpoint_record()
+    }
 }
 
 // チェックポイント (`>>` と `#select`) の記録。セーブの見出し (`SaveData::checkpoint_record`) と
@@ -48,114 +48,114 @@ impl SaveData {
 // 見せ方 (選択肢をどう書くか・長い本文をどこで切るか・言語) はゲームの UI が決める。std は固定の文字を足さない。
 [[serialize]]
 pub enum CheckpointRecord {
-  // `>>`。`message` はそのチェックポイントまでの本文。
-  Normal {
-    message: String,
-  },
-  // `#select`。
-  Selection {
-    // 選択肢の直前の本文 (問いの文)。`#select` の前が `>>` で終わっていれば無い。
-    message: Option[String],
-    // 選択肢ごとの文字 (`Selector::description`)。文字で表せない選択肢は None。
-    selections: Vec[Option[String]],
-    // 選んだ番号 (0 から)。選択肢で待っているところのセーブでは None (バックログでは必ず Some)。
-    chosen: Option[Uint],
-  },
+    // `>>`。`message` はそのチェックポイントまでの本文。
+    Normal {
+        message: String,
+    },
+    // `#select`。
+    Selection {
+        // 選択肢の直前の本文 (問いの文)。`#select` の前が `>>` で終わっていれば無い。
+        message: Option[String],
+        // 選択肢ごとの文字 (`Selector::description`)。文字で表せない選択肢は None。
+        selections: Vec[Option[String]],
+        // 選んだ番号 (0 から)。選択肢で待っているところのセーブでは None (バックログでは必ず Some)。
+        chosen: Option[Uint],
+    },
 }
 
 // セーブのスロット。スロットは id (任意の文字列) で区別し、それぞれファイル 1 つになる。
 pub struct SaveSlots {
-  window: WindowHandle,
+    window: WindowHandle,
 }
 
 impl SaveSlots {
-  pub(package) fn new(window: WindowHandle) -> Self {
-    Self { window = window }
-  }
-
-  // 実行中のゲームの、今待っているところを `id` のスロットにセーブする (上書きする)。
-  // ゲームの外では何もしない。
-  pub fn save_on_id(self, id: String) {
-    match self.window.session().snapshot() {
-      Some(file) => { journal::write_save(id, file); },
-      None => {},
+    pub(package) fn new(window: WindowHandle) -> Self {
+        Self { window = window }
     }
-  }
 
-  // `id` のスロットのセーブ。無い・読めないなら None。
-  pub fn get_by_id(self, id: String) -> Option[SaveData] {
-    match journal::read_save(id) {
-      Some(file) => Some(SaveData::new(file)),
-      None => None,
+    // 実行中のゲームの、今待っているところを `id` のスロットにセーブする (上書きする)。
+    // ゲームの外では何もしない。
+    pub fn save_on_id(self, id: String) {
+        match self.window.session().snapshot() {
+            Some(file) => { journal::write_save(id, file); },
+            None => {},
+        }
     }
-  }
+
+    // `id` のスロットのセーブ。無い・読めないなら None。
+    pub fn get_by_id(self, id: String) -> Option[SaveData] {
+        match journal::read_save(id) {
+            Some(file) => Some(SaveData::new(file)),
+            None => None,
+        }
+    }
 }
 
 // 実行中のゲーム (`Game::exec` の間)。セーブはここから今のジャーナルを引く。`S` に依らない。
 pub(package) struct Session {
-  running: Bool,
-  name: String,
-  // 今の葉の scene を実行しているゲームのジャーナル (ドライバが葉を始めるたびに付け替える)。
-  journal: Option[Journal],
-  // 根の scene の葉の id の列 (セーブに書き、ロードで確かめる)。
-  root: Vec[String],
+    running: Bool,
+    name: String,
+    // 今の葉の scene を実行しているゲームのジャーナル (ドライバが葉を始めるたびに付け替える)。
+    journal: Option[Journal],
+    // 根の scene の葉の id の列 (セーブに書き、ロードで確かめる)。
+    root: Vec[String],
 }
 
 impl Session {
-  pub(package) fn new() -> Self {
-    Self { running = FALSE, name = "", journal = None, root = Vec::new() }
-  }
-
-  pub(package) fn is_running(self) -> Bool {
-    self.running
-  }
-
-  pub(package) fn begin(self, name: String, root: Vec[String]) {
-    self.running = TRUE;
-    self.name = name;
-    self.journal = None;
-    self.root = root;
-  }
-
-  pub(package) fn attach(self, name: String, journal: Journal) {
-    self.name = name;
-    self.journal = Some(journal);
-  }
-
-  // ゲームが終わった。早送りの途中なら止める。
-  pub(package) fn end(self) {
-    match self.journal {
-      Some(j) => { j.finish_replay(); },
-      None => {},
+    pub(package) fn new() -> Self {
+        Self { running = FALSE, name = "", journal = None, root = Vec::new() }
     }
-    self.running = FALSE;
-    self.journal = None;
-  }
 
-  pub(package) fn root(self) -> Vec[String] {
-    self.root
-  }
-
-  // 今のバックログ (`Backlog::entries`)。ゲームの外では空。
-  pub(package) fn backlog_entries(self) -> Vec[BacklogEntry] {
-    if self.running {
-      match self.journal {
-        Some(j) => j.backlog_entries(self.name, self.root),
-        None => Vec::new(),
-      }
-    } else {
-      Vec::new()
+    pub(package) fn is_running(self) -> Bool {
+        self.running
     }
-  }
 
-  pub(package) fn snapshot(self) -> Option[SaveFile] {
-    if self.running {
-      match self.journal {
-        Some(j) => j.snapshot(self.name, self.root),
-        None => None,
-      }
-    } else {
-      None
+    pub(package) fn begin(self, name: String, root: Vec[String]) {
+        self.running = TRUE;
+        self.name = name;
+        self.journal = None;
+        self.root = root;
     }
-  }
+
+    pub(package) fn attach(self, name: String, journal: Journal) {
+        self.name = name;
+        self.journal = Some(journal);
+    }
+
+    // ゲームが終わった。早送りの途中なら止める。
+    pub(package) fn end(self) {
+        match self.journal {
+            Some(j) => { j.finish_replay(); },
+            None => {},
+        }
+        self.running = FALSE;
+        self.journal = None;
+    }
+
+    pub(package) fn root(self) -> Vec[String] {
+        self.root
+    }
+
+    // 今のバックログ (`Backlog::entries`)。ゲームの外では空。
+    pub(package) fn backlog_entries(self) -> Vec[BacklogEntry] {
+        if self.running {
+            match self.journal {
+                Some(j) => j.backlog_entries(self.name, self.root),
+                None => Vec::new(),
+            }
+        } else {
+            Vec::new()
+        }
+    }
+
+    pub(package) fn snapshot(self) -> Option[SaveFile] {
+        if self.running {
+            match self.journal {
+                Some(j) => j.snapshot(self.name, self.root),
+                None => None,
+            }
+        } else {
+            None
+        }
+    }
 }

@@ -28,175 +28,175 @@ import package::game::timeline::TimelineSync;
 import package::game::runtime;
 
 impl[P] Character[P] {
-  // ボイスを鳴らす。同じキャラの前のボイスは止める (違うキャラのボイスは重なってよい)。
-  // ボイスはラウドネス正規化をする。`>>` で止まるかはプレイヤーの設定 (`voice_continues`) で決まる。
-  pub fn voice(self, path: String) -> Self {
-    self.voice_bus.queue_stop_all(Duration::ms(0));
-    let playback = SoundPlayback::new(SoundRepetition::Count(1), Duration::ms(0), None, Loudness::Normalize);
-    self.voice_bus.queue_play(Sound::file(path), playback);
-    runtime::timeline::timeline_fire(TimelineSync::Free);
-    self
-  }
-
-  // このキャラのボイスの音量 (バスの音量)。
-  pub fn set_voice_volume(self, v: Volume) {
-    self.voice_bus.set_volume(v);
-  }
-
-  // **暫定**: `Game` を受け取るが、保持するのはWindow の寿命のものの束 (`WindowHandle`) だけである
-  // (`Character.window` のコメント参照)。
-  pub fn new[S](
-    game: Game[S],
-    name: String,
-    display_name: String,
-    props: P,
-    default_visual: Image,
-    default_face: Image,
-  ) -> Self {
-    Self {
-      name = name,
-      display_name = display_name,
-      props = props,
-      default_visual = default_visual,
-      default_face = default_face,
-      current_visual = None,
-      current_face = None,
-      current_position = None,
-      voice_bus = Bus::under(game.window.sound().buses().voice()),
-      window = game.window,
+    // ボイスを鳴らす。同じキャラの前のボイスは止める (違うキャラのボイスは重なってよい)。
+    // ボイスはラウドネス正規化をする。`>>` で止まるかはプレイヤーの設定 (`voice_continues`) で決まる。
+    pub fn voice(self, path: String) -> Self {
+        self.voice_bus.queue_stop_all(Duration::ms(0));
+        let playback = SoundPlayback::new(SoundRepetition::Count(1), Duration::ms(0), None, Loudness::Normalize);
+        self.voice_bus.queue_play(Sound::file(path), playback);
+        runtime::timeline::timeline_fire(TimelineSync::Free);
+        self
     }
-  }
 
-  // 描画の出力先。
-  fn canvas(self) -> CanvasHandle {
-    self.window.canvas()
-  }
+    // このキャラのボイスの音量 (バスの音量)。
+    pub fn set_voice_volume(self, v: Volume) {
+        self.voice_bus.set_volume(v);
+    }
 
-  fn is_on_screen(self) -> Bool {
-    self.current_visual.is_some()
-  }
+    // **暫定**: `Game` を受け取るが、保持するのはWindow の寿命のものの束 (`WindowHandle`) だけである
+    // (`Character.window` のコメント参照)。
+    pub fn new[S](
+        game: Game[S],
+        name: String,
+        display_name: String,
+        props: P,
+        default_visual: Image,
+        default_face: Image,
+    ) -> Self {
+        Self {
+            name = name,
+            display_name = display_name,
+            props = props,
+            default_visual = default_visual,
+            default_face = default_face,
+            current_visual = None,
+            current_face = None,
+            current_position = None,
+            voice_bus = Bus::under(game.window.sound().buses().voice()),
+            window = game.window,
+        }
+    }
 
-  // 画面上に登場する。
-  //
-  // 座標・大きさは canvas の範囲が -50.0 から 50.0 になる単位 (`std::game::canvas`)。
-  // `w` / `h` の片方だけ Auto なら画像の縦横比を保つように、両方 Auto なら画像の元の大きさ (px)。
-  // 透明 (alpha = 0) で出しておいて遷移で現す、という使い方をする。
-  pub fn appear(self, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha) -> Self {
-    self.current_visual =
-      Some(self.canvas().show(self.default_visual, z_index, x, y, w, h, alpha));
-    self.current_position = Some(Position::new(x, y));
+    // 描画の出力先。
+    fn canvas(self) -> CanvasHandle {
+        self.window.canvas()
+    }
 
-    self
-  }
+    fn is_on_screen(self) -> Bool {
+        self.current_visual.is_some()
+    }
 
-  // 画面上から消える。
-  pub fn disappear(self, after: Duration) -> Self {
-    match self.current_visual {
-      Some(visual) => {
-        visual.delete(after);
-        self.current_visual = None;
-        self.current_position = None;
+    // 画面上に登場する。
+    //
+    // 座標・大きさは canvas の範囲が -50.0 から 50.0 になる単位 (`std::game::canvas`)。
+    // `w` / `h` の片方だけ Auto なら画像の縦横比を保つように、両方 Auto なら画像の元の大きさ (px)。
+    // 透明 (alpha = 0) で出しておいて遷移で現す、という使い方をする。
+    pub fn appear(self, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha) -> Self {
+        self.current_visual =
+            Some(self.canvas().show(self.default_visual, z_index, x, y, w, h, alpha));
+        self.current_position = Some(Position::new(x, y));
 
         self
-      },
-      None => self,
     }
-  }
 
-  // 立ち絵を差し替える。
-  //
-  // 動いている画像の「今の位置」はエンジンからは取れない。
-  // 代わりに std が積んだ遷移の目標値 (= アニメーション後の値) を覚えているので、
-  // そこへ新しい画像を出してから古いものを消す。
-  // 走っている遷移の途中で呼ぶと、その遷移の行き先に飛ぶことになる。
-  pub fn change_visual(self, visual: Image) -> Self {
-    match self.current_visual {
-      Some(old) => {
-        let fresh = CanvasObject::create(
-          visual, old.canvas(), old.parent(), old.z_index(), old.x(), old.y(), old.w(), old.h(), old.alpha());
-        old.delete(Duration::ms(0));
-        self.current_visual = Some(fresh);
-        self.default_visual = visual;
+    // 画面上から消える。
+    pub fn disappear(self, after: Duration) -> Self {
+        match self.current_visual {
+            Some(visual) => {
+                visual.delete(after);
+                self.current_visual = None;
+                self.current_position = None;
 
-        self
-      },
-      None => self,
+                self
+            },
+            None => self,
+        }
     }
-  }
 
-  // --- チェーンの入口 ---
-  //
-  // まだ画面に出ていなければ、チェーンは何もしない (登場前に遷移を書いても落ちずに無視される)。
+    // 立ち絵を差し替える。
+    //
+    // 動いている画像の「今の位置」はエンジンからは取れない。
+    // 代わりに std が積んだ遷移の目標値 (= アニメーション後の値) を覚えているので、
+    // そこへ新しい画像を出してから古いものを消す。
+    // 走っている遷移の途中で呼ぶと、その遷移の行き先に飛ぶことになる。
+    pub fn change_visual(self, visual: Image) -> Self {
+        match self.current_visual {
+            Some(old) => {
+                let fresh = CanvasObject::create(
+                    visual, old.canvas(), old.parent(), old.z_index(), old.x(), old.y(), old.w(), old.h(), old.alpha());
+                old.delete(Duration::ms(0));
+                self.current_visual = Some(fresh);
+                self.default_visual = visual;
 
-  pub fn and(self) -> CharacterBatchChain[P] {
-    CharacterBatchChain {
-      chara = self,
-      inner = match self.current_visual {
-        Some(visual) => Some(visual.and()),
-        None => None,
-      },
+                self
+            },
+            None => self,
+        }
     }
-  }
 
-  pub fn x_then(self) -> CharacterParamXChain[P] {
-    CharacterParamXChain::new(self, match self.current_visual {
-      Some(visual) => Some(visual.x_then()),
-      None => None,
-    })
-  }
+    // --- チェーンの入口 ---
+    //
+    // まだ画面に出ていなければ、チェーンは何もしない (登場前に遷移を書いても落ちずに無視される)。
 
-  pub fn y_then(self) -> CharacterParamYChain[P] {
-    CharacterParamYChain::new(self, match self.current_visual {
-      Some(visual) => Some(visual.y_then()),
-      None => None,
-    })
-  }
+    pub fn and(self) -> CharacterBatchChain[P] {
+        CharacterBatchChain {
+            chara = self,
+            inner = match self.current_visual {
+                Some(visual) => Some(visual.and()),
+                None => None,
+            },
+        }
+    }
 
-  pub fn w_then(self) -> CharacterParamWChain[P] {
-    CharacterParamWChain::new(self, match self.current_visual {
-      Some(visual) => Some(visual.w_then()),
-      None => None,
-    })
-  }
+    pub fn x_then(self) -> CharacterParamXChain[P] {
+        CharacterParamXChain::new(self, match self.current_visual {
+            Some(visual) => Some(visual.x_then()),
+            None => None,
+        })
+    }
 
-  pub fn h_then(self) -> CharacterParamHChain[P] {
-    CharacterParamHChain::new(self, match self.current_visual {
-      Some(visual) => Some(visual.h_then()),
-      None => None,
-    })
-  }
+    pub fn y_then(self) -> CharacterParamYChain[P] {
+        CharacterParamYChain::new(self, match self.current_visual {
+            Some(visual) => Some(visual.y_then()),
+            None => None,
+        })
+    }
 
-  pub fn alpha_then(self) -> CharacterParamAlphaChain[P] {
-    CharacterParamAlphaChain::new(self, match self.current_visual {
-      Some(visual) => Some(visual.alpha_then()),
-      None => None,
-    })
-  }
+    pub fn w_then(self) -> CharacterParamWChain[P] {
+        CharacterParamWChain::new(self, match self.current_visual {
+            Some(visual) => Some(visual.w_then()),
+            None => None,
+        })
+    }
 
-  pub fn theta_then(self) -> CharacterParamThetaChain[P] {
-    CharacterParamThetaChain::new(self, match self.current_visual {
-      Some(visual) => Some(visual.theta_then()),
-      None => None,
-    })
-  }
+    pub fn h_then(self) -> CharacterParamHChain[P] {
+        CharacterParamHChain::new(self, match self.current_visual {
+            Some(visual) => Some(visual.h_then()),
+            None => None,
+        })
+    }
 
-  // --- 1 つだけ動かす近道 ---
+    pub fn alpha_then(self) -> CharacterParamAlphaChain[P] {
+        CharacterParamAlphaChain::new(self, match self.current_visual {
+            Some(visual) => Some(visual.alpha_then()),
+            None => None,
+        })
+    }
 
-  pub fn x_move(self, x: Cx, duration: Duration) -> Self {
-    self.x_then().linear_then(x, duration).animate()
-  }
+    pub fn theta_then(self) -> CharacterParamThetaChain[P] {
+        CharacterParamThetaChain::new(self, match self.current_visual {
+            Some(visual) => Some(visual.theta_then()),
+            None => None,
+        })
+    }
 
-  pub fn x_easeout(self, x: Cx, duration: Duration) -> Self {
-    self.x_then().easeout_then(x, duration).animate()
-  }
+    // --- 1 つだけ動かす近道 ---
 
-  pub fn fade_in(self, duration: Duration) -> Self {
-    self.alpha_then().linear_then(Alpha::opaque(), duration).animate()
-  }
+    pub fn x_move(self, x: Cx, duration: Duration) -> Self {
+        self.x_then().linear_then(x, duration).animate()
+    }
 
-  pub fn fade_out(self, duration: Duration) -> Self {
-    self.alpha_then().linear_then(Alpha::transparent(), duration).animate()
-  }
+    pub fn x_easeout(self, x: Cx, duration: Duration) -> Self {
+        self.x_then().easeout_then(x, duration).animate()
+    }
+
+    pub fn fade_in(self, duration: Duration) -> Self {
+        self.alpha_then().linear_then(Alpha::opaque(), duration).animate()
+    }
+
+    pub fn fade_out(self, duration: Duration) -> Self {
+        self.alpha_then().linear_then(Alpha::transparent(), duration).animate()
+    }
 }
 
 // --- Character 用のチェーン -------------------------------------------------
@@ -207,151 +207,151 @@ impl[P] Character[P] {
 
 // 戻り値で返るためpub
 pub struct CharacterBatchChain[P] {
-  chara: Character[P],
-  inner: Option[ObjectBatchChain],
+    chara: Character[P],
+    inner: Option[ObjectBatchChain],
 }
 
 impl[P] CharacterBatchChain[P] {
-  pub fn x_move_and(self, x: Cx) -> Self {
-    match self.inner {
-      Some(inner) => { inner.x_move_and(x); },
-      None => {},
+    pub fn x_move_and(self, x: Cx) -> Self {
+        match self.inner {
+            Some(inner) => { inner.x_move_and(x); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn y_move_and(self, y: Cy) -> Self {
-    match self.inner {
-      Some(inner) => { inner.y_move_and(y); },
-      None => {},
+    pub fn y_move_and(self, y: Cy) -> Self {
+        match self.inner {
+            Some(inner) => { inner.y_move_and(y); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn x_easein_and(self, x: Cx) -> Self {
-    match self.inner {
-      Some(inner) => { inner.x_easein_and(x); },
-      None => {},
+    pub fn x_easein_and(self, x: Cx) -> Self {
+        match self.inner {
+            Some(inner) => { inner.x_easein_and(x); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn x_easeout_and(self, x: Cx) -> Self {
-    match self.inner {
-      Some(inner) => { inner.x_easeout_and(x); },
-      None => {},
+    pub fn x_easeout_and(self, x: Cx) -> Self {
+        match self.inner {
+            Some(inner) => { inner.x_easeout_and(x); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn y_easein_and(self, y: Cy) -> Self {
-    match self.inner {
-      Some(inner) => { inner.y_easein_and(y); },
-      None => {},
+    pub fn y_easein_and(self, y: Cy) -> Self {
+        match self.inner {
+            Some(inner) => { inner.y_easein_and(y); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn y_easeout_and(self, y: Cy) -> Self {
-    match self.inner {
-      Some(inner) => { inner.y_easeout_and(y); },
-      None => {},
+    pub fn y_easeout_and(self, y: Cy) -> Self {
+        match self.inner {
+            Some(inner) => { inner.y_easeout_and(y); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn w_resize_and(self, w: Cw) -> Self {
-    match self.inner {
-      Some(inner) => { inner.w_resize_and(w); },
-      None => {},
+    pub fn w_resize_and(self, w: Cw) -> Self {
+        match self.inner {
+            Some(inner) => { inner.w_resize_and(w); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn h_resize_and(self, h: Ch) -> Self {
-    match self.inner {
-      Some(inner) => { inner.h_resize_and(h); },
-      None => {},
+    pub fn h_resize_and(self, h: Ch) -> Self {
+        match self.inner {
+            Some(inner) => { inner.h_resize_and(h); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn fade_to_and(self, alpha: Alpha) -> Self {
-    match self.inner {
-      Some(inner) => { inner.fade_to_and(alpha); },
-      None => {},
+    pub fn fade_to_and(self, alpha: Alpha) -> Self {
+        match self.inner {
+            Some(inner) => { inner.fade_to_and(alpha); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn be_visible_and(self) -> Self {
-    match self.inner {
-      Some(inner) => { inner.be_visible_and(); },
-      None => {},
+    pub fn be_visible_and(self) -> Self {
+        match self.inner {
+            Some(inner) => { inner.be_visible_and(); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn be_invisible_and(self) -> Self {
-    match self.inner {
-      Some(inner) => { inner.be_invisible_and(); },
-      None => {},
+    pub fn be_invisible_and(self) -> Self {
+        match self.inner {
+            Some(inner) => { inner.be_invisible_and(); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn rotate_and(self, theta: Theta) -> Self {
-    match self.inner {
-      Some(inner) => { inner.rotate_and(theta); },
-      None => {},
+    pub fn rotate_and(self, theta: Theta) -> Self {
+        match self.inner {
+            Some(inner) => { inner.rotate_and(theta); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn x_sin_and(self, amplitude: Cw, period: Duration) -> Self {
-    match self.inner {
-      Some(inner) => { inner.x_sin_and(amplitude, period); },
-      None => {},
+    pub fn x_sin_and(self, amplitude: Cw, period: Duration) -> Self {
+        match self.inner {
+            Some(inner) => { inner.x_sin_and(amplitude, period); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn y_sin_and(self, amplitude: Ch, period: Duration) -> Self {
-    match self.inner {
-      Some(inner) => { inner.y_sin_and(amplitude, period); },
-      None => {},
+    pub fn y_sin_and(self, amplitude: Ch, period: Duration) -> Self {
+        match self.inner {
+            Some(inner) => { inner.y_sin_and(amplitude, period); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn theta_sin_and(self, amplitude: Theta, period: Duration) -> Self {
-    match self.inner {
-      Some(inner) => { inner.theta_sin_and(amplitude, period); },
-      None => {},
+    pub fn theta_sin_and(self, amplitude: Theta, period: Duration) -> Self {
+        match self.inner {
+            Some(inner) => { inner.theta_sin_and(amplitude, period); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn animate_for(self, duration: Duration) -> Character[P] {
-    match self.inner {
-      Some(inner) => { inner.animate_for(duration); },
-      None => {},
+    pub fn animate_for(self, duration: Duration) -> Character[P] {
+        match self.inner {
+            Some(inner) => { inner.animate_for(duration); },
+            None => {},
+        }
+        self.chara
     }
-    self.chara
-  }
 
-  pub fn animate_free_for(self, duration: Duration) -> Character[P] {
-    match self.inner {
-      Some(inner) => { inner.animate_free_for(duration); },
-      None => {},
+    pub fn animate_free_for(self, duration: Duration) -> Character[P] {
+        match self.inner {
+            Some(inner) => { inner.animate_free_for(duration); },
+            None => {},
+        }
+        self.chara
     }
-    self.chara
-  }
 }
 
 pub struct CharacterParamChain[P, V, D] {
-  chara: Character[P],
-  inner: Option[ObjectParamChain[V, D]],
+    chara: Character[P],
+    inner: Option[ObjectParamChain[V, D]],
 }
 
 pub type CharacterParamXChain[P] = CharacterParamChain[P, Cx, Cw];
@@ -362,190 +362,190 @@ pub type CharacterParamAlphaChain[P] = CharacterParamChain[P, Alpha, Alpha];
 pub type CharacterParamThetaChain[P] = CharacterParamChain[P, Theta, Theta];
 
 impl[P, V, D] CharacterParamChain[P, V, D] {
-  fn new(chara: Character[P], inner: Option[ObjectParamChain[V, D]]) -> Self {
-    Self { chara = chara, inner = inner }
-  }
-
-  pub fn linear_then(self, value: V, duration: Duration) -> Self {
-    match self.inner {
-      Some(inner) => { inner.linear_then(value, duration); },
-      None => {},
+    fn new(chara: Character[P], inner: Option[ObjectParamChain[V, D]]) -> Self {
+        Self { chara = chara, inner = inner }
     }
-    self
-  }
 
-  pub fn easein_then(self, value: V, duration: Duration) -> Self {
-    match self.inner {
-      Some(inner) => { inner.easein_then(value, duration); },
-      None => {},
+    pub fn linear_then(self, value: V, duration: Duration) -> Self {
+        match self.inner {
+            Some(inner) => { inner.linear_then(value, duration); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn easeout_then(self, value: V, duration: Duration) -> Self {
-    match self.inner {
-      Some(inner) => { inner.easeout_then(value, duration); },
-      None => {},
+    pub fn easein_then(self, value: V, duration: Duration) -> Self {
+        match self.inner {
+            Some(inner) => { inner.easein_then(value, duration); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn easeinout_then(self, value: V, duration: Duration) -> Self {
-    match self.inner {
-      Some(inner) => { inner.easeinout_then(value, duration); },
-      None => {},
+    pub fn easeout_then(self, value: V, duration: Duration) -> Self {
+        match self.inner {
+            Some(inner) => { inner.easeout_then(value, duration); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn easeoutin_then(self, value: V, duration: Duration) -> Self {
-    match self.inner {
-      Some(inner) => { inner.easeoutin_then(value, duration); },
-      None => {},
+    pub fn easeinout_then(self, value: V, duration: Duration) -> Self {
+        match self.inner {
+            Some(inner) => { inner.easeinout_then(value, duration); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn sin_then(self, amplitude: D, period: Duration, until: Duration) -> Self {
-    match self.inner {
-      Some(inner) => { inner.sin_then(amplitude, period, until); },
-      None => {},
+    pub fn easeoutin_then(self, value: V, duration: Duration) -> Self {
+        match self.inner {
+            Some(inner) => { inner.easeoutin_then(value, duration); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn sin_forever(self, amplitude: D, period: Duration) -> Self {
-    match self.inner {
-      Some(inner) => { inner.sin_forever(amplitude, period); },
-      None => {},
+    pub fn sin_then(self, amplitude: D, period: Duration, until: Duration) -> Self {
+        match self.inner {
+            Some(inner) => { inner.sin_then(amplitude, period, until); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  pub fn stop_then(self) -> Self {
-    match self.inner {
-      Some(inner) => { inner.stop_then(); },
-      None => {},
+    pub fn sin_forever(self, amplitude: D, period: Duration) -> Self {
+        match self.inner {
+            Some(inner) => { inner.sin_forever(amplitude, period); },
+            None => {},
+        }
+        self
     }
-    self
-  }
 
-  // 何もしない時間を置く (`ObjectParamChain::nothing_then`)。
-  pub fn nothing_then(self, duration: Duration) -> Self {
-    match self.inner {
-      Some(inner) => { inner.nothing_then(duration); },
-      None => {},
+    pub fn stop_then(self) -> Self {
+        match self.inner {
+            Some(inner) => { inner.stop_then(); },
+            None => {},
+        }
+        self
     }
-    self
-  }
+
+    // 何もしない時間を置く (`ObjectParamChain::nothing_then`)。
+    pub fn nothing_then(self, duration: Duration) -> Self {
+        match self.inner {
+            Some(inner) => { inner.nothing_then(duration); },
+            None => {},
+        }
+        self
+    }
 }
 
 // 発火はパラメータごとに書く (中身の `animate()` がパラメータごとに別の実装であるため)。
 
 impl[P] CharacterParamXChain[P] {
-  pub fn animate(self) -> Character[P] {
-    match self.inner {
-      Some(inner) => { inner.animate(); },
-      None => {},
+    pub fn animate(self) -> Character[P] {
+        match self.inner {
+            Some(inner) => { inner.animate(); },
+            None => {},
+        }
+        self.chara
     }
-    self.chara
-  }
 
-  pub fn animate_free(self) -> Character[P] {
-    match self.inner {
-      Some(inner) => { inner.animate_free(); },
-      None => {},
+    pub fn animate_free(self) -> Character[P] {
+        match self.inner {
+            Some(inner) => { inner.animate_free(); },
+            None => {},
+        }
+        self.chara
     }
-    self.chara
-  }
 }
 
 impl[P] CharacterParamYChain[P] {
-  pub fn animate(self) -> Character[P] {
-    match self.inner {
-      Some(inner) => { inner.animate(); },
-      None => {},
+    pub fn animate(self) -> Character[P] {
+        match self.inner {
+            Some(inner) => { inner.animate(); },
+            None => {},
+        }
+        self.chara
     }
-    self.chara
-  }
 
-  pub fn animate_free(self) -> Character[P] {
-    match self.inner {
-      Some(inner) => { inner.animate_free(); },
-      None => {},
+    pub fn animate_free(self) -> Character[P] {
+        match self.inner {
+            Some(inner) => { inner.animate_free(); },
+            None => {},
+        }
+        self.chara
     }
-    self.chara
-  }
 }
 
 impl[P] CharacterParamWChain[P] {
-  pub fn animate(self) -> Character[P] {
-    match self.inner {
-      Some(inner) => { inner.animate(); },
-      None => {},
+    pub fn animate(self) -> Character[P] {
+        match self.inner {
+            Some(inner) => { inner.animate(); },
+            None => {},
+        }
+        self.chara
     }
-    self.chara
-  }
 
-  pub fn animate_free(self) -> Character[P] {
-    match self.inner {
-      Some(inner) => { inner.animate_free(); },
-      None => {},
+    pub fn animate_free(self) -> Character[P] {
+        match self.inner {
+            Some(inner) => { inner.animate_free(); },
+            None => {},
+        }
+        self.chara
     }
-    self.chara
-  }
 }
 
 impl[P] CharacterParamHChain[P] {
-  pub fn animate(self) -> Character[P] {
-    match self.inner {
-      Some(inner) => { inner.animate(); },
-      None => {},
+    pub fn animate(self) -> Character[P] {
+        match self.inner {
+            Some(inner) => { inner.animate(); },
+            None => {},
+        }
+        self.chara
     }
-    self.chara
-  }
 
-  pub fn animate_free(self) -> Character[P] {
-    match self.inner {
-      Some(inner) => { inner.animate_free(); },
-      None => {},
+    pub fn animate_free(self) -> Character[P] {
+        match self.inner {
+            Some(inner) => { inner.animate_free(); },
+            None => {},
+        }
+        self.chara
     }
-    self.chara
-  }
 }
 
 impl[P] CharacterParamAlphaChain[P] {
-  pub fn animate(self) -> Character[P] {
-    match self.inner {
-      Some(inner) => { inner.animate(); },
-      None => {},
+    pub fn animate(self) -> Character[P] {
+        match self.inner {
+            Some(inner) => { inner.animate(); },
+            None => {},
+        }
+        self.chara
     }
-    self.chara
-  }
 
-  pub fn animate_free(self) -> Character[P] {
-    match self.inner {
-      Some(inner) => { inner.animate_free(); },
-      None => {},
+    pub fn animate_free(self) -> Character[P] {
+        match self.inner {
+            Some(inner) => { inner.animate_free(); },
+            None => {},
+        }
+        self.chara
     }
-    self.chara
-  }
 }
 
 impl[P] CharacterParamThetaChain[P] {
-  pub fn animate(self) -> Character[P] {
-    match self.inner {
-      Some(inner) => { inner.animate(); },
-      None => {},
+    pub fn animate(self) -> Character[P] {
+        match self.inner {
+            Some(inner) => { inner.animate(); },
+            None => {},
+        }
+        self.chara
     }
-    self.chara
-  }
 
-  pub fn animate_free(self) -> Character[P] {
-    match self.inner {
-      Some(inner) => { inner.animate_free(); },
-      None => {},
+    pub fn animate_free(self) -> Character[P] {
+        match self.inner {
+            Some(inner) => { inner.animate_free(); },
+            None => {},
+        }
+        self.chara
     }
-    self.chara
-  }
 }

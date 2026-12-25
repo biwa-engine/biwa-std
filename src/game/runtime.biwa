@@ -16,20 +16,20 @@ pub(package) mod fs;
 //
 // エンジンとの ABI は可能な限りこのモジュールに隠蔽し、
 // std の他のモジュールでは抽象化された状態で扱えるようにする
-// 
-// 
+//
+//
 // ## 呼び出し規則
-// 
+//
 // std の他のモジュールでは、このモジュール内で定義された関数の呼び出し時には、
 // syscallの薄いラッパそのものを呼び出していることが分かるように、
-// 
+//
 // runtime::foo()
-// 
+//
 // の形で呼び出す。
 // つまり、importするのはruntimeモジュール自体のみにする。
-// 
+//
 // ## 命名,定義規則
-// 
+//
 // - runtime から import するホスト関数: sys_foo_bar (fooはsubsystemの種類, barは具体の操作名)
 // - その呼び出しをするだけの薄いラッパ関数: 同名のsys_foo_bar, runtime::fooでprivateで定義
 // - さらにその呼び出しをしstdの型に持ち込むラッパ関数: foo_bar, runtime::fooでpub(package)で定義(mod runtimeがmod game内のprivateなので外から呼ばれることはない)
@@ -44,91 +44,91 @@ pub(package) mod fs;
 // 完了までブロックするか積んで即座に返るかはエンジンの都合である。
 [[native(arch="wasm")]]
 {{
-  ;; Message SubSystem。第一引数は出力先の MessageArea の ui_id。
-  (import "biwa:engine" "sys_message_push_text" (func $sys_message_push_text (param i32 i32 i32 f32 i32 f32 i32 i32 i32 i32 i32 i32 i32)))
-  (import "biwa:engine" "sys_message_flush" (func $sys_message_flush (param i32)))
-  (import "biwa:engine" "sys_message_clear" (func $sys_message_clear (param i32)))
+    ;; Message SubSystem。第一引数は出力先の MessageArea の ui_id。
+    (import "biwa:engine" "sys_message_push_text" (func $sys_message_push_text (param i32 i32 i32 f32 i32 f32 i32 i32 i32 i32 i32 i32 i32)))
+    (import "biwa:engine" "sys_message_flush" (func $sys_message_flush (param i32)))
+    (import "biwa:engine" "sys_message_clear" (func $sys_message_clear (param i32)))
   
-  ;; Timeline。演出 (canvas と音) の発火と待ち、エンジン時計の上の sleep、クリック待ち。
-  (import "biwa:engine" "sys_timeline_fire" (func $sys_timeline_fire (param i32)))
-  ;; イベントを (kind, a, b, x, y) で返す (`docs/events.md`)。
-  (import "biwa:engine" "sys_timeline_wait_event" (func $sys_timeline_wait_event (param i32 i32) (result i32 i32 i32 f32 f32)))
-  (import "biwa:engine" "sys_timeline_complete_synced" (func $sys_timeline_complete_synced (result i32)))
-  (import "biwa:engine" "sys_timeline_has_synced" (func $sys_timeline_has_synced (result i32)))
-  (import "biwa:engine" "sys_message_reveal_all" (func $sys_message_reveal_all (param i32) (result i32)))
-  (import "biwa:engine" "sys_message_is_revealing" (func $sys_message_is_revealing (param i32) (result i32)))
-  (import "biwa:engine" "sys_timeline_set_skip" (func $sys_timeline_set_skip (param i32)))
+    ;; Timeline。演出 (canvas と音) の発火と待ち、エンジン時計の上の sleep、クリック待ち。
+    (import "biwa:engine" "sys_timeline_fire" (func $sys_timeline_fire (param i32)))
+    ;; イベントを (kind, a, b, x, y) で返す (`docs/events.md`)。
+    (import "biwa:engine" "sys_timeline_wait_event" (func $sys_timeline_wait_event (param i32 i32) (result i32 i32 i32 f32 f32)))
+    (import "biwa:engine" "sys_timeline_complete_synced" (func $sys_timeline_complete_synced (result i32)))
+    (import "biwa:engine" "sys_timeline_has_synced" (func $sys_timeline_has_synced (result i32)))
+    (import "biwa:engine" "sys_message_reveal_all" (func $sys_message_reveal_all (param i32) (result i32)))
+    (import "biwa:engine" "sys_message_is_revealing" (func $sys_message_is_revealing (param i32) (result i32)))
+    (import "biwa:engine" "sys_timeline_set_skip" (func $sys_timeline_set_skip (param i32)))
 
-  ;; Canvas API (ABI 12)。第一引数は出力先の Canvas の ui_id。
-  ;; 座標・大きさ・alpha・theta は f32 (座標と大きさは canvas の範囲が -50.0..50.0 の単位)。parent はグループの id (0 は無し)。
-  (import "biwa:engine" "sys_canvas_object_create" (func $sys_canvas_object_create (param i32 i32 i32 i32 i32 f32 f32 f32 f32 f32 f32) (result i32)))
-  (import "biwa:engine" "sys_canvas_color_create" (func $sys_canvas_color_create (param i32 i32 i32 f32 f32 f32 f32 f32 f32 i32) (result i32)))
-  (import "biwa:engine" "sys_canvas_group_create" (func $sys_canvas_group_create (param i32 i32 i32 f32 f32 f32 f32) (result i32)))
-  (import "biwa:engine" "sys_canvas_object_set_blend" (func $sys_canvas_object_set_blend (param i32 i32)))
-  (import "biwa:engine" "sys_canvas_object_delete" (func $sys_canvas_object_delete (param i32 i32)))
-  (import "biwa:engine" "sys_canvas_clear" (func $sys_canvas_clear (param i32)))
-  ;; アニメーション: 式を作る (番号を返す)・命令を積む (op, 定数)・オブジェクトのパラメータに積む (ハンドルを返す)・止める。
-  (import "biwa:engine" "sys_canvas_animation_create_expression" (func $sys_canvas_animation_create_expression (result i32)))
-  (import "biwa:engine" "sys_canvas_animation_push_expression" (func $sys_canvas_animation_push_expression (param i32 i32 f32)))
-  (import "biwa:engine" "sys_canvas_animation_attach" (func $sys_canvas_animation_attach (param i32 i32 i32 i32 i32 i32 i32) (result i32)))
-  (import "biwa:engine" "sys_canvas_animation_detach" (func $sys_canvas_animation_detach (param i32)))
-  ;; 転換: 今の canvas を写し取る・次の発火で始める転換を積む (ルール画像のパスは (ptr, len))。
-  (import "biwa:engine" "sys_canvas_transition_freeze" (func $sys_canvas_transition_freeze (param i32)))
-  (import "biwa:engine" "sys_canvas_transition_add" (func $sys_canvas_transition_add (param i32 i32 i32 i32 f32 i32)))
+    ;; Canvas API (ABI 12)。第一引数は出力先の Canvas の ui_id。
+    ;; 座標・大きさ・alpha・theta は f32 (座標と大きさは canvas の範囲が -50.0..50.0 の単位)。parent はグループの id (0 は無し)。
+    (import "biwa:engine" "sys_canvas_object_create" (func $sys_canvas_object_create (param i32 i32 i32 i32 i32 f32 f32 f32 f32 f32 f32) (result i32)))
+    (import "biwa:engine" "sys_canvas_color_create" (func $sys_canvas_color_create (param i32 i32 i32 f32 f32 f32 f32 f32 f32 i32) (result i32)))
+    (import "biwa:engine" "sys_canvas_group_create" (func $sys_canvas_group_create (param i32 i32 i32 f32 f32 f32 f32) (result i32)))
+    (import "biwa:engine" "sys_canvas_object_set_blend" (func $sys_canvas_object_set_blend (param i32 i32)))
+    (import "biwa:engine" "sys_canvas_object_delete" (func $sys_canvas_object_delete (param i32 i32)))
+    (import "biwa:engine" "sys_canvas_clear" (func $sys_canvas_clear (param i32)))
+    ;; アニメーション: 式を作る (番号を返す)・命令を積む (op, 定数)・オブジェクトのパラメータに積む (ハンドルを返す)・止める。
+    (import "biwa:engine" "sys_canvas_animation_create_expression" (func $sys_canvas_animation_create_expression (result i32)))
+    (import "biwa:engine" "sys_canvas_animation_push_expression" (func $sys_canvas_animation_push_expression (param i32 i32 f32)))
+    (import "biwa:engine" "sys_canvas_animation_attach" (func $sys_canvas_animation_attach (param i32 i32 i32 i32 i32 i32 i32) (result i32)))
+    (import "biwa:engine" "sys_canvas_animation_detach" (func $sys_canvas_animation_detach (param i32)))
+    ;; 転換: 今の canvas を写し取る・次の発火で始める転換を積む (ルール画像のパスは (ptr, len))。
+    (import "biwa:engine" "sys_canvas_transition_freeze" (func $sys_canvas_transition_freeze (param i32)))
+    (import "biwa:engine" "sys_canvas_transition_add" (func $sys_canvas_transition_add (param i32 i32 i32 i32 f32 i32)))
 
-  ;; UI Element (docs/ui-api.md)。kind の番号は engine の `api/ui.ts` が正。
-  (import "biwa:engine" "sys_ui_create" (func $sys_ui_create (param i32) (result i32)))
-  ;; (ui, state, kind, u1, u2, u3, u4, i1, i2, f)。文字列の property は (ptr, len) を u1 / u2 に入れる (ABI 10)。
-  (import "biwa:engine" "sys_ui_set_property" (func $sys_ui_set_property (param i32 i32 i32 i32 i32 i32 i32 i32 i32 f32)))
-  ;; std が持つ状態 (focus・disabled・checked) を付け外しする (ABI 10)。
-  (import "biwa:engine" "sys_ui_set_state" (func $sys_ui_set_state (param i32 i32 i32)))
-  (import "biwa:engine" "sys_ui_push_child" (func $sys_ui_push_child (param i32 i32)))
-  ;; Element を子孫ごと木から外して捨てる (ABI 9)。
-  (import "biwa:engine" "sys_ui_delete" (func $sys_ui_delete (param i32)))
+    ;; UI Element (docs/ui-api.md)。kind の番号は engine の `api/ui.ts` が正。
+    (import "biwa:engine" "sys_ui_create" (func $sys_ui_create (param i32) (result i32)))
+    ;; (ui, state, kind, u1, u2, u3, u4, i1, i2, f)。文字列の property は (ptr, len) を u1 / u2 に入れる (ABI 10)。
+    (import "biwa:engine" "sys_ui_set_property" (func $sys_ui_set_property (param i32 i32 i32 i32 i32 i32 i32 i32 i32 f32)))
+    ;; std が持つ状態 (focus・disabled・checked) を付け外しする (ABI 10)。
+    (import "biwa:engine" "sys_ui_set_state" (func $sys_ui_set_state (param i32 i32 i32)))
+    (import "biwa:engine" "sys_ui_push_child" (func $sys_ui_push_child (param i32 i32)))
+    ;; Element を子孫ごと木から外して捨てる (ABI 9)。
+    (import "biwa:engine" "sys_ui_delete" (func $sys_ui_delete (param i32)))
 
-  ;; Sound SubSystem (docs/sound.md)。id は SoundObject・Bus・Effect の空間ごとにエンジンが 1 から振る。
-  ;; 時刻は ms (i32)、音量は dB (f32)。
-  (import "biwa:engine" "sys_sound_bus_create" (func $sys_sound_bus_create (result i32)))
-  (import "biwa:engine" "sys_sound_bus_add_effect" (func $sys_sound_bus_add_effect (param i32 i32)))
-  (import "biwa:engine" "sys_sound_bus_attach" (func $sys_sound_bus_attach (param i32 i32)))
-  (import "biwa:engine" "sys_sound_output_attach" (func $sys_sound_output_attach (param i32)))
-  (import "biwa:engine" "sys_sound_bus_add_stop_all" (func $sys_sound_bus_add_stop_all (param i32 i32)))
-  (import "biwa:engine" "sys_sound_bus_delete" (func $sys_sound_bus_delete (param i32 i32)))
-  (import "biwa:engine" "sys_sound_bus_add_transition" (func $sys_sound_bus_add_transition (param i32 i32 i32 f32 i32 i32)))
-  (import "biwa:engine" "sys_sound_bus_set_param" (func $sys_sound_bus_set_param (param i32 i32 f32)))
-  (import "biwa:engine" "sys_sound_effect_create" (func $sys_sound_effect_create (param i32 i32 i32) (result i32)))
-  (import "biwa:engine" "sys_sound_effect_add_param" (func $sys_sound_effect_add_param (param i32 i32 i32 i32 f32 f32 f32)))
-  (import "biwa:engine" "sys_sound_effect_add_transition" (func $sys_sound_effect_add_transition (param i32 i32 i32 i32 f32 i32 i32)))
-  (import "biwa:engine" "sys_sound_effect_set_param" (func $sys_sound_effect_set_param (param i32 i32 i32 f32)))
-  (import "biwa:engine" "sys_sound_object_create" (func $sys_sound_object_create (param i32 i32 i32 f32 f32 f32 i32 i32 i32) (result i32)))
-  (import "biwa:engine" "sys_sound_object_add_start" (func $sys_sound_object_add_start (param i32 i32 i32 i32)))
-  (import "biwa:engine" "sys_sound_object_add_stop" (func $sys_sound_object_add_stop (param i32 i32)))
-  (import "biwa:engine" "sys_sound_object_add_transition" (func $sys_sound_object_add_transition (param i32 i32 i32 f32 i32 i32)))
-  (import "biwa:engine" "sys_sound_preload" (func $sys_sound_preload (param i32 i32)))
+    ;; Sound SubSystem (docs/sound.md)。id は SoundObject・Bus・Effect の空間ごとにエンジンが 1 から振る。
+    ;; 時刻は ms (i32)、音量は dB (f32)。
+    (import "biwa:engine" "sys_sound_bus_create" (func $sys_sound_bus_create (result i32)))
+    (import "biwa:engine" "sys_sound_bus_add_effect" (func $sys_sound_bus_add_effect (param i32 i32)))
+    (import "biwa:engine" "sys_sound_bus_attach" (func $sys_sound_bus_attach (param i32 i32)))
+    (import "biwa:engine" "sys_sound_output_attach" (func $sys_sound_output_attach (param i32)))
+    (import "biwa:engine" "sys_sound_bus_add_stop_all" (func $sys_sound_bus_add_stop_all (param i32 i32)))
+    (import "biwa:engine" "sys_sound_bus_delete" (func $sys_sound_bus_delete (param i32 i32)))
+    (import "biwa:engine" "sys_sound_bus_add_transition" (func $sys_sound_bus_add_transition (param i32 i32 i32 f32 i32 i32)))
+    (import "biwa:engine" "sys_sound_bus_set_param" (func $sys_sound_bus_set_param (param i32 i32 f32)))
+    (import "biwa:engine" "sys_sound_effect_create" (func $sys_sound_effect_create (param i32 i32 i32) (result i32)))
+    (import "biwa:engine" "sys_sound_effect_add_param" (func $sys_sound_effect_add_param (param i32 i32 i32 i32 f32 f32 f32)))
+    (import "biwa:engine" "sys_sound_effect_add_transition" (func $sys_sound_effect_add_transition (param i32 i32 i32 i32 f32 i32 i32)))
+    (import "biwa:engine" "sys_sound_effect_set_param" (func $sys_sound_effect_set_param (param i32 i32 i32 f32)))
+    (import "biwa:engine" "sys_sound_object_create" (func $sys_sound_object_create (param i32 i32 i32 f32 f32 f32 i32 i32 i32) (result i32)))
+    (import "biwa:engine" "sys_sound_object_add_start" (func $sys_sound_object_add_start (param i32 i32 i32 i32)))
+    (import "biwa:engine" "sys_sound_object_add_stop" (func $sys_sound_object_add_stop (param i32 i32)))
+    (import "biwa:engine" "sys_sound_object_add_transition" (func $sys_sound_object_add_transition (param i32 i32 i32 f32 i32 i32)))
+    (import "biwa:engine" "sys_sound_preload" (func $sys_sound_preload (param i32 i32)))
 
-  ;; FileSystem SubSystem (`std::fs`)。パスと中身は線形メモリ上の (ptr, len)。どれも止まる (call)。
-  (import "biwa:engine" "sys_fs_read" (func $sys_fs_read (param i32 i32 i32 i32) (result i32)))
-  (import "biwa:engine" "sys_fs_write" (func $sys_fs_write (param i32 i32 i32 i32) (result i32)))
-  (import "biwa:engine" "sys_fs_remove" (func $sys_fs_remove (param i32 i32) (result i32)))
-  (import "biwa:engine" "sys_fs_list" (func $sys_fs_list (param i32 i32 i32 i32) (result i32)))
+    ;; FileSystem SubSystem (`std::fs`)。パスと中身は線形メモリ上の (ptr, len)。どれも止まる (call)。
+    (import "biwa:engine" "sys_fs_read" (func $sys_fs_read (param i32 i32 i32 i32) (result i32)))
+    (import "biwa:engine" "sys_fs_write" (func $sys_fs_write (param i32 i32 i32 i32) (result i32)))
+    (import "biwa:engine" "sys_fs_remove" (func $sys_fs_remove (param i32 i32) (result i32)))
+    (import "biwa:engine" "sys_fs_list" (func $sys_fs_list (param i32 i32 i32 i32) (result i32)))
   
 
-  ;; scene のドライバ (`game::driver`) の例外。値は型引数 S によらない形 (anyref) で運び、
-  ;; 受けた側で ref.cast する (tag の引数の型は単相化ごとに変えられないため)。
-  ;; ここに置くのは、tag と global は import より後に置く必要があるため。
-  (tag $biwa.scene_goto (param anyref anyref))   ;; `#-->`: (Game[S], Scene[S])
-  (tag $biwa.scene_load (param anyref))          ;; ロードの要求
-  (tag $biwa.game_exit)                          ;; ゲームをやめる (`quit_game`・閉じる要求)。`Game::exec` が受ける
-  (global $biwa.caught_a (mut anyref) (ref.null any))
-  (global $biwa.caught_b (mut anyref) (ref.null any))
+    ;; scene のドライバ (`game::driver`) の例外。値は型引数 S によらない形 (anyref) で運び、
+    ;; 受けた側で ref.cast する (tag の引数の型は単相化ごとに変えられないため)。
+    ;; ここに置くのは、tag と global は import より後に置く必要があるため。
+    (tag $biwa.scene_goto (param anyref anyref))   ;; `#-->`: (Game[S], Scene[S])
+    (tag $biwa.scene_load (param anyref))          ;; ロードの要求
+    (tag $biwa.game_exit)                          ;; ゲームをやめる (`quit_game`・閉じる要求)。`Game::exec` が受ける
+    (global $biwa.caught_a (mut anyref) (ref.null any))
+    (global $biwa.caught_b (mut anyref) (ref.null any))
 
-  ;; `sys_timeline_wait_event` が返した値のうち、kind 以外 (`game::runtime::timeline` が読む)。
-  (global $biwa.event_a (mut i32) (i32.const 0))
-  (global $biwa.event_b (mut i32) (i32.const 0))
-  (global $biwa.event_x (mut f32) (f32.const 0))
-  (global $biwa.event_y (mut f32) (f32.const 0))
-  ;; 押されている修飾キー (`game::runtime::timeline` が KeyDown / KeyUp から覚える。shift 1・ctrl 2・alt 4・meta 8 の和)。
-  (global $biwa.modifiers (mut i32) (i32.const 0))
+    ;; `sys_timeline_wait_event` が返した値のうち、kind 以外 (`game::runtime::timeline` が読む)。
+    (global $biwa.event_a (mut i32) (i32.const 0))
+    (global $biwa.event_b (mut i32) (i32.const 0))
+    (global $biwa.event_x (mut f32) (f32.const 0))
+    (global $biwa.event_y (mut f32) (f32.const 0))
+    ;; 押されている修飾キー (`game::runtime::timeline` が KeyDown / KeyUp から覚える。shift 1・ctrl 2・alt 4・meta 8 の和)。
+    (global $biwa.modifiers (mut i32) (i32.const 0))
 }}
 
 
@@ -138,5 +138,3 @@ pub(package) mod fs;
 // (文字列との変換は `std::string` にある)
 
 // 数値の型どうしの変換は `as` で書く (`x as Float`)。
-
-

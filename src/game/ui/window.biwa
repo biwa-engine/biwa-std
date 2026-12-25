@@ -24,104 +24,104 @@ import package::game::runtime;
 // その `on_load` を `None` で呼ぶ (すぐにゲームを始める)。`on_load` が返ると `show()` も返る。
 [[lang="ui_window"]]
 pub struct Window {
-  pages: Vec[Page],
-  id: Option[String],
-  // ゲームの画面。その Canvas / MessageArea が scene の出力先になる。
-  scene_page: ScenePage,
-  // ゲームの設定。`WindowHandle` に入れて `Game` と共有する。既定は `Config::default()`。
-  config: Config,
-  // 音のバスの木。None なら `show()` が `SoundBuses::standard()` を作る。
-  sound: Option[SoundBuses],
-  // ウィンドウ全体のフォント。None ならエンジンの既定 (sans-serif)。
-  text_font: Option[Font],
+    pages: Vec[Page],
+    id: Option[String],
+    // ゲームの画面。その Canvas / MessageArea が scene の出力先になる。
+    scene_page: ScenePage,
+    // ゲームの設定。`WindowHandle` に入れて `Game` と共有する。既定は `Config::default()`。
+    config: Config,
+    // 音のバスの木。None なら `show()` が `SoundBuses::standard()` を作る。
+    sound: Option[SoundBuses],
+    // ウィンドウ全体のフォント。None ならエンジンの既定 (sans-serif)。
+    text_font: Option[Font],
 }
 
 impl Window {
-  // Window を組み立てる。まだ syscall は発行しない。
-  //
-  // - `scene_page`: ゲームの画面。その Canvas / MessageArea が scene の出力先になる。
-  // - `pages`: Page (可変長引数)。先頭が最初に見える。
-  pub fn new(scene_page: ScenePage, pages: Page...) -> Self {
-    Self { pages = Vec::vec(pages...), id = None, scene_page = scene_page, config = Config::default(), sound = None, text_font = None }
-  }
-
-  // ゲームの設定 (文字の速さ・大きさ・色など)。省くと `Config::default()`。
-  pub fn config(self, value: Config) -> Self {
-    self.config = value;
-    self
-  }
-
-  // 音のバスの木。`fn main()` で `SoundBuses::standard()` を作り、その下に自前のバスを足してから渡す。
-  // 省くと `show()` が `SoundBuses::standard()` を作る (多くのゲームは書かなくてよい)。
-  pub fn sound(self, value: SoundBuses) -> Self {
-    self.sound = Some(value);
-    self
-  }
-
-  // ウィンドウ全体のフォント。すべての Element と Message Window の文字が受け継ぐ
-  // (Element の `text_font` や Content API の `fonted` で部分ごとに変えられる)。省くとエンジンの既定 (sans-serif)。
-  pub fn text_font(self, value: Font) -> Self {
-    self.text_font = Some(value);
-    self
-  }
-
-  // すべての Element が持てる任意の識別子。
-  pub fn id(self, value: String) -> Self {
-    self.id = Some(value);
-    self
-  }
-
-  // 木を辿って syscall を発行して画面に出し、イベントを待ち続ける。閉じる要求が来たら返る。
-  //
-  // ランタイムから見た木は Window → Layers → [ScenePage, Page...] で、ScenePage がいちばん奥にある。
-  // どれも隠した状態で作り、見せるのは std の遷移である。
-  pub fn show(self) {
-    // 音の木は Window の寿命のもので、出力にはここで (省かれていれば作って) 繋がっている。
-    // プレイヤーの音量の設定とダッキングの設定を反映する。
-    let sound = match self.sound {
-      Some(sound) => sound,
-      None => SoundBuses::standard(),
-    };
-    sound.apply_volumes(self.config.user().volumes());
-    sound.apply_ducking(self.config.dev().bgm_ducking());
-    let handle = WindowHandle::new(
-      self.scene_page.canvas_id(), self.scene_page.message_area_id(), self.scene_page.selector_area_id(),
-      self.config, sound);
-    let reg = handle.registry();
-    let nav = handle.nav();
-
-    let id = runtime::ui::ui_create_window();
-    apply_id(id, self.id);
-    reg.add(id, self.id, FALSE);
-    reg.set_root(id);
-    match self.text_font {
-      Some(font) => { runtime::ui::ui_set_property(id, UiProperty::TextFont(font)); },
-      None => {},
+    // Window を組み立てる。まだ syscall は発行しない。
+    //
+    // - `scene_page`: ゲームの画面。その Canvas / MessageArea が scene の出力先になる。
+    // - `pages`: Page (可変長引数)。先頭が最初に見える。
+    pub fn new(scene_page: ScenePage, pages: Page...) -> Self {
+        Self { pages = Vec::vec(pages...), id = None, scene_page = scene_page, config = Config::default(), sound = None, text_font = None }
     }
-    let layers = runtime::ui::ui_create_layers();
-    runtime::ui::ui_set_property(layers, UiProperty::Width(UiSize::Percent(100.0)));
-    runtime::ui::ui_set_property(layers, UiProperty::Height(UiSize::Percent(100.0)));
-    reg.set_parent(layers, id);
 
-    let scene_on_load = self.scene_page.load_handler();
-    let scene_id = self.scene_page.materialize(reg);
-    reg.set_parent(scene_id, layers);
-    runtime::ui::ui_push_child(layers, scene_id);
-    nav.set_scene_page(scene_id, scene_on_load);
-
-    let i = 0;
-    while i < self.pages.len() {
-      let page = self.pages.get(i).unwrap();
-      let name = page.name();
-      let on_load = page.load_handler();
-      let page_id = page.materialize(reg);
-      reg.set_parent(page_id, layers);
-      runtime::ui::ui_push_child(layers, page_id);
-      nav.add_page(name, page_id, on_load);
-      i = i + 1;
+    // ゲームの設定 (文字の速さ・大きさ・色など)。省くと `Config::default()`。
+    pub fn config(self, value: Config) -> Self {
+        self.config = value;
+        self
     }
-    runtime::ui::ui_push_child(id, layers);
 
-    run_window(handle);
-  }
+    // 音のバスの木。`fn main()` で `SoundBuses::standard()` を作り、その下に自前のバスを足してから渡す。
+    // 省くと `show()` が `SoundBuses::standard()` を作る (多くのゲームは書かなくてよい)。
+    pub fn sound(self, value: SoundBuses) -> Self {
+        self.sound = Some(value);
+        self
+    }
+
+    // ウィンドウ全体のフォント。すべての Element と Message Window の文字が受け継ぐ
+    // (Element の `text_font` や Content API の `fonted` で部分ごとに変えられる)。省くとエンジンの既定 (sans-serif)。
+    pub fn text_font(self, value: Font) -> Self {
+        self.text_font = Some(value);
+        self
+    }
+
+    // すべての Element が持てる任意の識別子。
+    pub fn id(self, value: String) -> Self {
+        self.id = Some(value);
+        self
+    }
+
+    // 木を辿って syscall を発行して画面に出し、イベントを待ち続ける。閉じる要求が来たら返る。
+    //
+    // ランタイムから見た木は Window → Layers → [ScenePage, Page...] で、ScenePage がいちばん奥にある。
+    // どれも隠した状態で作り、見せるのは std の遷移である。
+    pub fn show(self) {
+        // 音の木は Window の寿命のもので、出力にはここで (省かれていれば作って) 繋がっている。
+        // プレイヤーの音量の設定とダッキングの設定を反映する。
+        let sound = match self.sound {
+            Some(sound) => sound,
+            None => SoundBuses::standard(),
+        };
+        sound.apply_volumes(self.config.user().volumes());
+        sound.apply_ducking(self.config.dev().bgm_ducking());
+        let handle = WindowHandle::new(
+            self.scene_page.canvas_id(), self.scene_page.message_area_id(), self.scene_page.selector_area_id(),
+            self.config, sound);
+        let reg = handle.registry();
+        let nav = handle.nav();
+
+        let id = runtime::ui::ui_create_window();
+        apply_id(id, self.id);
+        reg.add(id, self.id, FALSE);
+        reg.set_root(id);
+        match self.text_font {
+            Some(font) => { runtime::ui::ui_set_property(id, UiProperty::TextFont(font)); },
+            None => {},
+        }
+        let layers = runtime::ui::ui_create_layers();
+        runtime::ui::ui_set_property(layers, UiProperty::Width(UiSize::Percent(100.0)));
+        runtime::ui::ui_set_property(layers, UiProperty::Height(UiSize::Percent(100.0)));
+        reg.set_parent(layers, id);
+
+        let scene_on_load = self.scene_page.load_handler();
+        let scene_id = self.scene_page.materialize(reg);
+        reg.set_parent(scene_id, layers);
+        runtime::ui::ui_push_child(layers, scene_id);
+        nav.set_scene_page(scene_id, scene_on_load);
+
+        let i = 0;
+        while i < self.pages.len() {
+            let page = self.pages.get(i).unwrap();
+            let name = page.name();
+            let on_load = page.load_handler();
+            let page_id = page.materialize(reg);
+            reg.set_parent(page_id, layers);
+            runtime::ui::ui_push_child(layers, page_id);
+            nav.add_page(name, page_id, on_load);
+            i = i + 1;
+        }
+        runtime::ui::ui_push_child(id, layers);
+
+        run_window(handle);
+    }
 }

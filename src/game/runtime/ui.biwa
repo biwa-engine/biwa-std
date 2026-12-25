@@ -33,49 +33,49 @@ import package::game::runtime::font::font_raw;
 // 積んで直ちに返る syscall なので、この呼び出しは待たない。
 [[native(arch="wasm")]]
 fn sys_ui_create(kind: Uint) -> Uint {{
-  local.get 0
-  call $sys_ui_create
+    local.get 0
+    call $sys_ui_create
 }}
 
 // Element の種類ごとの番号 (`ElementKind`)。
 pub(package) fn ui_create_window() -> UiId {
-  UiId::new(sys_ui_create(0))
+    UiId::new(sys_ui_create(0))
 }
 
 pub(package) fn ui_create_page() -> UiId {
-  UiId::new(sys_ui_create(1))
+    UiId::new(sys_ui_create(1))
 }
 
 // 入力 UI (`game::ui::widgets`) が組み立てに使う。
 pub(package) fn ui_create_box() -> UiId {
-  UiId::new(sys_ui_create(2))
+    UiId::new(sys_ui_create(2))
 }
 
 // 横に並べる Box (`direction: row`)。
 pub(package) fn ui_create_horizontal() -> UiId {
-  let id = ui_create_box();
-  ui_set_property(id, UiProperty::Direction(TRUE));
-  id
+    let id = ui_create_box();
+    ui_set_property(id, UiProperty::Direction(TRUE));
+    id
 }
 
 // 縦に並べる Box (`direction: column`。Box の既定)。
 pub(package) fn ui_create_vertical() -> UiId {
-  ui_create_box()
+    ui_create_box()
 }
 
 // Page の重なり (`Window::show`)。
 pub(package) fn ui_create_layers() -> UiId {
-  UiId::new(sys_ui_create(10))
+    UiId::new(sys_ui_create(10))
 }
 
 // Canvas / MessageArea は、ScenePage に ID を渡すために `new()` の時点で作る
 // (`Canvas::canvas_id()` / `MessageArea::message_area_id()`)。
 pub(package) fn ui_create_canvas() -> UiId {
-  UiId::new(sys_ui_create(8))
+    UiId::new(sys_ui_create(8))
 }
 
 pub(package) fn ui_create_message_area() -> UiId {
-  UiId::new(sys_ui_create(9))
+    UiId::new(sys_ui_create(9))
 }
 
 // `ui` の種類の UI Element を作る。中身 (property・子) は見ない。
@@ -85,25 +85,25 @@ pub(package) fn ui_create_message_area() -> UiId {
 //
 // Link は std だけの部品で、ランタイムから見れば Box である。
 pub(package) fn ui_create(ui: UiElement) -> UiId {
-  match ui {
-    UiElement::Box(_) => UiId::new(sys_ui_create(2)),
-    UiElement::Link(_) => UiId::new(sys_ui_create(2)),
-    // Horizontal / Vertical はランタイムから見れば向きの違う Box (ABI 8)。
-    UiElement::Horizontal(_) => ui_create_horizontal(),
-    UiElement::Vertical(_) => ui_create_vertical(),
-    UiElement::HorizontalGrid(_) => UiId::new(sys_ui_create(6)),
-    UiElement::Image(_) => UiId::new(sys_ui_create(7)),
-    UiElement::Canvas(_) => ui_create_canvas(),
-    UiElement::MessageArea(_) => ui_create_message_area(),
-    UiElement::Layers(_) => ui_create_layers(),
-    // `new()` の時点で作ってある (`materialize` はこれを呼ばない)。
-    UiElement::SelectorArea(_) => ui_create_vertical(),
-    // 入力 UI は自分で組み立てる (`materialize` はこれを呼ばない)。
-    UiElement::Checkbox(_) => ui_create_box(),
-    UiElement::RadioGroup(_) => ui_create_vertical(),
-    UiElement::Slider(_) => ui_create_horizontal(),
-    UiElement::NumberInput(_) => ui_create_horizontal(),
-  }
+    match ui {
+        UiElement::Box(_) => UiId::new(sys_ui_create(2)),
+        UiElement::Link(_) => UiId::new(sys_ui_create(2)),
+        // Horizontal / Vertical はランタイムから見れば向きの違う Box (ABI 8)。
+        UiElement::Horizontal(_) => ui_create_horizontal(),
+        UiElement::Vertical(_) => ui_create_vertical(),
+        UiElement::HorizontalGrid(_) => UiId::new(sys_ui_create(6)),
+        UiElement::Image(_) => UiId::new(sys_ui_create(7)),
+        UiElement::Canvas(_) => ui_create_canvas(),
+        UiElement::MessageArea(_) => ui_create_message_area(),
+        UiElement::Layers(_) => ui_create_layers(),
+        // `new()` の時点で作ってある (`materialize` はこれを呼ばない)。
+        UiElement::SelectorArea(_) => ui_create_vertical(),
+        // 入力 UI は自分で組み立てる (`materialize` はこれを呼ばない)。
+        UiElement::Checkbox(_) => ui_create_box(),
+        UiElement::RadioGroup(_) => ui_create_vertical(),
+        UiElement::Slider(_) => ui_create_horizontal(),
+        UiElement::NumberInput(_) => ui_create_horizontal(),
+    }
 }
 
 // property を設定する (ABI 10)。
@@ -116,60 +116,60 @@ pub(package) fn ui_create(ui: UiElement) -> UiId {
 // property の組み合わせごとに syscall を分けるより、この形のほうが安い。
 [[native(arch="wasm")]]
 fn sys_ui_set_property(
-  ui_id: Uint, state: Uint, kind: Uint,
-  val_u1: Uint, val_u2: Uint, val_u3: Uint, val_u4: Uint,
-  val_i1: Int, val_i2: Int,
-  val_f: Float,
+    ui_id: Uint, state: Uint, kind: Uint,
+    val_u1: Uint, val_u2: Uint, val_u3: Uint, val_u4: Uint,
+    val_i1: Int, val_i2: Int,
+    val_f: Float,
 ) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  local.get 3
-  local.get 4
-  local.get 5
-  local.get 6
-  local.get 7
-  local.get 8
-  local.get 9
-  call $sys_ui_set_property
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    local.get 6
+    local.get 7
+    local.get 8
+    local.get 9
+    call $sys_ui_set_property
 }}
 
 // std が持つ状態 (focus・disabled・checked) を付け外しする (ABI 10)。hover と active はランタイムが付ける。
 [[native(arch="wasm")]]
 fn sys_ui_set_state(ui_id: Uint, state: Uint, on: Uint) {{
-  local.get 0
-  local.get 1
-  local.get 2
-  call $sys_ui_set_state
+    local.get 0
+    local.get 1
+    local.get 2
+    call $sys_ui_set_state
 }}
 
 // 状態のビット。番号はエンジンとの取り決めで、ここにしか書かない。
 fn ui_state_bit(s: UiState) -> Uint {
-  match s {
-    UiState::Hover => 1,
-    UiState::Active => 2,
-    UiState::Focus => 4,
-    UiState::Disabled => 8,
-    UiState::Checked => 16,
-  }
+    match s {
+        UiState::Hover => 1,
+        UiState::Active => 2,
+        UiState::Focus => 4,
+        UiState::Disabled => 8,
+        UiState::Checked => 16,
+    }
 }
 
 // 状態の列の和 (`sys_ui_set_property` の `state`)。
 pub(package) fn ui_state_bits(states: Vec[UiState]) -> Uint {
-  let bits: Uint = 0;
-  for s in states {
-    bits = bits | ui_state_bit(s);
-  }
-  bits
+    let bits: Uint = 0;
+    for s in states {
+        bits = bits | ui_state_bit(s);
+    }
+    bits
 }
 
 // std が持つ状態を付け外しする。
 pub(package) fn ui_set_state(ui: UiId, state: UiState, on: Bool) {
-  if on {
-    sys_ui_set_state(ui.as_raw(), ui_state_bit(state), 1);
-  } else {
-    sys_ui_set_state(ui.as_raw(), ui_state_bit(state), 0);
-  }
+    if on {
+        sys_ui_set_state(ui.as_raw(), ui_state_bit(state), 1);
+    } else {
+        sys_ui_set_state(ui.as_raw(), ui_state_bit(state), 0);
+    }
 }
 
 // 子 Element を親に積む。
@@ -178,269 +178,269 @@ pub(package) fn ui_set_state(ui: UiId, state: UiState, on: Bool) {
 // 持てないなら子はツリーから削除される (`docs/ui-api.md` の Syscall 節)。
 [[native(arch="wasm")]]
 fn sys_ui_push_child(parent: Uint, child: Uint) {{
-  local.get 0
-  local.get 1
-  call $sys_ui_push_child
+    local.get 0
+    local.get 1
+    call $sys_ui_push_child
 }}
 
 pub(package) fn ui_push_child(parent: UiId, child: UiId) {
-  sys_ui_push_child(parent.as_raw(), child.as_raw());
+    sys_ui_push_child(parent.as_raw(), child.as_raw());
 }
 
 // Element を子孫ごと木から外して捨てる (ABI 9)。捨てた ui_id はもう使えない。
 [[native(arch="wasm")]]
 fn sys_ui_delete(ui: Uint) {{
-  local.get 0
-  call $sys_ui_delete
+    local.get 0
+    call $sys_ui_delete
 }}
 
 pub(package) fn ui_delete(ui: UiId) {
-  sys_ui_delete(ui.as_raw());
+    sys_ui_delete(ui.as_raw());
 }
 
 // 大きさの property。val_u1 が単位 (0 = vw, 1 = vh, 2 = percent)、val_f が値。
 fn size_unit(size: UiSize) -> Uint {
-  match size {
-    UiSize::Vw(_) => 0,
-    UiSize::Vh(_) => 1,
-    UiSize::Percent(_) => 2,
-  }
+    match size {
+        UiSize::Vw(_) => 0,
+        UiSize::Vh(_) => 1,
+        UiSize::Percent(_) => 2,
+    }
 }
 
 fn size_value(size: UiSize) -> Float {
-  match size {
-    UiSize::Vw(v) => v,
-    UiSize::Vh(v) => v,
-    UiSize::Percent(v) => v,
-  }
+    match size {
+        UiSize::Vw(v) => v,
+        UiSize::Vh(v) => v,
+        UiSize::Percent(v) => v,
+    }
 }
 
 fn set_size(ui: UiId, state: Uint, kind: Uint, size: UiSize) {
-  sys_ui_set_property(ui.as_raw(), state, kind, size_unit(size), 0, 0, 0, 0, 0, size_value(size));
+    sys_ui_set_property(ui.as_raw(), state, kind, size_unit(size), 0, 0, 0, 0, 0, size_value(size));
 }
 
 // 角丸。val_u1 が単位、val_u2 がどの角か、val_f が値。
 fn set_corner(ui: UiId, state: Uint, kind: Uint, size: UiSize, corners: Uint) {
-  sys_ui_set_property(ui.as_raw(), state, kind, size_unit(size), corners, 0, 0, 0, 0, size_value(size));
+    sys_ui_set_property(ui.as_raw(), state, kind, size_unit(size), corners, 0, 0, 0, 0, size_value(size));
 }
 
 // 色の property。val_u1..val_u4 が r / g / b / a。
 fn set_color(ui: UiId, state: Uint, kind: Uint, c: Color) {
-  sys_ui_set_property(ui.as_raw(), state, kind, c.r(), c.g(), c.b(), c.a(), 0, 0, 0.0);
+    sys_ui_set_property(ui.as_raw(), state, kind, c.r(), c.g(), c.b(), c.a(), 0, 0, 0.0);
 }
 
 // 整数 1 つの property。val_u1 に積む。
 fn set_uint(ui: UiId, state: Uint, kind: Uint, value: Uint) {
-  sys_ui_set_property(ui.as_raw(), state, kind, value, 0, 0, 0, 0, 0, 0.0);
+    sys_ui_set_property(ui.as_raw(), state, kind, value, 0, 0, 0, 0, 0, 0.0);
 }
 
 // 小数 1 つの property。val_f に積む。
 fn set_float(ui: UiId, state: Uint, kind: Uint, value: Float) {
-  sys_ui_set_property(ui.as_raw(), state, kind, 0, 0, 0, 0, 0, 0, value);
+    sys_ui_set_property(ui.as_raw(), state, kind, 0, 0, 0, 0, 0, 0, value);
 }
 
 // 文字列の property。文字列の (ptr, byte_len) を val_u1 / val_u2 に積む。
 fn set_string(ui: UiId, state: Uint, kind: Uint, value: String) {
-  sys_ui_set_property(ui.as_raw(), state, kind, value.host_ptr(), value.host_len(), 0, 0, 0, 0, 0.0);
-  package::string::host_release();
+    sys_ui_set_property(ui.as_raw(), state, kind, value.host_ptr(), value.host_len(), 0, 0, 0, 0, 0.0);
+    package::string::host_release();
 }
 
 fn text_align_raw(v: TextAlign) -> Uint {
-  match v {
-    TextAlign::Left => 0,
-    TextAlign::Center => 1,
-    TextAlign::Right => 2,
-  }
+    match v {
+        TextAlign::Left => 0,
+        TextAlign::Center => 1,
+        TextAlign::Right => 2,
+    }
 }
 
 fn align_raw(v: Align) -> Uint {
-  match v {
-    Align::Start => 0,
-    Align::Center => 1,
-    Align::End => 2,
-    Align::Stretch => 3,
-  }
+    match v {
+        Align::Start => 0,
+        Align::Center => 1,
+        Align::End => 2,
+        Align::Stretch => 3,
+    }
 }
 
 fn justify_raw(v: Justify) -> Uint {
-  match v {
-    Justify::Start => 0,
-    Justify::Center => 1,
-    Justify::End => 2,
-    Justify::SpaceBetween => 3,
-    Justify::SpaceAround => 4,
-    Justify::SpaceEvenly => 5,
-  }
+    match v {
+        Justify::Start => 0,
+        Justify::Center => 1,
+        Justify::End => 2,
+        Justify::SpaceBetween => 3,
+        Justify::SpaceAround => 4,
+        Justify::SpaceEvenly => 5,
+    }
 }
 
 fn visibility_raw(v: Visibility) -> Uint {
-  match v {
-    Visibility::Visible => 0,
-    Visibility::Hidden => 1,
-    Visibility::Collapsed => 2,
-  }
+    match v {
+        Visibility::Visible => 0,
+        Visibility::Hidden => 1,
+        Visibility::Collapsed => 2,
+    }
 }
 
 // 0 = visible、1 = hidden、2 = scroll。
 fn overflow_raw(v: Overflow) -> Uint {
-  match v {
-    Overflow::Visible => 0,
-    Overflow::Hidden => 1,
-    Overflow::Scroll => 2,
-  }
+    match v {
+        Overflow::Visible => 0,
+        Overflow::Hidden => 1,
+        Overflow::Scroll => 2,
+    }
 }
 
 // 0 = start、1 = end。
 fn scroll_anchor_raw(v: ScrollAnchor) -> Uint {
-  match v {
-    ScrollAnchor::Start => 0,
-    ScrollAnchor::End => 1,
-  }
+    match v {
+        ScrollAnchor::Start => 0,
+        ScrollAnchor::End => 1,
+    }
 }
 
 fn text_overflow_raw(v: TextOverflow) -> Uint {
-  match v {
-    TextOverflow::Hidden => 0,
-    TextOverflow::Visible => 1,
-  }
+    match v {
+        TextOverflow::Hidden => 0,
+        TextOverflow::Visible => 1,
+    }
 }
 
 fn direction_raw(row: Bool) -> Uint {
-  if row { 1 } else { 0 }
+    if row { 1 } else { 0 }
 }
 
 // property を 1 つ設定する (ふつうの状態の値)。
 pub(package) fn ui_set_property(ui: UiId, prop: UiProperty) {
-  ui_set_property_in(ui, 0, prop);
+    ui_set_property_in(ui, 0, prop);
 }
 
 // property の番号 (`PropertyKind`)。値の詰め方 (`ui_set_property_in`) とともに、ここにしか書かない。
 fn property_kind(prop: UiProperty) -> Uint {
-  match prop {
-    UiProperty::Width(_) => 0,
-    UiProperty::Height(_) => 1,
-    UiProperty::MarginLeft(_) => 2,
-    UiProperty::MarginRight(_) => 3,
-    UiProperty::MarginTop(_) => 4,
-    UiProperty::MarginBottom(_) => 5,
-    UiProperty::PaddingLeft(_) => 6,
-    UiProperty::PaddingRight(_) => 7,
-    UiProperty::PaddingTop(_) => 8,
-    UiProperty::PaddingBottom(_) => 9,
-    UiProperty::BackgroundColor(_) => 10,
-    UiProperty::Column(_) => 11,
-    UiProperty::TextSize(_) => 12,
-    UiProperty::TextWeight(_) => 13,
-    UiProperty::TextColor(_) => 14,
-    UiProperty::Visibility(_) => 18,
-    UiProperty::TextAlign(_) => 19,
-    UiProperty::Align(_) => 20,
-    UiProperty::Justify(_) => 21,
-    UiProperty::BorderWidth(_) => 22,
-    UiProperty::BorderColor(_) => 23,
-    UiProperty::CornerRadius(_, _) => 24,
-    UiProperty::LineHeight(_) => 25,
-    UiProperty::Direction(_) => 26,
-    UiProperty::TextOverflow(_) => 27,
-    UiProperty::Opacity(_) => 29,
-    UiProperty::Scale(_) => 30,
-    UiProperty::Overflow(_) => 31,
-    UiProperty::ScrollAnchor(_) => 32,
-    UiProperty::Text(_) => 102,
-    UiProperty::TextFont(_) => 103,
-    UiProperty::BackgroundImage(_) => 104,
-    UiProperty::Image(_) => 105,
-    UiProperty::Id(_) => 106,
-  }
+    match prop {
+        UiProperty::Width(_) => 0,
+        UiProperty::Height(_) => 1,
+        UiProperty::MarginLeft(_) => 2,
+        UiProperty::MarginRight(_) => 3,
+        UiProperty::MarginTop(_) => 4,
+        UiProperty::MarginBottom(_) => 5,
+        UiProperty::PaddingLeft(_) => 6,
+        UiProperty::PaddingRight(_) => 7,
+        UiProperty::PaddingTop(_) => 8,
+        UiProperty::PaddingBottom(_) => 9,
+        UiProperty::BackgroundColor(_) => 10,
+        UiProperty::Column(_) => 11,
+        UiProperty::TextSize(_) => 12,
+        UiProperty::TextWeight(_) => 13,
+        UiProperty::TextColor(_) => 14,
+        UiProperty::Visibility(_) => 18,
+        UiProperty::TextAlign(_) => 19,
+        UiProperty::Align(_) => 20,
+        UiProperty::Justify(_) => 21,
+        UiProperty::BorderWidth(_) => 22,
+        UiProperty::BorderColor(_) => 23,
+        UiProperty::CornerRadius(_, _) => 24,
+        UiProperty::LineHeight(_) => 25,
+        UiProperty::Direction(_) => 26,
+        UiProperty::TextOverflow(_) => 27,
+        UiProperty::Opacity(_) => 29,
+        UiProperty::Scale(_) => 30,
+        UiProperty::Overflow(_) => 31,
+        UiProperty::ScrollAnchor(_) => 32,
+        UiProperty::Text(_) => 102,
+        UiProperty::TextFont(_) => 103,
+        UiProperty::BackgroundImage(_) => 104,
+        UiProperty::Image(_) => 105,
+        UiProperty::Id(_) => 106,
+    }
 }
 
 // property を 1 つ、状態 `state` (`ui_state_bits` の和。0 はふつう) のときの値として設定する。
 pub(package) fn ui_set_property_in(ui: UiId, state: Uint, prop: UiProperty) {
-  let kind = property_kind(prop);
-  match prop {
-    UiProperty::Width(v) => set_size(ui, state, kind, v),
-    UiProperty::Height(v) => set_size(ui, state, kind, v),
-    UiProperty::MarginLeft(v) => set_size(ui, state, kind, v),
-    UiProperty::MarginRight(v) => set_size(ui, state, kind, v),
-    UiProperty::MarginTop(v) => set_size(ui, state, kind, v),
-    UiProperty::MarginBottom(v) => set_size(ui, state, kind, v),
-    UiProperty::PaddingLeft(v) => set_size(ui, state, kind, v),
-    UiProperty::PaddingRight(v) => set_size(ui, state, kind, v),
-    UiProperty::PaddingTop(v) => set_size(ui, state, kind, v),
-    UiProperty::PaddingBottom(v) => set_size(ui, state, kind, v),
-    UiProperty::BackgroundColor(c) => set_color(ui, state, kind, c),
-    UiProperty::Column(column) => set_uint(ui, state, kind, column),
-    UiProperty::TextSize(v) => set_size(ui, state, kind, v),
-    UiProperty::TextWeight(weight) => set_uint(ui, state, kind, weight),
-    UiProperty::TextColor(c) => set_color(ui, state, kind, c),
-    // 0 = visible、1 = hidden、2 = collapsed。
-    UiProperty::Visibility(v) => set_uint(ui, state, kind, visibility_raw(v)),
-    // 0 = column、1 = row。
-    UiProperty::Direction(row) => set_uint(ui, state, kind, direction_raw(row)),
-    UiProperty::TextAlign(v) => set_uint(ui, state, kind, text_align_raw(v)),
-    UiProperty::Align(v) => set_uint(ui, state, kind, align_raw(v)),
-    UiProperty::Justify(v) => set_uint(ui, state, kind, justify_raw(v)),
-    UiProperty::BorderWidth(v) => set_size(ui, state, kind, v),
-    UiProperty::BorderColor(c) => set_color(ui, state, kind, c),
-    // val_u1 が単位、val_u2 がどの角か (1 左上・2 右上・4 右下・8 左下 の和。0 ならすべて)、val_f が値。
-    UiProperty::CornerRadius(size, corners) => set_corner(ui, state, kind, size, corners),
-    UiProperty::TextOverflow(v) => set_uint(ui, state, kind, text_overflow_raw(v)),
-    // val_f が倍率。
-    UiProperty::LineHeight(v) => set_float(ui, state, kind, v),
-    // val_f が 0〜1。
-    UiProperty::Opacity(v) => set_float(ui, state, kind, v),
-    // val_f が倍率。
-    UiProperty::Scale(v) => set_float(ui, state, kind, v),
-    UiProperty::Overflow(v) => set_uint(ui, state, kind, overflow_raw(v)),
-    UiProperty::ScrollAnchor(v) => set_uint(ui, state, kind, scroll_anchor_raw(v)),
-    UiProperty::Text(text) => set_string(ui, state, kind, text),
-    // 値は `runtime::font` の形式 (候補の列)。
-    UiProperty::TextFont(font) => set_string(ui, state, kind, font_raw(font)),
-    UiProperty::BackgroundImage(path) => set_string(ui, state, kind, path),
-    UiProperty::Image(path) => set_string(ui, state, kind, path),
-    UiProperty::Id(id) => set_string(ui, state, kind, id),
-  }
+    let kind = property_kind(prop);
+    match prop {
+        UiProperty::Width(v) => set_size(ui, state, kind, v),
+        UiProperty::Height(v) => set_size(ui, state, kind, v),
+        UiProperty::MarginLeft(v) => set_size(ui, state, kind, v),
+        UiProperty::MarginRight(v) => set_size(ui, state, kind, v),
+        UiProperty::MarginTop(v) => set_size(ui, state, kind, v),
+        UiProperty::MarginBottom(v) => set_size(ui, state, kind, v),
+        UiProperty::PaddingLeft(v) => set_size(ui, state, kind, v),
+        UiProperty::PaddingRight(v) => set_size(ui, state, kind, v),
+        UiProperty::PaddingTop(v) => set_size(ui, state, kind, v),
+        UiProperty::PaddingBottom(v) => set_size(ui, state, kind, v),
+        UiProperty::BackgroundColor(c) => set_color(ui, state, kind, c),
+        UiProperty::Column(column) => set_uint(ui, state, kind, column),
+        UiProperty::TextSize(v) => set_size(ui, state, kind, v),
+        UiProperty::TextWeight(weight) => set_uint(ui, state, kind, weight),
+        UiProperty::TextColor(c) => set_color(ui, state, kind, c),
+        // 0 = visible、1 = hidden、2 = collapsed。
+        UiProperty::Visibility(v) => set_uint(ui, state, kind, visibility_raw(v)),
+        // 0 = column、1 = row。
+        UiProperty::Direction(row) => set_uint(ui, state, kind, direction_raw(row)),
+        UiProperty::TextAlign(v) => set_uint(ui, state, kind, text_align_raw(v)),
+        UiProperty::Align(v) => set_uint(ui, state, kind, align_raw(v)),
+        UiProperty::Justify(v) => set_uint(ui, state, kind, justify_raw(v)),
+        UiProperty::BorderWidth(v) => set_size(ui, state, kind, v),
+        UiProperty::BorderColor(c) => set_color(ui, state, kind, c),
+        // val_u1 が単位、val_u2 がどの角か (1 左上・2 右上・4 右下・8 左下 の和。0 ならすべて)、val_f が値。
+        UiProperty::CornerRadius(size, corners) => set_corner(ui, state, kind, size, corners),
+        UiProperty::TextOverflow(v) => set_uint(ui, state, kind, text_overflow_raw(v)),
+        // val_f が倍率。
+        UiProperty::LineHeight(v) => set_float(ui, state, kind, v),
+        // val_f が 0〜1。
+        UiProperty::Opacity(v) => set_float(ui, state, kind, v),
+        // val_f が倍率。
+        UiProperty::Scale(v) => set_float(ui, state, kind, v),
+        UiProperty::Overflow(v) => set_uint(ui, state, kind, overflow_raw(v)),
+        UiProperty::ScrollAnchor(v) => set_uint(ui, state, kind, scroll_anchor_raw(v)),
+        UiProperty::Text(text) => set_string(ui, state, kind, text),
+        // 値は `runtime::font` の形式 (候補の列)。
+        UiProperty::TextFont(font) => set_string(ui, state, kind, font_raw(font)),
+        UiProperty::BackgroundImage(path) => set_string(ui, state, kind, path),
+        UiProperty::Image(path) => set_string(ui, state, kind, path),
+        UiProperty::Id(id) => set_string(ui, state, kind, id),
+    }
 }
 
 // 遷移の対象の property の番号。
 pub(package) fn ui_transition_target_kind(t: UiTransitionTarget) -> Uint {
-  match t {
-    UiTransitionTarget::Width => 0,
-    UiTransitionTarget::Height => 1,
-    UiTransitionTarget::MarginLeft => 2,
-    UiTransitionTarget::MarginRight => 3,
-    UiTransitionTarget::MarginTop => 4,
-    UiTransitionTarget::MarginBottom => 5,
-    UiTransitionTarget::PaddingLeft => 6,
-    UiTransitionTarget::PaddingRight => 7,
-    UiTransitionTarget::PaddingTop => 8,
-    UiTransitionTarget::PaddingBottom => 9,
-    UiTransitionTarget::BackgroundColor => 10,
-    UiTransitionTarget::TextSize => 12,
-    UiTransitionTarget::TextWeight => 13,
-    UiTransitionTarget::TextColor => 14,
-    UiTransitionTarget::BorderWidth => 22,
-    UiTransitionTarget::BorderColor => 23,
-    UiTransitionTarget::CornerRadius => 24,
-    UiTransitionTarget::LineHeight => 25,
-    UiTransitionTarget::Opacity => 29,
-    UiTransitionTarget::Scale => 30,
-  }
+    match t {
+        UiTransitionTarget::Width => 0,
+        UiTransitionTarget::Height => 1,
+        UiTransitionTarget::MarginLeft => 2,
+        UiTransitionTarget::MarginRight => 3,
+        UiTransitionTarget::MarginTop => 4,
+        UiTransitionTarget::MarginBottom => 5,
+        UiTransitionTarget::PaddingLeft => 6,
+        UiTransitionTarget::PaddingRight => 7,
+        UiTransitionTarget::PaddingTop => 8,
+        UiTransitionTarget::PaddingBottom => 9,
+        UiTransitionTarget::BackgroundColor => 10,
+        UiTransitionTarget::TextSize => 12,
+        UiTransitionTarget::TextWeight => 13,
+        UiTransitionTarget::TextColor => 14,
+        UiTransitionTarget::BorderWidth => 22,
+        UiTransitionTarget::BorderColor => 23,
+        UiTransitionTarget::CornerRadius => 24,
+        UiTransitionTarget::LineHeight => 25,
+        UiTransitionTarget::Opacity => 29,
+        UiTransitionTarget::Scale => 30,
+    }
 }
 
 // 曲線の番号 (canvas の遷移の `Curve` と同じ)。
 fn easing_raw(e: UiEasing) -> Uint {
-  match e {
-    UiEasing::Linear => 1,
-    UiEasing::EaseIn => 2,
-    UiEasing::EaseOut => 3,
-    UiEasing::EaseInOut => 4,
-    UiEasing::EaseOutIn => 5,
-  }
+    match e {
+        UiEasing::Linear => 1,
+        UiEasing::EaseIn => 2,
+        UiEasing::EaseOut => 3,
+        UiEasing::EaseInOut => 4,
+        UiEasing::EaseOutIn => 5,
+    }
 }
 
 // 遷移 (`Transition` property。kind 28) を設定する。状態 `state` へ移るときに、`target` を `easing` で `ms` かけて変える。
 // val_u1 = 対象の property kind、val_u2 = 曲線、val_u3 = 時間 [ms]。
 pub(package) fn ui_set_transition(ui: UiId, state: Uint, target: UiTransitionTarget, easing: UiEasing, ms: Uint) {
-  sys_ui_set_property(ui.as_raw(), state, 28, ui_transition_target_kind(target), easing_raw(easing), ms, 0, 0, 0, 0.0);
+    sys_ui_set_property(ui.as_raw(), state, 28, ui_transition_target_kind(target), easing_raw(easing), ms, 0, 0, 0, 0.0);
 }
