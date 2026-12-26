@@ -99,6 +99,12 @@ import package::game::color::Alpha;
 import package::game::color::Color;
 import package::game::animation::Expr;
 import package::game::animation::PixelColor;
+import package::game::animation::Vec2;
+import package::game::animation::MeshVec2;
+import package::game::animation::ShardExpr;
+import package::game::animation::ShardVec2;
+import package::game::animation::ParticleExpr;
+import package::game::animation::ParticleVec2;
 import package::game::ui::CanvasHandle;
 import package::game::image::Image;
 import package::game::timeline::TimelineSync;
@@ -1073,6 +1079,430 @@ pub enum Effect {
     /// #bg.add_effect(Effect::Shader(PixelColor::sample(PixelVec2::new(PixelExpr::u().add(wave), PixelExpr::v()))))
     /// ```
     Shader(PixelColor),
+    /// 物体をメッシュ (格子) にして、頂点を式で動かす (旗のはためき・布の揺れ・ふくらみなど)。パラメータは
+    /// `EffectParam::Entry(0..15)` で、式の `MeshExpr::param` が読む。
+    ///
+    /// Makes the object a mesh (a grid) and moves its vertices with an expression (a flag flapping, cloth swaying,
+    /// bulging, ..). Its parameters are `EffectParam::Entry(0..15)`, read by `MeshExpr::param` in the expression.
+    Mesh(MeshWarp),
+    /// 物体を破片に分けて、破片ごとに式で動かす (割れて散る・崩れる・組み上がるなど)。パラメータは
+    /// `EffectParam::Entry(0..15)`。
+    ///
+    /// Splits the object into shards and moves each with expressions (shattering and scattering, crumbling, assembling,
+    /// ..). Its parameters are `EffectParam::Entry(0..15)`.
+    Shatter(Shatter),
+}
+
+/// メッシュの効果 (`Effect::Mesh`) の中身。頂点 (`u`, `v`) を `position` の位置へ動かす (どちらも `Ox` / `Oy` と同じ単位)。
+///
+/// The contents of a mesh effect (`Effect::Mesh`): moves the vertex (`u`, `v`) to `position` (both in the same unit as
+/// `Ox` / `Oy`).
+pub struct MeshWarp {
+    position: MeshVec2,
+    cols: Uint,
+    rows: Uint,
+    margin_w: Cw,
+    margin_h: Ch,
+}
+
+impl MeshWarp {
+    /// 頂点を `position` へ動かすメッシュを作る。格子の細かさは自動 (16 px ごと、128 × 128 まで)。
+    ///
+    /// ```biwa
+    /// // 横に波打つ: v に応じて u をずらす。
+    /// #let flap = MeshExpr::num(3.0).mul(MeshExpr::sin(MeshExpr::v().div(MeshExpr::num(8.0)).add(MeshExpr::time().div(MeshExpr::num(200.0)))))
+    /// #flag.add_effect(Effect::Mesh(MeshWarp::new(MeshVec2::new(MeshExpr::u().add(flap), MeshExpr::v()))))
+    /// ```
+    ///
+    /// Makes a mesh that moves each vertex to `position`. The grid density is automatic (every 16 px, up to 128 × 128).
+    ///
+    /// ```biwa
+    /// // Wave sideways: shift u by v.
+    /// #let flap = MeshExpr::num(3.0).mul(MeshExpr::sin(MeshExpr::v().div(MeshExpr::num(8.0)).add(MeshExpr::time().div(MeshExpr::num(200.0)))))
+    /// #flag.add_effect(Effect::Mesh(MeshWarp::new(MeshVec2::new(MeshExpr::u().add(flap), MeshExpr::v()))))
+    /// ```
+    pub fn new(position: MeshVec2) -> Self {
+        Self { position = position, cols = 0, rows = 0, margin_w = Cw::cw(0.0), margin_h = Ch::ch(0.0) }
+    }
+
+    /// 格子を `cols` × `rows` にした版を返す (0 なら自動)。
+    ///
+    /// Returns a version whose grid is `cols` × `rows` (0 means automatic).
+    pub fn grid(self, cols: Uint, rows: Uint) -> Self {
+        Self { position = self.position, cols = cols, rows = rows, margin_w = self.margin_w, margin_h = self.margin_h }
+    }
+
+    /// 物体の外へ動いた頂点も描けるよう、描く範囲を横 `w`・縦 `h` だけ広げた版を返す。
+    ///
+    /// Returns a version that widens the drawn area by `w` horizontally and `h` vertically, so vertices moved outside the
+    /// object are drawn too.
+    pub fn margin(self, w: Cw, h: Ch) -> Self {
+        Self { position = self.position, cols = self.cols, rows = self.rows, margin_w = w, margin_h = h }
+    }
+
+    pub(super) fn position(self) -> MeshVec2 { self.position }
+
+    pub(super) fn cols(self) -> Uint { self.cols }
+
+    pub(super) fn rows(self) -> Uint { self.rows }
+
+    pub(super) fn margin_w(self) -> Cw { self.margin_w }
+
+    pub(super) fn margin_h(self) -> Ch { self.margin_h }
+}
+
+/// 破片の形。
+///
+/// The shapes of shards.
+pub enum ShardPattern {
+    /// `cols` × `rows` の長方形。
+    ///
+    /// `cols` × `rows` rectangles.
+    Grid(Uint, Uint),
+    /// `cols` × `rows` の長方形を、それぞれ 2 つの三角形に分けたもの。
+    ///
+    /// `cols` × `rows` rectangles, each split into two triangles.
+    Triangles(Uint, Uint),
+    /// `count` 個の点のボロノイ分割 (割れたガラスのような形)。点の置き方は種 `seed` で決まる。
+    ///
+    /// The Voronoi diagram of `count` points (shapes like broken glass). The points are placed by the seed `seed`.
+    Voronoi(Uint, Float),
+    /// 決めた多角形 (凸でなくてもよい)。
+    ///
+    /// Given polygons (they need not be convex).
+    Custom(Vec[ShardPolygon]),
+}
+
+/// 物体の中の点 (`Ox` / `Oy`)。`ShardPolygon` の頂点。
+///
+/// A point within the object (`Ox` / `Oy`), a vertex of a `ShardPolygon`.
+pub struct ShardPoint {
+    x: Ox,
+    y: Oy,
+}
+
+impl ShardPoint {
+    /// 点を作る。
+    ///
+    /// Makes a point.
+    pub fn new(x: Ox, y: Oy) -> Self { Self { x = x, y = y } }
+
+    pub(super) fn x(self) -> Ox { self.x }
+
+    pub(super) fn y(self) -> Oy { self.y }
+}
+
+/// 破片 1 つの形 (多角形。頂点を順に並べる)。
+///
+/// The shape of one shard (a polygon, with its vertices in order).
+pub struct ShardPolygon {
+    points: Vec[ShardPoint],
+}
+
+impl ShardPolygon {
+    /// 頂点の列から作る (3 つ以上)。
+    ///
+    /// Makes one from its vertices (three or more).
+    pub fn new(points: ShardPoint...) -> Self { Self { points = Vec::vec(points...) } }
+
+    pub(super) fn points(self) -> Vec[ShardPoint] { self.points }
+}
+
+/// 破片の効果 (`Effect::Shatter`) の中身。破片ごとに、ずれ (`offset`)・回転 (`angle`、度、反時計回りが正)・
+/// 拡大率 (`scale`)・不透明度 (`alpha`、0〜1) を式で決める。回転と拡大は破片の中心のまわりに掛かる。
+///
+/// The contents of a shatter effect (`Effect::Shatter`): for each shard, expressions decide the offset (`offset`), the
+/// rotation (`angle`, in degrees, counterclockwise positive), the scale (`scale`) and the opacity (`alpha`, 0 to 1).
+/// Rotation and scaling apply around the shard's center.
+pub struct Shatter {
+    pattern: ShardPattern,
+    offset: ShardVec2,
+    angle: ShardExpr,
+    scale: ShardExpr,
+    alpha: ShardExpr,
+    margin_w: Cw,
+    margin_h: Ch,
+}
+
+impl Shatter {
+    /// 形 `pattern` の破片に分ける。初めは動かない (ずれ 0・回転 0・拡大率 1・不透明度 1)。
+    ///
+    /// ```biwa
+    /// // 割れて、破片ごとの向きへ散る (param 0 を 0 から 1 へ動かす)。
+    /// #let t = ShardExpr::param(0)
+    /// #let away = ShardVec2::new(ShardExpr::center_x(), ShardExpr::center_y()).scale(t.mul(ShardExpr::num(2.0)))
+    /// #let turn = t.mul(ShardExpr::rand(1.0, 7.0)).mul(ShardExpr::num(180.0))
+    /// #let shards = Shatter::new(ShardPattern::Voronoi(40, 7.0)).offset(away).angle(turn).alpha(ShardExpr::num(1.0).sub(t))
+    /// #let glass = bg.add_effect(Effect::Shatter(shards))
+    /// ```
+    ///
+    /// Splits it into shards of the shape `pattern`. At first they do not move (offset 0, rotation 0, scale 1, opacity 1).
+    ///
+    /// ```biwa
+    /// // Shatter and scatter each shard in its own direction (animate param 0 from 0 to 1).
+    /// #let t = ShardExpr::param(0)
+    /// #let away = ShardVec2::new(ShardExpr::center_x(), ShardExpr::center_y()).scale(t.mul(ShardExpr::num(2.0)))
+    /// #let turn = t.mul(ShardExpr::rand(1.0, 7.0)).mul(ShardExpr::num(180.0))
+    /// #let shards = Shatter::new(ShardPattern::Voronoi(40, 7.0)).offset(away).angle(turn).alpha(ShardExpr::num(1.0).sub(t))
+    /// #let glass = bg.add_effect(Effect::Shatter(shards))
+    /// ```
+    pub fn new(pattern: ShardPattern) -> Self {
+        Self {
+            pattern = pattern,
+            offset = Vec2::new(ShardExpr::num(0.0), ShardExpr::num(0.0)),
+            angle = ShardExpr::num(0.0),
+            scale = ShardExpr::num(1.0),
+            alpha = ShardExpr::num(1.0),
+            margin_w = Cw::cw(0.0),
+            margin_h = Ch::ch(0.0),
+        }
+    }
+
+    /// ずれを `offset` にした版。
+    ///
+    /// A version with the offset `offset`.
+    pub fn offset(self, offset: ShardVec2) -> Self {
+        Self { pattern = self.pattern, offset = offset, angle = self.angle, scale = self.scale, alpha = self.alpha, margin_w = self.margin_w, margin_h = self.margin_h }
+    }
+
+    /// 回転 (度) を `angle` にした版。
+    ///
+    /// A version with the rotation (degrees) `angle`.
+    pub fn angle(self, angle: ShardExpr) -> Self {
+        Self { pattern = self.pattern, offset = self.offset, angle = angle, scale = self.scale, alpha = self.alpha, margin_w = self.margin_w, margin_h = self.margin_h }
+    }
+
+    /// 拡大率を `scale` にした版。
+    ///
+    /// A version with the scale `scale`.
+    pub fn scale(self, scale: ShardExpr) -> Self {
+        Self { pattern = self.pattern, offset = self.offset, angle = self.angle, scale = scale, alpha = self.alpha, margin_w = self.margin_w, margin_h = self.margin_h }
+    }
+
+    /// 不透明度 (0〜1) を `alpha` にした版。
+    ///
+    /// A version with the opacity (0 to 1) `alpha`.
+    pub fn alpha(self, alpha: ShardExpr) -> Self {
+        Self { pattern = self.pattern, offset = self.offset, angle = self.angle, scale = self.scale, alpha = alpha, margin_w = self.margin_w, margin_h = self.margin_h }
+    }
+
+    /// 物体の外へ散った破片も描けるよう、描く範囲を広げた版 (`MeshWarp::margin` と同じ)。
+    ///
+    /// A version with a widened drawn area so shards scattered outside the object are drawn too (as `MeshWarp::margin`).
+    pub fn margin(self, w: Cw, h: Ch) -> Self {
+        Self { pattern = self.pattern, offset = self.offset, angle = self.angle, scale = self.scale, alpha = self.alpha, margin_w = w, margin_h = h }
+    }
+
+    pub(super) fn pattern(self) -> ShardPattern { self.pattern }
+
+    pub(super) fn outputs(self) -> Vec[ShardExpr] {
+        Vec::vec(self.offset.x(), self.offset.y(), self.angle, self.scale, self.alpha)
+    }
+
+    pub(super) fn margin_w(self) -> Cw { self.margin_w }
+
+    pub(super) fn margin_h(self) -> Ch { self.margin_h }
+}
+
+// --- パーティクル -----------------------------------------------------------------
+
+/// パーティクルの出し方。`CanvasHandle::particles` に渡す。
+///
+/// 粒は `interval` ごとに 1 つ生まれ、`lifetime` で消える。粒の位置 (`position`。canvas の単位で、発生源の位置から)・
+/// 拡大率 (`scale`)・回転 (`angle`、度)・不透明度 (`alpha`、0〜1) は、粒の番号・年齢などの式で決める。粒ごとの状態は持たないので、
+/// 同じ時刻なら必ず同じ絵になる (飛ばし・セーブ・ロードでずれない)。
+///
+/// How particles are emitted. Pass it to `CanvasHandle::particles`.
+///
+/// A particle is born every `interval` and disappears after `lifetime`. Its position (`position`, in Canvas units from
+/// the emitter's position), scale (`scale`), rotation (`angle`, degrees) and opacity (`alpha`, 0 to 1) are expressions of
+/// its number, age and so on. No state is kept per particle, so the same time always gives the same picture (skipping,
+/// saving and loading do not shift it).
+pub struct ParticleEmitter {
+    interval: Duration,
+    lifetime: Duration,
+    emit_for: Option[Duration],
+    height: Ch,
+    position: ParticleVec2,
+    scale: ParticleExpr,
+    angle: ParticleExpr,
+    alpha: ParticleExpr,
+}
+
+impl ParticleEmitter {
+    /// `interval` ごとに生まれ `lifetime` で消える粒を作る。初めは発生源に止まっている (位置 0・拡大率 1・回転 0・不透明度 1)。
+    /// 粒の高さは canvas の高さの 3% (幅は画像の縦横比)。
+    ///
+    /// ```biwa
+    /// // 舞い落ちる花びら: 番号ごとの乱数で横の位置と揺れを変える。
+    /// #let x = ParticleExpr::rand(1.0, 3.0).sub(ParticleExpr::num(0.5)).mul(ParticleExpr::num(100.0))
+    /// #let y = ParticleExpr::num(55.0).sub(ParticleExpr::life().mul(ParticleExpr::num(110.0)))
+    /// #let sway = ParticleExpr::num(4.0).mul(ParticleExpr::sin(ParticleExpr::age().div(ParticleExpr::num(400.0))))
+    /// #g.canvas().particles(Image::new("images/petal.png"), z_index(3), cx(0.0), cy(0.0),
+    ///     ParticleEmitter::new(ms(120), ms(5000)).position(ParticleVec2::new(x.add(sway), y)))
+    /// ```
+    ///
+    /// Makes particles born every `interval` that disappear after `lifetime`. At first they stay at the emitter
+    /// (position 0, scale 1, rotation 0, opacity 1). A particle is 3% of the Canvas height tall (its width follows the
+    /// image's aspect ratio).
+    ///
+    /// ```biwa
+    /// // Falling petals: random per number for the horizontal position and the sway.
+    /// #let x = ParticleExpr::rand(1.0, 3.0).sub(ParticleExpr::num(0.5)).mul(ParticleExpr::num(100.0))
+    /// #let y = ParticleExpr::num(55.0).sub(ParticleExpr::life().mul(ParticleExpr::num(110.0)))
+    /// #let sway = ParticleExpr::num(4.0).mul(ParticleExpr::sin(ParticleExpr::age().div(ParticleExpr::num(400.0))))
+    /// #g.canvas().particles(Image::new("images/petal.png"), z_index(3), cx(0.0), cy(0.0),
+    ///     ParticleEmitter::new(ms(120), ms(5000)).position(ParticleVec2::new(x.add(sway), y)))
+    /// ```
+    pub fn new(interval: Duration, lifetime: Duration) -> Self {
+        Self {
+            interval = interval,
+            lifetime = lifetime,
+            emit_for = None,
+            height = Ch::ch(3.0),
+            position = Vec2::new(ParticleExpr::num(0.0), ParticleExpr::num(0.0)),
+            scale = ParticleExpr::num(1.0),
+            angle = ParticleExpr::num(0.0),
+            alpha = ParticleExpr::num(1.0),
+        }
+    }
+
+    /// 粒の高さを `h` にした版 (幅は画像の縦横比)。
+    ///
+    /// A version whose particles are `h` tall (the width follows the image's aspect ratio).
+    pub fn height(self, h: Ch) -> Self {
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = h, position = self.position, scale = self.scale, angle = self.angle, alpha = self.alpha }
+    }
+
+    /// `d` の間だけ生み、その後は今ある粒が消えるのを待つ版。
+    ///
+    /// A version that emits only for `d`, then lets the existing particles fade out.
+    pub fn emit_for(self, d: Duration) -> Self {
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = Some(d), height = self.height, position = self.position, scale = self.scale, angle = self.angle, alpha = self.alpha }
+    }
+
+    /// 位置を `position` にした版。
+    ///
+    /// A version with the position `position`.
+    pub fn position(self, position: ParticleVec2) -> Self {
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = position, scale = self.scale, angle = self.angle, alpha = self.alpha }
+    }
+
+    /// 拡大率を `scale` にした版。
+    ///
+    /// A version with the scale `scale`.
+    pub fn scale(self, scale: ParticleExpr) -> Self {
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = self.position, scale = scale, angle = self.angle, alpha = self.alpha }
+    }
+
+    /// 回転 (度) を `angle` にした版。
+    ///
+    /// A version with the rotation (degrees) `angle`.
+    pub fn angle(self, angle: ParticleExpr) -> Self {
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = self.position, scale = self.scale, angle = angle, alpha = self.alpha }
+    }
+
+    /// 不透明度 (0〜1) を `alpha` にした版。
+    ///
+    /// A version with the opacity (0 to 1) `alpha`.
+    pub fn alpha(self, alpha: ParticleExpr) -> Self {
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = self.position, scale = self.scale, angle = self.angle, alpha = alpha }
+    }
+
+    pub(super) fn interval(self) -> Duration { self.interval }
+
+    pub(super) fn lifetime(self) -> Duration { self.lifetime }
+
+    pub(super) fn emit_for_raw(self) -> Option[Duration] { self.emit_for }
+
+    pub(super) fn height_raw(self) -> Ch { self.height }
+
+    pub(super) fn outputs(self) -> Vec[ParticleExpr] {
+        Vec::vec(self.position.x(), self.position.y(), self.scale, self.angle, self.alpha)
+    }
+}
+
+/// 置いたパーティクルの発生源へのハンドル。発生源そのものは位置・不透明度・回転などを持つ物体で、チェーンで動かせる。
+///
+/// A handle to an emitter of particles that was put. The emitter itself is an object with a position, opacity, rotation
+/// and so on, and chains move it.
+pub struct CanvasParticles {
+    object: CanvasObject,
+}
+
+impl CanvasParticles {
+    pub(super) fn create(
+        image: Image, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY,
+        emitter: ParticleEmitter,
+    ) -> Self {
+        let id = runtime::canvas::canvas_particles_create(canvas, parent, image.path(), z_index, x, y, emitter);
+        Self { object = CanvasObject::made(id, canvas) }
+    }
+
+    /// 粒の合わせ方を変える (光の粒なら `Blend::Add`)。
+    ///
+    /// Changes how the particles are blended (`Blend::Add` for particles of light).
+    pub fn set_blend(self, blend: Blend) -> Self {
+        self.object.set_blend(blend);
+        self
+    }
+
+    /// 式のパラメータ `index` (0〜15) をすぐ `value` にする (式の `ParticleExpr::param` が読む)。
+    ///
+    /// Sets the expression parameter `index` (0 to 15) to `value` at once (read by `ParticleExpr::param`).
+    pub fn set_param(self, index: Uint, value: Float) -> Self {
+        runtime::canvas::canvas_particles_set_param(self.object.id, index, value);
+        self
+    }
+
+    /// 式のパラメータのアニメーションを一斉に始める (`EffectParam::Entry(i)` が式の `param(i)`)。物語の進行に結びつける。
+    ///
+    /// Starts animations of the expression parameters together (`EffectParam::Entry(i)` is `param(i)` in the expressions),
+    /// tied to the story.
+    pub fn animate_params_with(self, animations: EffectAnimation...) -> CanvasAnimationHandle {
+        let ids: Vec[CanvasAnimationId] = Vec::new();
+        for a in Vec::vec(animations...) {
+            ids.push(runtime::canvas::canvas_particles_animation_attach(self.object.id, a));
+        }
+        runtime::timeline::timeline_fire(TimelineSync::Sync);
+        CanvasAnimationHandle::new(ids)
+    }
+
+    /// 発生源の位置などのアニメーションを一斉に始める (`CanvasObject::animate_with` と同じ)。
+    ///
+    /// Starts animations of the emitter's position and so on together (as `CanvasObject::animate_with`).
+    pub fn animate_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
+        let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
+        runtime::timeline::timeline_fire(TimelineSync::Sync);
+        handle
+    }
+
+    /// 発生源ごと (粒も全部) 消す。
+    ///
+    /// Removes the emitter together with all its particles.
+    pub fn delete(self, after: Duration) {
+        self.object.delete(after);
+    }
+
+    /// 複数のパラメータを一斉に動かすチェーン (`CanvasObject::and` と同じ)。
+    ///
+    /// A chain that animates several parameters together (as `CanvasObject::and`).
+    pub fn and(self) -> ObjectBatchChain { self.object.and() }
+
+    /// x 座標のチェーン (`CanvasObject::x_then` と同じ)。
+    ///
+    /// The chain for the x coordinate (as `CanvasObject::x_then`).
+    pub fn x_then(self) -> ObjectParamXChain { self.object.x_then() }
+
+    /// y 座標のチェーン (`CanvasObject::y_then` と同じ)。
+    ///
+    /// The chain for the y coordinate (as `CanvasObject::y_then`).
+    pub fn y_then(self) -> ObjectParamYChain { self.object.y_then() }
+
+    /// 不透明度のチェーン (`CanvasObject::alpha_then` と同じ)。
+    ///
+    /// The chain for the opacity (as `CanvasObject::alpha_then`).
+    pub fn alpha_then(self) -> ObjectParamAlphaChain { self.object.alpha_then() }
 }
 
 /// 足した効果 1 つの番号 (vm が採番。物体と同じ空間)。中身を取り出すのは `mod runtime` だけである。
@@ -1641,6 +2071,15 @@ impl[A] CanvasGroup[A] {
         self, z_index: ZIndex, x: X, y: Y, w: W, h: H,
     ) -> SizedCanvasGroup {
         SizedCanvasGroup::create_sized(self.object.canvas, Some(self.object.id), z_index, x.into(), y.into(), w.into(), h.into())
+    }
+
+    /// パーティクルを中身として置く (`CanvasHandle::particles` と同じ)。
+    ///
+    /// Puts particles as content (as `CanvasHandle::particles`).
+    pub fn particles[X: Into[PosX], Y: Into[PosY]](
+        self, image: Image, z_index: ZIndex, x: X, y: Y, emitter: ParticleEmitter,
+    ) -> CanvasParticles {
+        CanvasParticles::create(image, self.object.canvas, Some(self.object.id), z_index, x.into(), y.into(), emitter)
     }
 
     // ---- グループそのもの ----

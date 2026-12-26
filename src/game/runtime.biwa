@@ -77,7 +77,12 @@ pub(package) mod random;
     ;; 効果: 物体の効果の列に足す (id を返す。p0..p3 は初期値)・外す。
     (import "biwa:engine" "sys_canvas_effect_create" (func $sys_canvas_effect_create (param i32 i32 f32 f32 f32 f32) (result i32)))
     (import "biwa:engine" "sys_canvas_effect_shader_create" (func $sys_canvas_effect_shader_create (param i32 i32) (result i32)))
+    (import "biwa:engine" "sys_canvas_effect_mesh_create" (func $sys_canvas_effect_mesh_create (param i32 i32 i32 i32 f32 f32) (result i32)))
+    (import "biwa:engine" "sys_canvas_effect_shatter_create" (func $sys_canvas_effect_shatter_create (param i32 i32 i32 i32 i32 f32 f32 f32) (result i32)))
+    (import "biwa:engine" "sys_canvas_effect_shatter_point" (func $sys_canvas_effect_shatter_point (param i32 i32 f32 f32)))
     (import "biwa:engine" "sys_canvas_effect_delete" (func $sys_canvas_effect_delete (param i32)))
+    ;; パーティクル (ABI 15): 発生源を置く (id を返す)。
+    (import "biwa:engine" "sys_canvas_particles_create" (func $sys_canvas_particles_create (param i32 i32 i32 i32 i32 f32 f32 i32 i32 i32 i32 i32 f32) (result i32)))
     ;; アニメーション: 式を作る (番号を返す)・命令を積む (op, 定数)・オブジェクトのパラメータに積む (ハンドルを返す)・止める。
     (import "biwa:engine" "sys_canvas_animation_create_expression" (func $sys_canvas_animation_create_expression (result i32)))
     (import "biwa:engine" "sys_canvas_animation_push_expression" (func $sys_canvas_animation_push_expression (param i32 i32 f32)))
