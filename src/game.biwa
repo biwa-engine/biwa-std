@@ -76,7 +76,7 @@ import package::option::Option::Some;
 import package::option::Option::None;
 import image::Image;
 import canvas::CanvasObject;
-import canvas::Position;
+import character::CharacterSprite;
 import ui::WindowHandle;
 import ui::CanvasHandle;
 import sound::BgmState;
@@ -299,9 +299,9 @@ pub struct Character[P] {
     props: P,
     default_visual: Image,
     default_face: Image,
-    current_visual: Option[CanvasObject],
+    /// 画面に出ている立ち絵 (キャラクターのグループと画像)。`None` なら画面に出ていない。
+    current: Option[CharacterSprite],
     current_face: Option[CanvasObject],
-    current_position: Option[Position], // キャラクターの画面上の位置。noneならば画面上にない
     /// このキャラのボイスのバス (voice の下の `voice/<キャラ>`)。`Character::new` が作る。1 回のプレイの寿命のもの。
     /// 同じキャラの前のボイスを止めるのに使う (今鳴っているボイスを覚えておかなくてよい)。
     voice_bus: Bus,

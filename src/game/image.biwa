@@ -4,13 +4,6 @@
 
 import package::string::String;
 import package::time::Duration;
-import package::game::color::Alpha;
-import package::game::ui::CanvasHandle;
-import package::game::canvas::Cx;
-import package::game::canvas::Cy;
-import package::game::canvas::Cw;
-import package::game::canvas::Ch;
-import package::game::canvas::CanvasObject;
 
 // --- 画像 ------------------------------------------------------------------
 
