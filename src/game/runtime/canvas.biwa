@@ -635,7 +635,7 @@ pub(package) fn canvas_effect_animation_attach(effect: CanvasEffectId, animation
 
 /// パーティクルの発生源を置き、その id を返す。`expr` は粒の位置 (x, y)・拡大率・回転・不透明度を出す式。
 /// `interval` ごとに生まれ `lifetime` で消える。`emit_for` が負ならずっと生む。`height` は粒の高さ (canvas の単位)。
-/// 式のパラメータ 0..15 は物体のパラメータ 16..31。
+/// 式のパラメータ 0..15 は物体のパラメータ 32..47。
 [[native(arch="wasm")]]
 fn sys_canvas_particles_create(
     canvas_ui_id: Uint, parent: Uint, path_ptr: Uint, path_len: Uint, z_index: Int, x: Float, y: Float, units: Uint,
@@ -679,7 +679,7 @@ pub(package) fn canvas_particles_create(
 }
 
 /// パーティクルの式のパラメータ `index` は、物体のパラメータ 16 + `index`。
-fn particle_param_raw(index: Uint) -> Uint { 16 + index }
+fn particle_param_raw(index: Uint) -> Uint { 32 + index }
 
 pub(package) fn canvas_particles_set_param(id: CanvasObjectId, index: Uint, value: Float) {
     sys_canvas_param_set(id.as_raw(), particle_param_raw(index), value);
