@@ -1,11 +1,12 @@
-//! ---- アニメーションの式 (ABI 12) ----
+//! ---- 式 (ABI 13) ----
 //!
-//! `std::game::animation::Expr` の木を runtime に渡す。
+//! `std::game::animation` の式 (`Expr`・ピクセルの式の色 `PixelColor`) の木を runtime に渡す。
 //! エンジンとの取り決め (命令の番号と、後置記法で 1 つずつ積むこと) を知っているのはこのモジュールだけである。
 //! 番号の一覧はネイティブの `crates/core/src/expr.rs` と Web の `src/engine/canvas/expr.ts` にある。
 //! 設計は `docs/media-object-model.md` を参照。
 
 import package::game::animation::Expr;
+import package::game::animation::PixelColor;
 import package::game::animation::ExprNode;
 import package::game::animation::ExprVar;
 import package::game::animation::UnaryOp;
@@ -33,6 +34,17 @@ impl ExprVar {
             ExprVar::Time => 1,
             ExprVar::Progress => 2,
             ExprVar::StartValue => 3,
+            ExprVar::U => 4,
+            ExprVar::V => 5,
+            ExprVar::Param(_) => 6,
+        }
+    }
+
+    /// 命令の値 (効果のパラメータの番号だけが使う)。
+    fn value(self) -> Float {
+        match self {
+            ExprVar::Param(i) => i as Float,
+            _ => 0.0,
         }
     }
 }
@@ -79,18 +91,26 @@ impl TernaryOp {
         match self {
             TernaryOp::Clamp => 30,
             TernaryOp::Mix => 31,
+            TernaryOp::Hash => 32,
+            TernaryOp::Noise => 33,
         }
     }
 }
 
+/// 物体の絵を読む命令 (x, y を取り出し、`value` の成分を積む)。
+fn op_sample() -> Uint { 60 }
+
+/// ピクセルの式の根: 色 (r, g, b, a) を取り出す。
+fn op_pack4() -> Uint { 70 }
+
 /// 木を帰りがけ順にたどり、後置記法の命令として積む (引数を左から積み、最後に演算)。
-fn push_tree(e: Uint, expr: Expr) {
-    match expr.node() {
+fn push_tree(e: Uint, node: ExprNode) {
+    match node {
         ExprNode::Const(v) => {
             sys_canvas_animation_push_expression(e, 0, v);
         },
         ExprNode::Var(v) => {
-            sys_canvas_animation_push_expression(e, v.as_raw(), 0.0);
+            sys_canvas_animation_push_expression(e, v.as_raw(), v.value());
         },
         ExprNode::Unary(op, x) => {
             push_tree(e, x);
@@ -107,12 +127,28 @@ fn push_tree(e: Uint, expr: Expr) {
             push_tree(e, c);
             sys_canvas_animation_push_expression(e, op.as_raw(), 0.0);
         },
+        ExprNode::Sample(channel, x, y) => {
+            push_tree(e, x);
+            push_tree(e, y);
+            sys_canvas_animation_push_expression(e, op_sample(), channel as Float);
+        },
     }
 }
 
 /// 式を runtime に渡し、その番号を返す。組みかけの式はこの関数の中に閉じる。
 pub(package) fn submit_expression(expr: Expr) -> Uint {
     let e = sys_canvas_animation_create_expression();
-    push_tree(e, expr);
+    push_tree(e, expr.node());
+    e
+}
+
+/// ピクセルの式の色を runtime に渡し、その番号を返す (r・g・b・a を積んで最後に色にまとめる)。
+pub(package) fn submit_pixel_color(color: PixelColor) -> Uint {
+    let e = sys_canvas_animation_create_expression();
+    push_tree(e, color.r().node());
+    push_tree(e, color.g().node());
+    push_tree(e, color.b().node());
+    push_tree(e, color.a().node());
+    sys_canvas_animation_push_expression(e, op_pack4(), 0.0);
     e
 }

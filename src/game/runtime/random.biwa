@@ -1,0 +1,13 @@
+//! ---- 乱数の種 (ABI 14) ----
+//!
+//! OS の乱数を 32 bit ずつ取る。std の `random::Random::from_os` が使う。
+
+/// OS の乱数から 32 bit を返す (ネイティブは getrandom、Web は crypto.getRandomValues)。
+[[native(arch="wasm")]]
+fn sys_random_seed() -> Uint {{
+    call $sys_random_seed
+}}
+
+pub(package) fn os_seed() -> Uint {
+    sys_random_seed()
+}

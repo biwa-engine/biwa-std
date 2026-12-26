@@ -15,6 +15,7 @@
 // ドライバは scene の木をデータとして辿り、葉 (本体のある scene) を 1 つずつ呼ぶ。
 // 葉の切れ目では、スタックにドライバの枠しか無い。セーブはここを基点にする (`docs/save-data.md`)。
 
+import package::random::Random;
 import package::string::String;
 import package::option::Option;
 import package::option::Option::Some;
@@ -154,6 +155,8 @@ impl[S] Frame[S] {
 pub(package) struct GameBase[S] {
     name: String,
     states: S,
+    /// 乱数の状態 (`Game::random`)。ロードの早送りで同じ列が出直すように、scene の始まりの値を残す。
+    random: Random,
 }
 
 /// `Game::exec` の本体。ゲームをやめる例外 (`quit_game`・閉じる要求) を受け、ゲームの終わりを片付ける。
@@ -297,14 +300,18 @@ fn run_leaf[S: Serialize && Deserialize](stack: Vec[Frame[S]], root: Scene[S], l
 }
 
 fn base_of[S: Serialize](game: Game[S]) -> Serialized {
-    to_bytes(GameBase { name = game.name, states = game.states })
+    to_bytes(GameBase { name = game.name, states = game.states, random = game.random })
 }
 
 /// 基点から `Game[S]` を作り直す。Window の寿命のもの (`WindowHandle`) は今のものを使う。
 fn game_from_base[S: Deserialize](base: Serialized, now: Game[S]) -> Option[Game[S]] {
     let r: Result[GameBase[S], DeserializeError] = from_bytes(base);
     match r {
-        Ok(b) => Some(Game::new(now.window, b.name, b.states)),
+        Ok(b) => {
+            let restored = Game::new(now.window, b.name, b.states);
+            restored.random = b.random;
+            Some(restored)
+        },
         Err(e) => {
             warn("the save data could not be read: ".concat(e.message()));
             None

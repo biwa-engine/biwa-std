@@ -6,6 +6,7 @@ pub(super) mod font;
 pub(super) mod sound;
 pub(super) mod timeline;
 pub(package) mod fs;
+pub(package) mod random;
 
 // エンジン (基盤ランタイム) との境界。
 //
@@ -58,6 +59,8 @@ pub(package) mod fs;
     (import "biwa:engine" "sys_message_reveal_all" (func $sys_message_reveal_all (param i32) (result i32)))
     (import "biwa:engine" "sys_message_is_revealing" (func $sys_message_is_revealing (param i32) (result i32)))
     (import "biwa:engine" "sys_timeline_set_skip" (func $sys_timeline_set_skip (param i32)))
+    ;; OS の乱数から 32 bit (ABI 14)。
+    (import "biwa:engine" "sys_random_seed" (func $sys_random_seed (result i32)))
 
     ;; Canvas API (ABI 13)。第一引数は出力先の Canvas の ui_id (マスクと効果は対象の物体)。
     ;; 座標・大きさ・alpha・theta は f32。units は x / y / w / h のどれがグループの単位か (ビット)、fit は 1 で縦横比を保って収める。
@@ -73,6 +76,7 @@ pub(package) mod fs;
     (import "biwa:engine" "sys_canvas_clear" (func $sys_canvas_clear (param i32)))
     ;; 効果: 物体の効果の列に足す (id を返す。p0..p3 は初期値)・外す。
     (import "biwa:engine" "sys_canvas_effect_create" (func $sys_canvas_effect_create (param i32 i32 f32 f32 f32 f32) (result i32)))
+    (import "biwa:engine" "sys_canvas_effect_shader_create" (func $sys_canvas_effect_shader_create (param i32 i32) (result i32)))
     (import "biwa:engine" "sys_canvas_effect_delete" (func $sys_canvas_effect_delete (param i32)))
     ;; アニメーション: 式を作る (番号を返す)・命令を積む (op, 定数)・オブジェクトのパラメータに積む (ハンドルを返す)・止める。
     (import "biwa:engine" "sys_canvas_animation_create_expression" (func $sys_canvas_animation_create_expression (result i32)))

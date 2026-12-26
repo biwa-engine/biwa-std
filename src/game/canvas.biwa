@@ -98,6 +98,7 @@ import package::time::Duration;
 import package::game::color::Alpha;
 import package::game::color::Color;
 import package::game::animation::Expr;
+import package::game::animation::PixelColor;
 import package::game::ui::CanvasHandle;
 import package::game::image::Image;
 import package::game::timeline::TimelineSync;
@@ -1051,6 +1052,27 @@ pub enum Effect {
     ///
     /// A color matrix. Its parameters are `EffectParam::Entry`.
     ColorMatrix(ColorMatrix),
+    /// ピクセルの式で、出すピクセルごとの色を決める (ゆらぎ・波紋・色の置き換えなど)。式は `PixelColor::sample` で
+    /// 物体の絵を読める。パラメータは `EffectParam::Entry(0..15)` で、式の `PixelExpr::param` が読む (初めは 0)。
+    /// runtime が式から shader を作る (同じ形の式は使い回す)。
+    ///
+    /// ```biwa
+    /// // 横に揺れる波: 元の絵の u を sin でずらして読む。
+    /// #let wave = PixelExpr::num(2.0).mul(PixelExpr::sin(PixelExpr::v().div(PixelExpr::num(6.0)).add(PixelExpr::time().div(PixelExpr::num(300.0)))))
+    /// #bg.add_effect(Effect::Shader(PixelColor::sample(PixelVec2::new(PixelExpr::u().add(wave), PixelExpr::v()))))
+    /// ```
+    ///
+    /// Decides the color of each output pixel with a pixel expression (shimmering, ripples, color replacement, ..). The
+    /// expression can read the object's picture with `PixelColor::sample`. Its parameters are `EffectParam::Entry(0..15)`,
+    /// read by `PixelExpr::param` in the expression (0 at first). The runtime makes a shader from the expression (expressions
+    /// of the same shape share one).
+    ///
+    /// ```biwa
+    /// // A horizontal wave: read the original picture with u shifted by a sine.
+    /// #let wave = PixelExpr::num(2.0).mul(PixelExpr::sin(PixelExpr::v().div(PixelExpr::num(6.0)).add(PixelExpr::time().div(PixelExpr::num(300.0)))))
+    /// #bg.add_effect(Effect::Shader(PixelColor::sample(PixelVec2::new(PixelExpr::u().add(wave), PixelExpr::v()))))
+    /// ```
+    Shader(PixelColor),
 }
 
 /// 足した効果 1 つの番号 (vm が採番。物体と同じ空間)。中身を取り出すのは `mod runtime` だけである。
