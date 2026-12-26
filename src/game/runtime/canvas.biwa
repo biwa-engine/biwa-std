@@ -69,6 +69,10 @@ import package::game::canvas::CanvasObjectThetaTransition;
 import package::game::ui::CanvasHandle;
 import package::game::ui::UiId;
 import package::time::Duration;
+import package::game::canvas::CanvasTextStyle;
+import package::game::ui::TextAlign;
+import package::game::runtime::font::font_raw;
+import package::game::sound::SoundRepetition;
 
 // ---- 単位 ----
 
@@ -285,6 +289,137 @@ pub(package) fn canvas_color_create(
     CanvasObjectId::new(sys_canvas_color_create(
         canvas.ui_id().as_raw(), parent_raw(parent), z_index.as_raw(), pos_x_value(x), pos_y_value(y),
         size_w_value(w), size_h_value(h), a, 0.0, rgb, position_units(x, y) | wh_units(w, h)))
+}
+
+/// 文字を置く (ABI 17)。`size` は文字の大きさ (canvas の高さの単位)、`max_width` は折り返す幅 (負なら折り返さない)、
+/// `align` は 0 左・1 中央・2 右。`font` は `sys_message_push_text` と同じ形式 (空なら既定)。
+[[native(arch="wasm")]]
+fn sys_canvas_text_create(
+    canvas_ui_id: Uint, parent: Uint, text_ptr: Uint, text_len: Uint, z_index: Int, x: Float, y: Float, units: Uint,
+    size: Float, weight: Uint, rgb: Uint, font_ptr: Uint, font_len: Uint, max_width: Float, align: Uint,
+) -> Uint {{
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    local.get 6
+    local.get 7
+    local.get 8
+    local.get 9
+    local.get 10
+    local.get 11
+    local.get 12
+    local.get 13
+    local.get 14
+    call $sys_canvas_text_create
+}}
+
+[[native(arch="wasm")]]
+fn sys_canvas_text_set(id: Uint, text_ptr: Uint, text_len: Uint) {{
+    local.get 0
+    local.get 1
+    local.get 2
+    call $sys_canvas_text_set
+}}
+
+pub(package) fn canvas_text_create(
+    canvas: CanvasHandle, parent: Option[CanvasObjectId], text: String, z_index: ZIndex, x: PosX, y: PosY,
+    style: CanvasTextStyle,
+) -> CanvasObjectId {
+    let font_s = match style.font_raw() {
+        Some(f) => font_raw(f),
+        None => "",
+    };
+    let color = style.color_raw();
+    let rgb = (color.r() << 16) | (color.g() << 8) | color.b();
+    let max_width: Float = match style.max_width_raw() {
+        Some(w) => w.into(),
+        None => -1.0,
+    };
+    let align: Uint = match style.align_raw() {
+        TextAlign::Left => 0,
+        TextAlign::Center => 1,
+        TextAlign::Right => 2,
+    };
+    let id = sys_canvas_text_create(
+        canvas.ui_id().as_raw(), parent_raw(parent), text.host_ptr(), text.host_len(), z_index.as_raw(),
+        pos_x_value(x), pos_y_value(y), position_units(x, y), style.size_raw().into(), style.weight_raw().weight(), rgb,
+        font_s.host_ptr(), font_s.host_len(), max_width, align);
+    package::string::host_release();
+    // 色の不透明度は物体の不透明度にする (文字の色そのものは不透明で描く)。
+    if color.a() < 255 {
+        sys_canvas_param_set(id, CanvasParam::Alpha.as_raw(), color.a() as Float);
+    }
+    CanvasObjectId::new(id)
+}
+
+pub(package) fn canvas_text_set(id: CanvasObjectId, text: String) {
+    sys_canvas_text_set(id.as_raw(), text.host_ptr(), text.host_len());
+    package::string::host_release();
+}
+
+/// 動画を置く (ABI 17。まだ流れない)。大きさの決め方は画像と同じ。
+[[native(arch="wasm")]]
+fn sys_canvas_video_create(
+    canvas_ui_id: Uint, parent: Uint, path_ptr: Uint, path_len: Uint, z_index: Int,
+    x: Float, y: Float, w: Float, h: Float, alpha: Float, units: Uint, fit: Uint,
+) -> Uint {{
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    local.get 6
+    local.get 7
+    local.get 8
+    local.get 9
+    local.get 10
+    local.get 11
+    call $sys_canvas_video_create
+}}
+
+/// 動画の開始を積む。`offset` [ms] から `repeat` 回 (0 ならずっと)。
+[[native(arch="wasm")]]
+fn sys_canvas_video_add_start(id: Uint, after: Uint, offset: Uint, repeat: Uint) {{
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    call $sys_canvas_video_add_start
+}}
+
+[[native(arch="wasm")]]
+fn sys_canvas_video_add_stop(id: Uint, after: Uint) {{
+    local.get 0
+    local.get 1
+    call $sys_canvas_video_add_stop
+}}
+
+pub(package) fn canvas_video_create(
+    canvas: CanvasHandle, parent: Option[CanvasObjectId], path: String, z_index: ZIndex, x: PosX, y: PosY,
+    size: CanvasSize, alpha: Alpha,
+) -> CanvasObjectId {
+    let id = sys_canvas_video_create(
+        canvas.ui_id().as_raw(), parent_raw(parent), path.host_ptr(), path.host_len(), z_index.as_raw(),
+        pos_x_value(x), pos_y_value(y), size_w(size), size_h(size), alpha_value(alpha),
+        position_units(x, y) | size_units(size), size_fit(size));
+    package::string::host_release();
+    CanvasObjectId::new(id)
+}
+
+pub(package) fn canvas_video_add_start(id: CanvasObjectId, after: Duration, offset: Duration, repetition: SoundRepetition) {
+    let repeat: Uint = match repetition {
+        SoundRepetition::Infinite => 0,
+        SoundRepetition::Count(n) => n,
+    };
+    sys_canvas_video_add_start(id.as_raw(), after.as_ms(), offset.as_ms(), repeat);
+}
+
+pub(package) fn canvas_video_add_stop(id: CanvasObjectId, after: Duration) {
+    sys_canvas_video_add_stop(id.as_raw(), after.as_ms());
 }
 
 /// グループ (オブジェクトの入れ物) を置く。`w` / `h` が負なら箱は中身から決まる。
