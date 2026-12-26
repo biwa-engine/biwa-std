@@ -539,6 +539,31 @@ impl CanvasSize {
     pub fn contain[W: Into[SizeW], H: Into[SizeH]](w: W, h: H) -> Self { CanvasSize::Contain(w.into(), h.into()) }
 }
 
+/// グループの視点 (中身の `Phi` / `Psi` の奥行きの付け方)。視点はグループの箱の中心の正面にある (CSS の `perspective`)。
+///
+/// The viewpoint of a group (how depth is given to the `Phi` / `Psi` of its contents). The viewpoint is in front of the
+/// center of the group's box (as CSS `perspective`).
+pub enum Perspective {
+    /// 奥行きを付けない (平行投影。回しても遠近が無い)。
+    ///
+    /// No depth (parallel projection: turning shows no perspective).
+    Flat,
+    /// 視点からの距離 (canvas の高さの単位)。小さいほど遠近が強い。既定は `ch(200.0)`。
+    ///
+    /// The distance from the viewpoint (in Canvas height units). Smaller values give stronger perspective. The default
+    /// is `ch(200.0)`.
+    Distance(Ch),
+}
+
+impl Perspective {
+    pub(super) fn as_raw(self) -> Float {
+        match self {
+            Perspective::Flat => 0.0,
+            Perspective::Distance(d) => d.into(),
+        }
+    }
+}
+
 /// グループの中身が箱からはみ出したときの扱い。
 ///
 /// What happens when a group's contents stick out of its box.
@@ -618,6 +643,31 @@ pub enum CanvasParam {
     ///
     /// The vertical scale (1 is the original size), applied around the anchor.
     ScaleY,
+    /// 横の軸のまわりの回転 (度)。正で上端が手前へ倒れ、下端が奥へ行く。奥行きは入っているグループ (無ければ canvas) の
+    /// perspective で付く。軸のまわりに回る。
+    ///
+    /// The rotation around the horizontal axis, in degrees: positive tilts the top edge toward the viewer and the bottom
+    /// edge away. The depth comes from the perspective of the containing group (or the Canvas). It turns around the anchor.
+    Phi,
+    /// 縦の軸のまわりの回転 (度)。正で右端が奥へ行き、左端が手前に来る。
+    ///
+    /// The rotation around the vertical axis, in degrees: positive turns the right edge away and the left edge toward the
+    /// viewer.
+    Psi,
+    /// 横のせん断 (度)。正で上が右へ、下が左へ傾く。軸のまわりに掛かる。
+    ///
+    /// The horizontal shear, in degrees: positive leans the top to the right and the bottom to the left, around the anchor.
+    ShearX,
+    /// 縦のせん断 (度)。正で右が上がり、左が下がる。
+    ///
+    /// The vertical shear, in degrees: positive raises the right side and lowers the left.
+    ShearY,
+    /// 視点の距離 (canvas の高さの 1/100 が 1。既定は 200)。グループだけが持ち、中身の `Phi` / `Psi` に奥行きを付ける。
+    /// 小さいほど遠近が強い。0 以下なら奥行きを付けない。
+    ///
+    /// The viewing distance (1 is 1/100 of the Canvas height; 200 by default). Only groups have it; it gives depth to the
+    /// `Phi` / `Psi` of their contents. Smaller values give stronger perspective. 0 or less gives no depth.
+    Perspective,
 }
 
 /// マスク (`CanvasMask`) だけが持つパラメータ。`MaskAnimation` で動かす。
@@ -1867,6 +1917,47 @@ impl CanvasObject {
         self
     }
 
+    /// 横の軸のまわりの回転 (`CanvasParam::Phi`) をすぐ変える。正で上端が手前へ倒れる。奥行きは入っているグループ
+    /// (無ければ canvas) の perspective で付く。動かすなら `animate_with(CanvasAnimation::new(CanvasParam::Phi, ..))`。
+    ///
+    /// ```biwa
+    /// // カードを裏返す: 縦の軸のまわりに 180 度回す。
+    /// #card.animate_with(CanvasAnimation::new(CanvasParam::Psi, Composite::Replace,
+    ///     Expr::mix(Expr::start_value(), Expr::num(180.0), Expr::ease_in_out(Expr::progress())), Lasting::For(ms(800))))
+    /// ```
+    ///
+    /// Changes the rotation around the horizontal axis (`CanvasParam::Phi`) at once: positive tilts the top edge toward
+    /// the viewer. The depth comes from the perspective of the containing group (or the Canvas). To animate it, use
+    /// `animate_with(CanvasAnimation::new(CanvasParam::Phi, ..))`.
+    ///
+    /// ```biwa
+    /// // Flip a card: turn it 180 degrees around the vertical axis.
+    /// #card.animate_with(CanvasAnimation::new(CanvasParam::Psi, Composite::Replace,
+    ///     Expr::mix(Expr::start_value(), Expr::num(180.0), Expr::ease_in_out(Expr::progress())), Lasting::For(ms(800))))
+    /// ```
+    pub fn set_phi(self, phi: Theta) -> Self {
+        runtime::canvas::canvas_object_set_param(self.id, CanvasParam::Phi, phi.into());
+        self
+    }
+
+    /// 縦の軸のまわりの回転 (`CanvasParam::Psi`) をすぐ変える。正で右端が奥へ行く。
+    ///
+    /// Changes the rotation around the vertical axis (`CanvasParam::Psi`) at once: positive turns the right edge away.
+    pub fn set_psi(self, psi: Theta) -> Self {
+        runtime::canvas::canvas_object_set_param(self.id, CanvasParam::Psi, psi.into());
+        self
+    }
+
+    /// せん断 (`CanvasParam::ShearX` / `ShearY`) をすぐ変える。`x` は正で上が右へ傾き、`y` は正で右が上がる。軸のまわりに掛かる。
+    ///
+    /// Changes the shear (`CanvasParam::ShearX` / `ShearY`) at once: a positive `x` leans the top to the right and a
+    /// positive `y` raises the right side, around the anchor.
+    pub fn set_shear(self, x: Theta, y: Theta) -> Self {
+        runtime::canvas::canvas_object_set_param(self.id, CanvasParam::ShearX, x.into());
+        runtime::canvas::canvas_object_set_param(self.id, CanvasParam::ShearY, y.into());
+        self
+    }
+
     /// 物体を `after` 経ってから消す。
     ///
     /// Removes the object after `after`.
@@ -2098,6 +2189,41 @@ impl[A] CanvasGroup[A] {
     /// Changes what happens when the contents stick out of the box (`CanvasOverflow::Visible` by default).
     pub fn set_overflow(self, overflow: CanvasOverflow) -> Self {
         runtime::canvas::canvas_object_set_overflow(self.object.id, overflow);
+        self
+    }
+
+    /// 横の軸のまわりの回転をすぐ変える (`CanvasObject::set_phi` と同じ)。中身は平らなままグループの面と一緒に回る。
+    ///
+    /// Changes the rotation around the horizontal axis at once (as `CanvasObject::set_phi`). The contents stay flat and turn
+    /// with the group's plane.
+    pub fn set_phi(self, phi: Theta) -> Self {
+        self.object.set_phi(phi);
+        self
+    }
+
+    /// 縦の軸のまわりの回転をすぐ変える (`CanvasObject::set_psi` と同じ)。
+    ///
+    /// Changes the rotation around the vertical axis at once (as `CanvasObject::set_psi`).
+    pub fn set_psi(self, psi: Theta) -> Self {
+        self.object.set_psi(psi);
+        self
+    }
+
+    /// せん断をすぐ変える (`CanvasObject::set_shear` と同じ)。
+    ///
+    /// Changes the shear at once (as `CanvasObject::set_shear`).
+    pub fn set_shear(self, x: Theta, y: Theta) -> Self {
+        self.object.set_shear(x, y);
+        self
+    }
+
+    /// 中身の `Phi` / `Psi` の奥行きの付け方 (視点の距離) をすぐ変える。既定は `Perspective::Distance(ch(200.0))`。
+    /// 動かすなら `animate_with(CanvasAnimation::new(CanvasParam::Perspective, ..))`。
+    ///
+    /// Changes how depth is given to the `Phi` / `Psi` of the contents (the viewing distance) at once. The default is
+    /// `Perspective::Distance(ch(200.0))`. To animate it, use `animate_with(CanvasAnimation::new(CanvasParam::Perspective, ..))`.
+    pub fn set_perspective(self, perspective: Perspective) -> Self {
+        runtime::canvas::canvas_object_set_param(self.object.id, CanvasParam::Perspective, perspective.as_raw());
         self
     }
 
