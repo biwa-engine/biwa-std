@@ -86,12 +86,16 @@ import package::game::color::Color;
 import package::game::color::Alpha;
 import package::game::image::Image;
 import package::game::canvas::CanvasObject;
-import package::game::canvas::CanvasGroup;
+import package::game::canvas::AutoCanvasGroup;
+import package::game::canvas::SizedCanvasGroup;
+import package::game::canvas::PosX;
+import package::game::canvas::PosY;
+import package::game::canvas::SizeW;
+import package::game::canvas::SizeH;
+import package::game::canvas::CanvasSize;
 import package::game::canvas::ZIndex;
 import package::game::canvas::Cx;
 import package::game::canvas::Cy;
-import package::game::canvas::Cw;
-import package::game::canvas::Ch;
 import package::game::runtime;
 import package::game::input::KeyBindings;
 import package::string::ToString;
@@ -356,46 +360,57 @@ impl CanvasHandle {
     /// 画像 `image` を Canvas に置き、置いた物体を返す。
     ///
     /// - `z_index`: 重なりの順。大きいほど手前。
-    /// - `x` / `y`: 位置 (Canvas の中央が 0、端が ±50)。物体の軸 (既定は中央) をここに置く。
-    /// - `w` / `h`: 大きさ (100 が Canvas の幅・高さ)。片方を `Auto` にすると画像の縦横比を保つ。
+    /// - `x` / `y`: 位置 (Canvas の中央が 0、端が ±50。`cx` / `gx` どちらでもよい)。物体の軸 (既定は中央) をここに置く。
+    /// - `size`: 大きさ (`CanvasSize`)。`CanvasSize::height(ch(100.0))` のように片方だけ決めると画像の縦横比を保つ。
     /// - `alpha`: 不透明度。透明で置いておき、後でアニメーションで現すこともできる。
     ///
     /// ```biwa
-    /// #let bg = g.canvas().show(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), Cw::Auto, ch(100.0), Alpha::opaque())
+    /// #let bg = g.canvas().show(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(100.0)), Alpha::opaque())
     /// ```
     ///
     /// Puts the image `image` on the Canvas and returns the object.
     ///
     /// - `z_index`: the stacking order; larger is in front.
-    /// - `x` / `y`: the position (0 at the center of the Canvas, ±50 at the edges). The object's anchor (the center by default) is placed here.
-    /// - `w` / `h`: the size (100 is the width / height of the Canvas). Making one of them `Auto` keeps the image's aspect ratio.
+    /// - `x` / `y`: the position (0 at the center of the Canvas, ±50 at the edges; `cx` or `gx` alike). The object's
+    ///   anchor (the center by default) is placed here.
+    /// - `size`: the size (`CanvasSize`). Giving only one side, as in `CanvasSize::height(ch(100.0))`, keeps the image's aspect ratio.
     /// - `alpha`: the opacity. You can put it transparent and reveal it later with an animation.
     ///
     /// ```biwa
-    /// #let bg = g.canvas().show(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), Cw::Auto, ch(100.0), Alpha::opaque())
+    /// #let bg = g.canvas().show(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(100.0)), Alpha::opaque())
     /// ```
-    pub fn show(
-        self, image: Image, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
-    ) -> CanvasObject {
-        CanvasObject::create(image, self, None, z_index, x, y, w, h, alpha)
+    pub fn show[X: Into[PosX], Y: Into[PosY]](self, image: Image, z_index: ZIndex, x: X, y: Y, size: CanvasSize, alpha: Alpha) -> CanvasObject {
+        CanvasObject::create(image, self, None, z_index, x.into(), y.into(), size, alpha)
     }
 
-    /// 単色 `color` の面を Canvas に置き、置いた物体を返す (暗転の黒、フラッシュの白など)。ほかの引数は `show` と同じ。
+    /// 単色 `color` の面を Canvas に置き、置いた物体を返す (暗転の黒、フラッシュの白など)。`w` / `h` は幅と高さで、
+    /// ほかの引数は `show` と同じ。
     ///
-    /// Puts a rectangle of the solid color `color` on the Canvas and returns the object (black for a fade-out, white for a flash, ..). The other arguments are the same as for `show`.
-    pub fn fill(
-        self, color: Color, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
+    /// Puts a rectangle of the solid color `color` on the Canvas and returns the object (black for a fade-out, white for
+    /// a flash, ..). `w` / `h` are the width and height; the other arguments are the same as for `show`.
+    pub fn fill[X: Into[PosX], Y: Into[PosY], W: Into[SizeW], H: Into[SizeH]](
+        self, color: Color, z_index: ZIndex, x: X, y: Y, w: W, h: H, alpha: Alpha,
     ) -> CanvasObject {
-        CanvasObject::create_color(color, self, None, z_index, x, y, w, h, alpha)
+        CanvasObject::create_color(color, self, None, z_index, x.into(), y.into(), w.into(), h.into(), alpha)
     }
 
-    /// グループ (物体の入れ物) を Canvas に置く。中身は `CanvasGroup::show` / `fill` / `group` で置き、
+    /// 箱が中身から決まるグループ (物体の入れ物) を Canvas に置く。中身は `CanvasGroup::show` / `fill` / `group` で置き、
     /// グループの位置・回転・拡大・不透明度が中身にも掛かる (画面全体を揺らす、立ち絵の部品をまとめて動かすなど)。
     ///
-    /// Puts a group (a container of objects) on the Canvas. Put its contents with `CanvasGroup::show` / `fill` / `group`; the group's
-    /// position, rotation, scale and opacity apply to them too (to shake the whole screen, move the parts of a sprite together, ..).
-    pub fn group(self, z_index: ZIndex, x: Cx, y: Cy) -> CanvasGroup {
-        CanvasGroup::create(self, None, z_index, x, y)
+    /// Puts a group (a container of objects) whose box comes from its contents on the Canvas. Put its contents with
+    /// `CanvasGroup::show` / `fill` / `group`; the group's position, rotation, scale and opacity apply to them too (to
+    /// shake the whole screen, move the parts of a sprite together, ..).
+    pub fn group[X: Into[PosX], Y: Into[PosY]](self, z_index: ZIndex, x: X, y: Y) -> AutoCanvasGroup {
+        AutoCanvasGroup::create_auto(self, None, z_index, x.into(), y.into())
+    }
+
+    /// 大きさ `w` × `h` のグループを Canvas に置く。中身をグループの単位 (`gx` / `gw` など) で置くと、この箱に合わせて並ぶ。
+    ///
+    /// Puts a group of size `w` × `h` on the Canvas. Contents put in group units (`gx`, `gw`, ..) are laid out along this box.
+    pub fn sized_group[X: Into[PosX], Y: Into[PosY], W: Into[SizeW], H: Into[SizeH]](
+        self, z_index: ZIndex, x: X, y: Y, w: W, h: H,
+    ) -> SizedCanvasGroup {
+        SizedCanvasGroup::create_sized(self, None, z_index, x.into(), y.into(), w.into(), h.into())
     }
 }
 

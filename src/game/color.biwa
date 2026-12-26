@@ -56,6 +56,12 @@ impl Alpha {
     }
 }
 
+impl Alpha: Into[Alpha] {
+    fn into(self) -> Alpha {
+        self
+    }
+}
+
 impl Alpha: Into[Uint] {
     fn into(self) -> Uint {
         self.value
