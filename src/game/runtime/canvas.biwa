@@ -433,6 +433,11 @@ fn sys_canvas_param_set(id: Uint, param: Uint, value: Float) {{
     call $sys_canvas_param_set
 }}
 
+/// パラメータの落ち着いた値をすぐ変える (グループの単位でないもの)。
+pub(package) fn canvas_object_set_param(id: CanvasObjectId, param: CanvasParam, value: Float) {
+    sys_canvas_param_set(id.as_raw(), param.as_raw(), value);
+}
+
 pub(package) fn canvas_object_set_anchor(id: CanvasObjectId, x: Ox, y: Oy) {
     sys_canvas_param_set(id.as_raw(), CanvasParam::AnchorX.as_raw(), x.into());
     sys_canvas_param_set(id.as_raw(), CanvasParam::AnchorY.as_raw(), y.into());
@@ -761,6 +766,11 @@ impl CanvasParam {
             CanvasParam::AnchorY => 7,
             CanvasParam::ScaleX => 8,
             CanvasParam::ScaleY => 9,
+            CanvasParam::Phi => 12,
+            CanvasParam::Psi => 13,
+            CanvasParam::ShearX => 14,
+            CanvasParam::ShearY => 15,
+            CanvasParam::Perspective => 16,
         }
     }
 
