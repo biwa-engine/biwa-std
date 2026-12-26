@@ -93,6 +93,8 @@ import package::game::canvas::PosY;
 import package::game::canvas::SizeW;
 import package::game::canvas::SizeH;
 import package::game::canvas::CanvasSize;
+import package::game::canvas::CanvasParticles;
+import package::game::canvas::ParticleEmitter;
 import package::game::canvas::ZIndex;
 import package::game::canvas::Cx;
 import package::game::canvas::Cy;
@@ -402,6 +404,15 @@ impl CanvasHandle {
     /// shake the whole screen, move the parts of a sprite together, ..).
     pub fn group[X: Into[PosX], Y: Into[PosY]](self, z_index: ZIndex, x: X, y: Y) -> AutoCanvasGroup {
         AutoCanvasGroup::create_auto(self, None, z_index, x.into(), y.into())
+    }
+
+    /// パーティクル (画像 `image` の粒) の発生源を、位置 `x` / `y` に置く。粒の出し方は `emitter` で決める。
+    ///
+    /// Puts an emitter of particles (grains of the image `image`) at `x` / `y`. `emitter` decides how they are emitted.
+    pub fn particles[X: Into[PosX], Y: Into[PosY]](
+        self, image: Image, z_index: ZIndex, x: X, y: Y, emitter: ParticleEmitter,
+    ) -> CanvasParticles {
+        CanvasParticles::create(image, self, None, z_index, x.into(), y.into(), emitter)
     }
 
     /// 大きさ `w` × `h` のグループを Canvas に置く。中身をグループの単位 (`gx` / `gw` など) で置くと、この箱に合わせて並ぶ。

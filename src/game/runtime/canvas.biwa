@@ -52,6 +52,11 @@ import package::game::canvas::WipeDirection;
 import package::game::animation::Expr;
 import package::game::runtime::animation::submit_expression;
 import package::game::runtime::animation::submit_pixel_color;
+import package::game::runtime::animation::submit_outputs;
+import package::game::animation::ExprNode;
+import package::game::canvas::ShardPattern;
+import package::game::canvas::ShardPolygon;
+import package::game::canvas::ParticleEmitter;
 import package::game::color::Alpha;
 import package::game::color::Color;
 import package::game::timeline::Transition;
@@ -482,6 +487,46 @@ fn sys_canvas_effect_shader_create(object: Uint, expr: Uint) -> Uint {{
     call $sys_canvas_effect_shader_create
 }}
 
+/// メッシュの効果を足し、その id を返す。`expr` は頂点の位置 (x, y) を出す式。`cols` / `rows` が 0 なら格子は自動。
+/// `margin_w` / `margin_h` (canvas の単位) だけ描く範囲を広げる。
+[[native(arch="wasm")]]
+fn sys_canvas_effect_mesh_create(object: Uint, expr: Uint, cols: Uint, rows: Uint, margin_w: Float, margin_h: Float) -> Uint {{
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    call $sys_canvas_effect_mesh_create
+}}
+
+/// 破片の効果を足し、その id を返す。`expr` は破片ごとのずれ (x, y)・回転・拡大率・不透明度を出す式。
+/// `kind`: 0 長方形 (a × b)・1 三角形 (a × b)・2 ボロノイ (a 個、種 `seed`)・3 決めた多角形 (`sys_canvas_effect_shatter_point` で足す)。
+[[native(arch="wasm")]]
+fn sys_canvas_effect_shatter_create(
+    object: Uint, expr: Uint, kind: Uint, a: Uint, b: Uint, seed: Float, margin_w: Float, margin_h: Float,
+) -> Uint {{
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    local.get 6
+    local.get 7
+    call $sys_canvas_effect_shatter_create
+}}
+
+/// 決めた多角形の破片 `polygon` に頂点を 1 つ足す (物体の中の座標)。
+[[native(arch="wasm")]]
+fn sys_canvas_effect_shatter_point(effect: Uint, polygon: Uint, x: Float, y: Float) {{
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    call $sys_canvas_effect_shatter_point
+}}
+
 /// 効果を外す。
 [[native(arch="wasm")]]
 fn sys_canvas_effect_delete(effect: Uint) {{
@@ -513,6 +558,53 @@ pub(package) fn canvas_effect_create(object: CanvasObjectId, effect: Effect) -> 
         Effect::Blur(x, y) => sys_canvas_effect_create(o, 10, x.into(), y.into(), 0.0, 0.0),
         Effect::Mosaic(x, y) => sys_canvas_effect_create(o, 11, x.into(), y.into(), 0.0, 0.0),
         Effect::Shader(color) => sys_canvas_effect_shader_create(o, submit_pixel_color(color)),
+        Effect::Mesh(warp) => {
+            let position = warp.position();
+            let e = submit_outputs(Vec::vec(position.x().node(), position.y().node()));
+            sys_canvas_effect_mesh_create(o, e, warp.cols(), warp.rows(), warp.margin_w().into(), warp.margin_h().into())
+        },
+        Effect::Shatter(shatter) => {
+            let nodes: Vec[ExprNode] = Vec::new();
+            for out in shatter.outputs() {
+                nodes.push(out.node());
+            }
+            let e = submit_outputs(nodes);
+            let kind: Uint = 0;
+            let a: Uint = 1;
+            let b: Uint = 1;
+            let seed = 0.0;
+            let polygons: Vec[ShardPolygon] = Vec::new();
+            match shatter.pattern() {
+                ShardPattern::Grid(cols, rows) => {
+                    a = cols;
+                    b = rows;
+                },
+                ShardPattern::Triangles(cols, rows) => {
+                    kind = 1;
+                    a = cols;
+                    b = rows;
+                },
+                ShardPattern::Voronoi(count, s) => {
+                    kind = 2;
+                    a = count;
+                    seed = s;
+                },
+                ShardPattern::Custom(list) => {
+                    kind = 3;
+                    polygons = list;
+                },
+            }
+            let id = sys_canvas_effect_shatter_create(
+                o, e, kind, a, b, seed, shatter.margin_w().into(), shatter.margin_h().into());
+            let i: Uint = 0;
+            for polygon in polygons {
+                for p in polygon.points() {
+                    sys_canvas_effect_shatter_point(id, i, p.x().into(), p.y().into());
+                }
+                i = i + 1;
+            }
+            id
+        },
     };
     CanvasEffectId::new(id)
 }
@@ -537,6 +629,69 @@ pub(package) fn canvas_effect_delete(effect: CanvasEffectId) {
 pub(package) fn canvas_effect_animation_attach(effect: CanvasEffectId, animation: EffectAnimation) -> CanvasAnimationId {
     attach_raw(effect.as_raw(), effect_param_raw(animation.param()), animation.composite(), animation.expr(),
         animation.delay(), animation.lasting(), 0)
+}
+
+// ---- パーティクル ----
+
+/// パーティクルの発生源を置き、その id を返す。`expr` は粒の位置 (x, y)・拡大率・回転・不透明度を出す式。
+/// `interval` ごとに生まれ `lifetime` で消える。`emit_for` が負ならずっと生む。`height` は粒の高さ (canvas の単位)。
+/// 式のパラメータ 0..15 は物体のパラメータ 32..47。
+[[native(arch="wasm")]]
+fn sys_canvas_particles_create(
+    canvas_ui_id: Uint, parent: Uint, path_ptr: Uint, path_len: Uint, z_index: Int, x: Float, y: Float, units: Uint,
+    expr: Uint, interval: Uint, lifetime: Uint, emit_for: Int, height: Float,
+) -> Uint {{
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    local.get 6
+    local.get 7
+    local.get 8
+    local.get 9
+    local.get 10
+    local.get 11
+    local.get 12
+    call $sys_canvas_particles_create
+}}
+
+pub(package) fn canvas_particles_create(
+    canvas: CanvasHandle, parent: Option[CanvasObjectId], path: String, z_index: ZIndex, x: PosX, y: PosY,
+    emitter: ParticleEmitter,
+) -> CanvasObjectId {
+    let nodes: Vec[ExprNode] = Vec::new();
+    for out in emitter.outputs() {
+        nodes.push(out.node());
+    }
+    let e = submit_outputs(nodes);
+    let emit_for: Int = match emitter.emit_for_raw() {
+        Some(d) => d.as_ms() as Int,
+        None => -1,
+    };
+    let id = sys_canvas_particles_create(
+        canvas.ui_id().as_raw(), parent_raw(parent), path.host_ptr(), path.host_len(), z_index.as_raw(),
+        pos_x_value(x), pos_y_value(y), position_units(x, y), e, emitter.interval().as_ms(), emitter.lifetime().as_ms(),
+        emit_for, emitter.height_raw().into());
+    package::string::host_release();
+    CanvasObjectId::new(id)
+}
+
+/// パーティクルの式のパラメータ `index` は、物体のパラメータ 16 + `index`。
+fn particle_param_raw(index: Uint) -> Uint { 32 + index }
+
+pub(package) fn canvas_particles_set_param(id: CanvasObjectId, index: Uint, value: Float) {
+    sys_canvas_param_set(id.as_raw(), particle_param_raw(index), value);
+}
+
+pub(package) fn canvas_particles_animation_attach(id: CanvasObjectId, animation: EffectAnimation) -> CanvasAnimationId {
+    let index = match animation.param() {
+        EffectParam::Entry(i) => i,
+        _ => 0,
+    };
+    attach_raw(id.as_raw(), particle_param_raw(index), animation.composite(), animation.expr(), animation.delay(),
+        animation.lasting(), 0)
 }
 
 // ---- マスク ----
