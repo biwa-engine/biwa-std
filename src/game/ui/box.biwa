@@ -34,9 +34,15 @@ import package::game::ui::NoValue;
 import package::game::ui::place;
 import package::game::runtime;
 
-// 領域を区切る最も基本的な Element。子を 1 つまで持てる (無くてもよい)。
-// テキストも持てる (子と両方持つときはテキストが先に並ぶ)。
-
+/// 領域を区切る、最も基本的な要素。文字と子を持てる。
+///
+/// 子は `child` で 1 つ持てる (無くてもよい)。文字と子を両方持つときは、文字が先に、中身を縦に並べる。
+/// `on_click` を付けるとボタンになる。
+///
+/// The most basic element, marking out an area. It can hold text and a child.
+///
+/// It can hold one child, set with `child` (or none). With both text and a child, the text comes first, and the contents
+/// are stacked vertically. Add `on_click` to make it a button.
 pub struct Box {
     child: Option[UiElement],
     id: Option[String],
@@ -56,13 +62,15 @@ pub struct Box {
     text_size: Option[UiSize],
     text_weight: Option[Uint],
     text_color: Option[Color],
-    // 押したときに呼ぶ関数 (`Window::show()` のイベントループやゲームの中の待ちが呼ぶ)。
+    /// 押したときに呼ぶ関数 (`Window::show()` のイベントループやゲームの中の待ちが呼ぶ)。
     on_click: Option[fn(WindowHandle, UiEvent[NoValue])],
     extra: UiExtra,
 }
 
 impl Box {
-    // 子もテキストも持たない Box。`child` / `text` で後から足す。
+    /// 子もテキストも持たない Box。`child` / `text` で後から足す。
+    ///
+    /// Makes a Box with neither children nor text. Add them later with `child` / `text`.
     pub fn new() -> Self {
         Self {
             child = None,
@@ -88,164 +96,271 @@ impl Box {
         }
     }
 
-    // 子を設定する。Box が持てる子は 1 つまでなので、呼び直すと置き換わる。
+    /// 子を設定する。Box が持てる子は 1 つまでなので、呼び直すと置き換わる。
+    ///
+    /// Sets the child. A Box holds at most one child, so calling it again replaces it.
     pub fn child(self, value: UiElement) -> Self {
         self.child = Some(value);
         self
     }
 
-    // すべての Element が持てる任意の識別子。
+    /// 要素に id を付ける。`WindowHandle::get_element_by_id` で引いたり、イベントで押された要素を見分けたりするのに使う。
+    ///
+    /// Gives the element an id, used to look it up with `WindowHandle::get_element_by_id` and to tell which element received an event.
     pub fn id(self, value: String) -> Self {
         self.id = Some(value);
         self
     }
 
+    /// 幅。省くと中身に合わせる。
+    ///
+    /// The width. If omitted, it fits the contents.
     pub fn width(self, value: UiSize) -> Self {
         self.width = Some(value);
         self
     }
 
+    /// 高さ。省くと中身に合わせる。
+    ///
+    /// The height. If omitted, it fits the contents.
     pub fn height(self, value: UiSize) -> Self {
         self.height = Some(value);
         self
     }
 
+    /// 左の外側の余白 (CSS の margin)。
+    ///
+    /// The outer space on the left (CSS margin).
     pub fn margin_left(self, value: UiSize) -> Self {
         self.margin_left = Some(value);
         self
     }
 
+    /// 右の外側の余白 (CSS の margin)。
+    ///
+    /// The outer space on the right (CSS margin).
     pub fn margin_right(self, value: UiSize) -> Self {
         self.margin_right = Some(value);
         self
     }
 
+    /// 上の外側の余白 (CSS の margin)。
+    ///
+    /// The outer space on the top (CSS margin).
     pub fn margin_top(self, value: UiSize) -> Self {
         self.margin_top = Some(value);
         self
     }
 
+    /// 下の外側の余白 (CSS の margin)。
+    ///
+    /// The outer space on the bottom (CSS margin).
     pub fn margin_bottom(self, value: UiSize) -> Self {
         self.margin_bottom = Some(value);
         self
     }
 
+    /// 左の内側の余白 (CSS の padding)。枠線と中身の間を空ける。
+    ///
+    /// The inner space on the left (CSS padding), between the border and the contents.
     pub fn padding_left(self, value: UiSize) -> Self {
         self.padding_left = Some(value);
         self
     }
 
+    /// 右の内側の余白 (CSS の padding)。枠線と中身の間を空ける。
+    ///
+    /// The inner space on the right (CSS padding), between the border and the contents.
     pub fn padding_right(self, value: UiSize) -> Self {
         self.padding_right = Some(value);
         self
     }
 
+    /// 上の内側の余白 (CSS の padding)。枠線と中身の間を空ける。
+    ///
+    /// The inner space on the top (CSS padding), between the border and the contents.
     pub fn padding_top(self, value: UiSize) -> Self {
         self.padding_top = Some(value);
         self
     }
 
+    /// 下の内側の余白 (CSS の padding)。枠線と中身の間を空ける。
+    ///
+    /// The inner space on the bottom (CSS padding), between the border and the contents.
     pub fn padding_bottom(self, value: UiSize) -> Self {
         self.padding_bottom = Some(value);
         self
     }
 
+    /// 背景の色。`background_image` とは排他で、後に呼んだ方が勝つ。
+    ///
+    /// The background color. Exclusive with `background_image`; the later call wins.
     pub fn background_color(self, value: Color) -> Self {
         self.background = Some(Background::Color(value));
         self
     }
 
-    // `background_color` とは排他 (どちらか後に呼んだ方が勝つ)。
+    /// 背景の画像 (パッケージの `assets/` からの相対パス)。`background_color` とは排他で、後に呼んだ方が勝つ。
+    ///
+    /// The background image (a path relative to the package's `assets/`). Exclusive with `background_color`; the later call wins.
     pub fn background_image(self, value: String) -> Self {
         self.background = Some(Background::Image(value));
         self
     }
 
-    // 表示する文字列。子と両方持つときは子より前に並ぶ。
+    /// 表示する文字列。
+    ///
+    /// The text to show.
     pub fn text(self, value: String) -> Self {
         self.text = Some(value);
         self
     }
 
-    // フォント (候補の列)。子に受け継ぐ。省くと親のもの (Window まで無ければエンジンの既定の sans-serif)。
+    /// フォント (候補の列)。子に受け継ぐ。省くと親のもの (Window まで無ければエンジンの既定の sans-serif)。
+    ///
+    /// The font (a list of candidates). Inherited by children. If omitted, the parent's (the engine's default sans-serif if no ancestor up to the Window sets one).
     pub fn text_font(self, value: Font) -> Self {
         self.text_font = Some(value);
         self
     }
 
+    /// 文字の大きさ。子に受け継ぐ。
+    ///
+    /// The text size. Inherited by children.
     pub fn text_size(self, value: UiSize) -> Self {
         self.text_size = Some(value);
         self
     }
 
-    // 100〜900。
+    /// 文字の太さ (100〜900。400 がふつう、700 が太字)。子に受け継ぐ。
+    ///
+    /// The font weight (100 to 900; 400 is normal and 700 bold). Inherited by children.
     pub fn text_weight(self, value: Uint) -> Self {
         self.text_weight = Some(value);
         self
     }
 
+    /// 文字の色。子に受け継ぐ。
+    ///
+    /// The text color. Inherited by children.
     pub fn text_color(self, value: Color) -> Self {
         self.text_color = Some(value);
         self
     }
 
-    // 押したときに呼ぶ関数。押した要素 (`ev.element()`) はこの Box で、`id()` でこの Box の id を引ける。
-    // 中の要素を押しても呼ばれる (押されたものから親へ辿り、いちばん近い、押したときの動きを持つ要素が受け取る)。
+    /// 押したときに呼ぶ関数。押した要素 (`ev.element()`) はこの Box で、`id()` でこの Box の id を引ける。
+    /// 中の要素を押しても呼ばれる (押されたものから親へ辿り、いちばん近い、押したときの動きを持つ要素が受け取る)。
+    ///
+    /// The function called when it is clicked. The clicked element (`ev.element()`) is this Box, and `id()` gives its id.
+    /// It is also called when an element inside is clicked (from the clicked element up through its parents, the nearest
+    /// element with a click action receives it).
     pub fn on_click(self, f: fn(WindowHandle, UiEvent[NoValue])) -> Self {
         self.on_click = Some(f);
         self
     }
 
-    // 中身 (文字と子) の横の揃え (既定は `Stretch`。Box は中身を縦に並べる)。
+    /// 中身 (文字と子) の横の揃え (既定は `Stretch`。Box は中身を縦に並べる)。
+    ///
+    /// The horizontal alignment of the contents (text and child) (`Stretch` by default; a Box stacks its contents vertically).
     pub fn align(self, value: Align) -> Self { self.extra.align = Some(value); self }
-    // 中身 (文字と子) の縦の置き方 (既定は `Start`。`Center` で縦の中央)。
+    /// 中身 (文字と子) の縦の置き方 (既定は `Start`。`Center` で縦の中央)。
+    ///
+    /// The vertical placement of the contents (text and child) (`Start` by default; `Center` centers them vertically).
     pub fn justify(self, value: Justify) -> Self { self.extra.justify = Some(value); self }
-    // はみ出した文字をどうするか (既定は `Hidden`。切るのは文字だけで、子要素は切らない)。子に受け継ぐ。
+    /// はみ出した文字をどうするか (既定は `Hidden`)。切るのは文字だけで、子要素は切らない。子に受け継ぐ。
+    ///
+    /// What to do with text that overflows (`Hidden` by default). Only text is clipped, not child elements. Inherited by children.
     pub fn text_overflow(self, value: TextOverflow) -> Self { self.extra.text_overflow = Some(value); self }
-    // 子がはみ出したときの扱い (既定は `Visible`)。`Scroll` なら縦にスクロールする (高さを決めておくこと)。
+    /// 子がはみ出したときの扱い (既定は `Visible`)。`Scroll` なら縦にスクロールする (高さを決めておくこと)。
+    ///
+    /// How overflowing children are handled (`Visible` by default). `Scroll` scrolls vertically (give it a height).
     pub fn overflow(self, value: Overflow) -> Self { self.extra.overflow = Some(value); self }
-    // スクロールするとき (`Overflow::Scroll`) にどこを見せるか (既定は `Start`)。`End` なら新しいものを下に足す一覧向け。
+    /// スクロールするとき (`Overflow::Scroll`) にどこを見せるか (既定は `Start`)。`End` は、新しいものを下に足す一覧向け。
+    ///
+    /// Which part to show when scrolling (`Overflow::Scroll`; `Start` by default). `End` suits lists that add new items at the bottom.
     pub fn scroll_anchor(self, value: ScrollAnchor) -> Self { self.extra.scroll_anchor = Some(value); self }
-    // 文字の揃え (既定は左)。子に受け継ぐ。
+    /// 文字の揃え (既定は左)。子に受け継ぐ。
+    ///
+    /// The text alignment (left by default). Inherited by children.
     pub fn text_align(self, value: TextAlign) -> Self { self.extra.text_align = Some(value); self }
-    // 行の高さ (文字の大きさに対する倍率。1.2 なら 1.2 倍)。子に受け継ぐ。
+    /// 行の高さ。文字の大きさに対する倍率で、1.2 なら 1.2 倍。子に受け継ぐ。
+    ///
+    /// The line height, as a multiple of the text size (1.2 means 1.2 times). Inherited by children.
     pub fn line_height(self, value: Float) -> Self { self.extra.line_height = Some(value); self }
-    // 枠線 (四辺とも、実線)。太さは箱の外側に足す。percent は使えない (0 になる)。
+    /// 枠線の太さ (四辺とも実線)。太さは箱の外側に足す。`percent` は使えない (0 になる)。
+    ///
+    /// The border width (solid, on all four sides), added outside the box. `percent` cannot be used (it becomes 0).
     pub fn border_width(self, value: UiSize) -> Self { self.extra.border_width = Some(value); self }
-    // 枠線の色。省くと文字の色。
+    /// 枠線の色。省くと文字の色。
+    ///
+    /// The border color. If omitted, the text color.
     pub fn border_color(self, value: Color) -> Self { self.extra.border_color = Some(value); self }
-    // 角丸の半径。percent は使えない (0 になる)。
+    /// すべての角の角丸の半径。`percent` は使えない (0 になる)。
+    ///
+    /// The radius of all rounded corners. `percent` cannot be used (it becomes 0).
     pub fn corner_radius(self, value: UiSize) -> Self { self.extra.corner_radius = Some(value); self }
-    // 角ごとの角丸の半径 (`corner_radius` より勝つ)。
+    /// 左上の角の角丸の半径。`corner_radius` より勝つ。
+    ///
+    /// The radius of the top-left corner. Takes precedence over `corner_radius`.
     pub fn corner_radius_top_left(self, value: UiSize) -> Self { self.extra.corner_radius_top_left = Some(value); self }
+    /// 右上の角の角丸の半径。`corner_radius` より勝つ。
+    ///
+    /// The radius of the top-right corner. Takes precedence over `corner_radius`.
     pub fn corner_radius_top_right(self, value: UiSize) -> Self { self.extra.corner_radius_top_right = Some(value); self }
+    /// 右下の角の角丸の半径。`corner_radius` より勝つ。
+    ///
+    /// The radius of the bottom-right corner. Takes precedence over `corner_radius`.
     pub fn corner_radius_bottom_right(self, value: UiSize) -> Self { self.extra.corner_radius_bottom_right = Some(value); self }
+    /// 左下の角の角丸の半径。`corner_radius` より勝つ。
+    ///
+    /// The radius of the bottom-left corner. Takes precedence over `corner_radius`.
     pub fn corner_radius_bottom_left(self, value: UiSize) -> Self { self.extra.corner_radius_bottom_left = Some(value); self }
 
-    // 木を辿って syscall を発行する。enum の `UiElement::materialize` から
-    // 分岐した先である。
-    // 不透明度 (0〜1。既定は 1)。子も含めて薄くする。
+    /// 不透明度 (0〜1。既定は 1)。子も含めて薄くする。
+    ///
+    /// The opacity (0 to 1; 1 by default). Fades the children too.
     pub fn opacity(self, value: Float) -> Self { self.extra.opacity = Some(value); self }
-    // 描く大きさの倍率 (既定は 1)。中央を中心に、子も含めて拡大する。レイアウト (場所・大きさ) は変えない。
+    /// 描く大きさの倍率 (既定は 1)。中央を中心に、子も含めて拡大する。レイアウト (場所・大きさ) は変えない。
+    ///
+    /// The drawing scale (1 by default). Scales around the center, children included, without changing the layout (position and size).
     pub fn scale(self, value: Float) -> Self { self.extra.scale = Some(value); self }
-    // 状態 `states` (すべて付いているとき) の値。状態を 1 つも渡さなければ、ふつうの状態の値になる。
-    //
-    // ```biwa
-    // .style(UiStyle::new().background_color(light), UiState::Hover)
-    // .style(UiStyle::new().background_color(blue), UiState::Checked, UiState::Hover)
-    // ```
+    /// 状態 `states` (すべて付いているとき) の見た目を設定する。状態を 1 つも渡さなければ、ふつうの状態の見た目になる。
+    ///
+    /// ```biwa
+    /// .style(UiStyle::new().background_color(light), UiState::Hover)
+    /// .style(UiStyle::new().background_color(blue), UiState::Checked, UiState::Hover)
+    /// ```
+    ///
+    /// Sets the look in the states `states` (when all of them apply). With no states, it sets the look in the normal state.
+    ///
+    /// ```biwa
+    /// .style(UiStyle::new().background_color(light), UiState::Hover)
+    /// .style(UiStyle::new().background_color(blue), UiState::Checked, UiState::Hover)
+    /// ```
     pub fn style(self, style: UiStyle, states: UiState...) -> Self { self.extra.add_style(style, Vec::vec(states...)); self }
-    // 状態 `states` へ移るときの遷移。状態を 1 つも渡さなければ、ふつうの状態へ戻るときの遷移になる。
+    /// 状態 `states` へ移るときの遷移を設定する。状態を 1 つも渡さなければ、ふつうの状態へ戻るときの遷移になる。
+    ///
+    /// Sets the transition used when entering the states `states`. With no states, it is the transition used when returning to the normal state.
     pub fn transition(self, t: UiTransition, states: UiState...) -> Self { self.extra.add_transition(t, Vec::vec(states...)); self }
-    // ポインタが乗った (値が TRUE)・離れた (FALSE) ときに呼ぶ。子に乗っていても乗っていると数える。
+    /// ポインタが乗った (値が `TRUE`)・離れた (`FALSE`) ときに呼ぶ関数。子に乗っていても乗っていると数える。
+    ///
+    /// The function called when the pointer enters (value `TRUE`) or leaves (`FALSE`). Being over a child counts as being over it.
     pub fn on_hover(self, f: fn(WindowHandle, UiEvent[Bool])) -> Self { self.extra.on_hover = Some(f); self }
-    // 見えるようになったときに呼ぶ (入っている Page・ScenePage を見せたときと、隠れていたこの要素か祖先を
-    // 見せたとき。見えている間は呼び直さない)。同じ画面の中では親が先で、Page の `on_load` より前に呼ぶ。
-    // 数が変わる中身 (バックログの一覧など) を、受け取った自分の手綱の `set_children` で組むのに使う。
+    /// 見えるようになったときに呼ぶ関数。入っている Page・ScenePage を見せたときと、隠れていたこの要素か祖先を見せたときに呼び、
+    /// 見えている間は呼び直さない。同じ画面の中では親が先で、Page の `on_load` より前に呼ぶ。
+    /// 数が変わる中身 (バックログの一覧など) を、受け取った `UiHandle` の `set_children` で組むのに使う。
+    ///
+    /// The function called when it becomes visible: when the Page or ScenePage containing it is shown, and when it or a hidden
+    /// ancestor is shown again. It is not called again while visible. Within one screen, parents come first, before the Page's `on_load`.
+    /// Use it to build contents whose number changes (such as a backlog list) with `set_children` on the received `UiHandle`.
     pub fn on_load(self, f: fn(WindowHandle, UiHandle)) -> Self { self.extra.on_load = Some(f); self }
-    // 押せなくする (`UiState::Disabled`)。押しても何も起こらず、hover・focus も付かない。
+    /// 押せなくする (`UiState::Disabled`)。押しても何も起こらず、hover・focus も付かない。
+    ///
+    /// Makes it disabled (`UiState::Disabled`): clicking does nothing, and it gets neither hover nor focus.
     pub fn disabled(self, value: Bool) -> Self { self.extra.disabled = value; self }
 
+    /// 木を辿って syscall を発行する。enum の `UiElement::materialize` から
+    /// 分岐した先である。
     pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
         let id = runtime::ui::ui_create(self.into());
         apply_id(id, self.id);

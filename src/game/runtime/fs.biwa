@@ -1,13 +1,13 @@
-// ---- FileSystem SubSystem ----
-//
-// ゲームごとの置き場所の下の、論理的な相対パスでファイルを丸ごと読み書きする (`std::fs`)。
-// 置き場所 (ネイティブはファイル、Web は IndexedDB) はランタイムが決める。設計は `docs/filesystem.md`。
-//
-// エンジンとの取り決め (戻り値の番号) を知っているのはこのモジュールだけである。
-// - 0 以上: 成功 (read / list は全体のバイト長)
-// - -1: 無い (read / list)
-// - -2: 入出力の失敗
-// - -3: パスが規則に合わない
+//! ---- FileSystem SubSystem ----
+//!
+//! ゲームごとの置き場所の下の、論理的な相対パスでファイルを丸ごと読み書きする (`std::fs`)。
+//! 置き場所 (ネイティブはファイル、Web は IndexedDB) はランタイムが決める。設計は `docs/filesystem.md`。
+//!
+//! エンジンとの取り決め (戻り値の番号) を知っているのはこのモジュールだけである。
+//! - 0 以上: 成功 (read / list は全体のバイト長)
+//! - -1: 無い (read / list)
+//! - -2: 入出力の失敗
+//! - -3: パスが規則に合わない
 
 import package::option::Option;
 import package::option::Option::Some;
@@ -21,7 +21,7 @@ import package::fs::FsError;
 
 // --- syscall thin shim ---
 
-// `path` のファイルを読む。全体のバイト長を返し、`out_cap` に収まるときだけ `out_ptr` に書く。
+/// `path` のファイルを読む。全体のバイト長を返し、`out_cap` に収まるときだけ `out_ptr` に書く。
 [[native(arch="wasm")]]
 fn sys_fs_read(path_ptr: Uint, path_len: Uint, out_ptr: Uint, out_cap: Uint) -> Int {{
     local.get 0
@@ -31,7 +31,7 @@ fn sys_fs_read(path_ptr: Uint, path_len: Uint, out_ptr: Uint, out_cap: Uint) -> 
     call $sys_fs_read
 }}
 
-// `path` に中身を丸ごと書く (一時ファイルに書いてから置き換える)。
+/// `path` に中身を丸ごと書く (一時ファイルに書いてから置き換える)。
 [[native(arch="wasm")]]
 fn sys_fs_write(path_ptr: Uint, path_len: Uint, data_ptr: Uint, data_len: Uint) -> Int {{
     local.get 0
@@ -41,7 +41,7 @@ fn sys_fs_write(path_ptr: Uint, path_len: Uint, data_ptr: Uint, data_len: Uint) 
     call $sys_fs_write
 }}
 
-// `path` を消す。無いものを消すのは成功。
+/// `path` を消す。無いものを消すのは成功。
 [[native(arch="wasm")]]
 fn sys_fs_remove(path_ptr: Uint, path_len: Uint) -> Int {{
     local.get 0
@@ -49,7 +49,7 @@ fn sys_fs_remove(path_ptr: Uint, path_len: Uint) -> Int {{
     call $sys_fs_remove
 }}
 
-// `dir` の直下の名前を `\n` で区切って返す (ディレクトリは末尾に `/`)。長さの扱いは read と同じ。
+/// `dir` の直下の名前を `\n` で区切って返す (ディレクトリは末尾に `/`)。長さの扱いは read と同じ。
 [[native(arch="wasm")]]
 fn sys_fs_list(dir_ptr: Uint, dir_len: Uint, out_ptr: Uint, out_cap: Uint) -> Int {{
     local.get 0
@@ -81,8 +81,8 @@ fn status_of(code: Int) -> Option[FsError] {
     }
 }
 
-// 読みの syscall (read / list) を、出力先を広げながら呼ぶ。
-// `list` が TRUE なら sys_fs_list、そうでなければ sys_fs_read。
+/// 読みの syscall (read / list) を、出力先を広げながら呼ぶ。
+/// `list` が TRUE なら sys_fs_list、そうでなければ sys_fs_read。
 fn read_with(path: String, list: Bool) -> Result[ByteBuf, FsError] {
     read_with_capacity(path, list, 4096)
 }
@@ -136,7 +136,7 @@ pub(package) fn fs_remove(path: String) -> Option[FsError] {
     status_of(code)
 }
 
-// 直下の名前の列 (`\n` 区切りの UTF-8) をそのまま返す。分けるのは `std::fs`。
+/// 直下の名前の列 (`\n` 区切りの UTF-8) をそのまま返す。分けるのは `std::fs`。
 pub(package) fn fs_list(dir: String) -> Result[ByteBuf, FsError] {
     read_with(dir, TRUE)
 }

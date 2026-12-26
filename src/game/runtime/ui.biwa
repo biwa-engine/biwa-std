@@ -1,11 +1,11 @@
-// ---- UI SubSystem ----
-//
-// `docs/ui-api.md` の Syscall 節をそのまま実装する。
-// Element kind / property kind の番号はエンジンとの取り決めで、
-// 一覧は engine の `src/engine/api/ui.ts` にある。
-//
-// create と set_property* を済ませてから push_child でアトミックに
-// 出現させる設計であり、この3段を隠すのは `game/ui.biwa` の仕事である。
+//! ---- UI SubSystem ----
+//!
+//! `docs/ui-api.md` の Syscall 節をそのまま実装する。
+//! Element kind / property kind の番号はエンジンとの取り決めで、
+//! 一覧は engine の `src/engine/api/ui.ts` にある。
+//!
+//! create と set_property* を済ませてから push_child でアトミックに
+//! 出現させる設計であり、この3段を隠すのは `game/ui.biwa` の仕事である。
 
 import package::string::String;
 import package::game::color::Color;
@@ -27,17 +27,17 @@ import package::collections::Vec;
 import package::game::runtime::font::font_raw;
 
 
-// UI Element を作り、その id を返す。
-//
-// `kind` は Element の種類 (Window / Page / Box / Link / Horizontal / ...)。
-// 積んで直ちに返る syscall なので、この呼び出しは待たない。
+/// UI Element を作り、その id を返す。
+///
+/// `kind` は Element の種類 (Window / Page / Box / Link / Horizontal / ...)。
+/// 積んで直ちに返る syscall なので、この呼び出しは待たない。
 [[native(arch="wasm")]]
 fn sys_ui_create(kind: Uint) -> Uint {{
     local.get 0
     call $sys_ui_create
 }}
 
-// Element の種類ごとの番号 (`ElementKind`)。
+/// Element の種類ごとの番号 (`ElementKind`)。
 pub(package) fn ui_create_window() -> UiId {
     UiId::new(sys_ui_create(0))
 }
@@ -46,30 +46,30 @@ pub(package) fn ui_create_page() -> UiId {
     UiId::new(sys_ui_create(1))
 }
 
-// 入力 UI (`game::ui::widgets`) が組み立てに使う。
+/// 入力 UI (`game::ui::widgets`) が組み立てに使う。
 pub(package) fn ui_create_box() -> UiId {
     UiId::new(sys_ui_create(2))
 }
 
-// 横に並べる Box (`direction: row`)。
+/// 横に並べる Box (`direction: row`)。
 pub(package) fn ui_create_horizontal() -> UiId {
     let id = ui_create_box();
     ui_set_property(id, UiProperty::Direction(TRUE));
     id
 }
 
-// 縦に並べる Box (`direction: column`。Box の既定)。
+/// 縦に並べる Box (`direction: column`。Box の既定)。
 pub(package) fn ui_create_vertical() -> UiId {
     ui_create_box()
 }
 
-// Page の重なり (`Window::show`)。
+/// Page の重なり (`Window::show`)。
 pub(package) fn ui_create_layers() -> UiId {
     UiId::new(sys_ui_create(10))
 }
 
-// Canvas / MessageArea は、ScenePage に ID を渡すために `new()` の時点で作る
-// (`Canvas::canvas_id()` / `MessageArea::message_area_id()`)。
+/// Canvas / MessageArea は、ScenePage に ID を渡すために `new()` の時点で作る
+/// (`Canvas::canvas_id()` / `MessageArea::message_area_id()`)。
 pub(package) fn ui_create_canvas() -> UiId {
     UiId::new(sys_ui_create(8))
 }
@@ -78,12 +78,12 @@ pub(package) fn ui_create_message_area() -> UiId {
     UiId::new(sys_ui_create(9))
 }
 
-// `ui` の種類の UI Element を作る。中身 (property・子) は見ない。
-//
-// Canvas / MessageArea は `new()` の時点で作ってあるので (`ui_create_canvas` /
-// `ui_create_message_area`)、それらの `materialize` はこれを呼ばない。
-//
-// Link は std だけの部品で、ランタイムから見れば Box である。
+/// `ui` の種類の UI Element を作る。中身 (property・子) は見ない。
+///
+/// Canvas / MessageArea は `new()` の時点で作ってあるので (`ui_create_canvas` /
+/// `ui_create_message_area`)、それらの `materialize` はこれを呼ばない。
+///
+/// Link は std だけの部品で、ランタイムから見れば Box である。
 pub(package) fn ui_create(ui: UiElement) -> UiId {
     match ui {
         UiElement::Box(_) => UiId::new(sys_ui_create(2)),
@@ -106,14 +106,14 @@ pub(package) fn ui_create(ui: UiElement) -> UiId {
     }
 }
 
-// property を設定する (ABI 10)。
-//
-// `state` はその値を使う要素の状態 (`ui_state_bits` の和。0 はふつうの状態)。
-// `val_u1`..`val_u4` / `val_i1`..`val_i2` / `val_f` のどれを使うかは
-// property kind ごとに決まっている (例: width は val_u1 が単位、val_f が値)。
-// 文字列の property (100 番台) は、文字列の `(ptr, byte_len)` を val_u1 / val_u2 に入れる。
-// 使わない枠は 0 で埋める。immediate の 0 は費用がほぼ無いため、
-// property の組み合わせごとに syscall を分けるより、この形のほうが安い。
+/// property を設定する (ABI 10)。
+///
+/// `state` はその値を使う要素の状態 (`ui_state_bits` の和。0 はふつうの状態)。
+/// `val_u1`..`val_u4` / `val_i1`..`val_i2` / `val_f` のどれを使うかは
+/// property kind ごとに決まっている (例: width は val_u1 が単位、val_f が値)。
+/// 文字列の property (100 番台) は、文字列の `(ptr, byte_len)` を val_u1 / val_u2 に入れる。
+/// 使わない枠は 0 で埋める。immediate の 0 は費用がほぼ無いため、
+/// property の組み合わせごとに syscall を分けるより、この形のほうが安い。
 [[native(arch="wasm")]]
 fn sys_ui_set_property(
     ui_id: Uint, state: Uint, kind: Uint,
@@ -134,7 +134,7 @@ fn sys_ui_set_property(
     call $sys_ui_set_property
 }}
 
-// std が持つ状態 (focus・disabled・checked) を付け外しする (ABI 10)。hover と active はランタイムが付ける。
+/// std が持つ状態 (focus・disabled・checked) を付け外しする (ABI 10)。hover と active はランタイムが付ける。
 [[native(arch="wasm")]]
 fn sys_ui_set_state(ui_id: Uint, state: Uint, on: Uint) {{
     local.get 0
@@ -143,7 +143,7 @@ fn sys_ui_set_state(ui_id: Uint, state: Uint, on: Uint) {{
     call $sys_ui_set_state
 }}
 
-// 状態のビット。番号はエンジンとの取り決めで、ここにしか書かない。
+/// 状態のビット。番号はエンジンとの取り決めで、ここにしか書かない。
 fn ui_state_bit(s: UiState) -> Uint {
     match s {
         UiState::Hover => 1,
@@ -154,7 +154,7 @@ fn ui_state_bit(s: UiState) -> Uint {
     }
 }
 
-// 状態の列の和 (`sys_ui_set_property` の `state`)。
+/// 状態の列の和 (`sys_ui_set_property` の `state`)。
 pub(package) fn ui_state_bits(states: Vec[UiState]) -> Uint {
     let bits: Uint = 0;
     for s in states {
@@ -163,7 +163,7 @@ pub(package) fn ui_state_bits(states: Vec[UiState]) -> Uint {
     bits
 }
 
-// std が持つ状態を付け外しする。
+/// std が持つ状態を付け外しする。
 pub(package) fn ui_set_state(ui: UiId, state: UiState, on: Bool) {
     if on {
         sys_ui_set_state(ui.as_raw(), ui_state_bit(state), 1);
@@ -172,10 +172,10 @@ pub(package) fn ui_set_state(ui: UiId, state: UiState, on: Bool) {
     }
 }
 
-// 子 Element を親に積む。
-//
-// 親が子を複数持てるなら末尾に追加、1つのみ持てるなら既存を置き換え、
-// 持てないなら子はツリーから削除される (`docs/ui-api.md` の Syscall 節)。
+/// 子 Element を親に積む。
+///
+/// 親が子を複数持てるなら末尾に追加、1つのみ持てるなら既存を置き換え、
+/// 持てないなら子はツリーから削除される (`docs/ui-api.md` の Syscall 節)。
 [[native(arch="wasm")]]
 fn sys_ui_push_child(parent: Uint, child: Uint) {{
     local.get 0
@@ -187,7 +187,7 @@ pub(package) fn ui_push_child(parent: UiId, child: UiId) {
     sys_ui_push_child(parent.as_raw(), child.as_raw());
 }
 
-// Element を子孫ごと木から外して捨てる (ABI 9)。捨てた ui_id はもう使えない。
+/// Element を子孫ごと木から外して捨てる (ABI 9)。捨てた ui_id はもう使えない。
 [[native(arch="wasm")]]
 fn sys_ui_delete(ui: Uint) {{
     local.get 0
@@ -198,7 +198,7 @@ pub(package) fn ui_delete(ui: UiId) {
     sys_ui_delete(ui.as_raw());
 }
 
-// 大きさの property。val_u1 が単位 (0 = vw, 1 = vh, 2 = percent)、val_f が値。
+/// 大きさの property。val_u1 が単位 (0 = vw, 1 = vh, 2 = percent)、val_f が値。
 fn size_unit(size: UiSize) -> Uint {
     match size {
         UiSize::Vw(_) => 0,
@@ -219,27 +219,27 @@ fn set_size(ui: UiId, state: Uint, kind: Uint, size: UiSize) {
     sys_ui_set_property(ui.as_raw(), state, kind, size_unit(size), 0, 0, 0, 0, 0, size_value(size));
 }
 
-// 角丸。val_u1 が単位、val_u2 がどの角か、val_f が値。
+/// 角丸。val_u1 が単位、val_u2 がどの角か、val_f が値。
 fn set_corner(ui: UiId, state: Uint, kind: Uint, size: UiSize, corners: Uint) {
     sys_ui_set_property(ui.as_raw(), state, kind, size_unit(size), corners, 0, 0, 0, 0, size_value(size));
 }
 
-// 色の property。val_u1..val_u4 が r / g / b / a。
+/// 色の property。val_u1..val_u4 が r / g / b / a。
 fn set_color(ui: UiId, state: Uint, kind: Uint, c: Color) {
     sys_ui_set_property(ui.as_raw(), state, kind, c.r(), c.g(), c.b(), c.a(), 0, 0, 0.0);
 }
 
-// 整数 1 つの property。val_u1 に積む。
+/// 整数 1 つの property。val_u1 に積む。
 fn set_uint(ui: UiId, state: Uint, kind: Uint, value: Uint) {
     sys_ui_set_property(ui.as_raw(), state, kind, value, 0, 0, 0, 0, 0, 0.0);
 }
 
-// 小数 1 つの property。val_f に積む。
+/// 小数 1 つの property。val_f に積む。
 fn set_float(ui: UiId, state: Uint, kind: Uint, value: Float) {
     sys_ui_set_property(ui.as_raw(), state, kind, 0, 0, 0, 0, 0, 0, value);
 }
 
-// 文字列の property。文字列の (ptr, byte_len) を val_u1 / val_u2 に積む。
+/// 文字列の property。文字列の (ptr, byte_len) を val_u1 / val_u2 に積む。
 fn set_string(ui: UiId, state: Uint, kind: Uint, value: String) {
     sys_ui_set_property(ui.as_raw(), state, kind, value.host_ptr(), value.host_len(), 0, 0, 0, 0, 0.0);
     package::string::host_release();
@@ -281,7 +281,7 @@ fn visibility_raw(v: Visibility) -> Uint {
     }
 }
 
-// 0 = visible、1 = hidden、2 = scroll。
+/// 0 = visible、1 = hidden、2 = scroll。
 fn overflow_raw(v: Overflow) -> Uint {
     match v {
         Overflow::Visible => 0,
@@ -290,7 +290,7 @@ fn overflow_raw(v: Overflow) -> Uint {
     }
 }
 
-// 0 = start、1 = end。
+/// 0 = start、1 = end。
 fn scroll_anchor_raw(v: ScrollAnchor) -> Uint {
     match v {
         ScrollAnchor::Start => 0,
@@ -309,12 +309,12 @@ fn direction_raw(row: Bool) -> Uint {
     if row { 1 } else { 0 }
 }
 
-// property を 1 つ設定する (ふつうの状態の値)。
+/// property を 1 つ設定する (ふつうの状態の値)。
 pub(package) fn ui_set_property(ui: UiId, prop: UiProperty) {
     ui_set_property_in(ui, 0, prop);
 }
 
-// property の番号 (`PropertyKind`)。値の詰め方 (`ui_set_property_in`) とともに、ここにしか書かない。
+/// property の番号 (`PropertyKind`)。値の詰め方 (`ui_set_property_in`) とともに、ここにしか書かない。
 fn property_kind(prop: UiProperty) -> Uint {
     match prop {
         UiProperty::Width(_) => 0,
@@ -354,7 +354,7 @@ fn property_kind(prop: UiProperty) -> Uint {
     }
 }
 
-// property を 1 つ、状態 `state` (`ui_state_bits` の和。0 はふつう) のときの値として設定する。
+/// property を 1 つ、状態 `state` (`ui_state_bits` の和。0 はふつう) のときの値として設定する。
 pub(package) fn ui_set_property_in(ui: UiId, state: Uint, prop: UiProperty) {
     let kind = property_kind(prop);
     match prop {
@@ -402,7 +402,7 @@ pub(package) fn ui_set_property_in(ui: UiId, state: Uint, prop: UiProperty) {
     }
 }
 
-// 遷移の対象の property の番号。
+/// 遷移の対象の property の番号。
 pub(package) fn ui_transition_target_kind(t: UiTransitionTarget) -> Uint {
     match t {
         UiTransitionTarget::Width => 0,
@@ -428,7 +428,7 @@ pub(package) fn ui_transition_target_kind(t: UiTransitionTarget) -> Uint {
     }
 }
 
-// 曲線の番号 (canvas の遷移の `Curve` と同じ)。
+/// 曲線の番号 (canvas の遷移の `Curve` と同じ)。
 fn easing_raw(e: UiEasing) -> Uint {
     match e {
         UiEasing::Linear => 1,
@@ -439,8 +439,8 @@ fn easing_raw(e: UiEasing) -> Uint {
     }
 }
 
-// 遷移 (`Transition` property。kind 28) を設定する。状態 `state` へ移るときに、`target` を `easing` で `ms` かけて変える。
-// val_u1 = 対象の property kind、val_u2 = 曲線、val_u3 = 時間 [ms]。
+/// 遷移 (`Transition` property。kind 28) を設定する。状態 `state` へ移るときに、`target` を `easing` で `ms` かけて変える。
+/// val_u1 = 対象の property kind、val_u2 = 曲線、val_u3 = 時間 [ms]。
 pub(package) fn ui_set_transition(ui: UiId, state: Uint, target: UiTransitionTarget, easing: UiEasing, ms: Uint) {
     sys_ui_set_property(ui.as_raw(), state, 28, ui_transition_target_kind(target), easing_raw(easing), ms, 0, 0, 0, 0.0);
 }

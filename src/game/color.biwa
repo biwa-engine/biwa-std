@@ -1,26 +1,48 @@
+//! 色 (`Color`) と不透明度 (`Alpha`)。
+//!
+//! Colors (`Color`) and opacity (`Alpha`).
+
 import package::convert::Into;
 
+/// RGBA の色。各成分は 0〜255 で、それより大きい値は 255 に丸める。`Color::new(r, g, b, a)` か、`Color::red()` などの名前の付いた色で作る。
+///
+/// 名前の付いた色は CSS の色の名前 (CSS Level 1 の 16 色と orange) に合わせてある。
+///
+/// An RGBA color. Each component is 0 to 255; larger values are clamped to 255. Make one with `Color::new(r, g, b, a)` or a named color such as `Color::red()`.
+///
+/// The named colors follow the CSS color names (the 16 colors of CSS Level 1, plus orange).
 pub struct Color {
-    // 現在のBiwaにはByte型がないのでUintで表現しているが、
-    // いずれも 0 ~ 255 の値に丸められる
+    /// 現在のBiwaにはByte型がないのでUintで表現しているが、
+    /// いずれも 0 ~ 255 の値に丸められる
     r: Uint,
     g: Uint,
     b: Uint,
     a: Uint,
 }
 
-// 0 <= value <= 255
+/// 不透明度。0 が透明、255 が不透明。
+///
+/// Opacity: 0 is transparent and 255 opaque.
 pub struct Alpha {
     value: Uint,
 }
 
 impl Alpha {
+    /// 不透明度 `value` (0〜255) を作る。
+    ///
+    /// Makes the opacity `value` (0 to 255).
     pub fn alpha(value: Uint) -> Alpha { Alpha { value = value } }
 
+    /// 透明 (0) を作る。
+    ///
+    /// Makes transparent (0).
     pub fn transparent() -> Alpha { Alpha { value = 0 } }
 
     pub(package) fn is_transparent(self) -> Bool { self.value == 0 }
 
+    /// 不透明 (255) を作る。
+    ///
+    /// Makes opaque (255).
     pub fn opaque() -> Alpha { Alpha { value = 255 } }
 
     pub(package) fn is_opaque(self) -> Bool { self.value >= 255 }
@@ -66,6 +88,9 @@ impl Alpha: Into[Uint] {
 // And if we need more colors,
 // we must refer to CSS Colors Level 3 (https://drafts.csswg.org/css-color-3/#svg-color) and define color APIs.
 impl Color {
+    /// 赤 `r`・緑 `g`・青 `b`・不透明度 `a` (どれも 0〜255) の色を作る。
+    ///
+    /// Makes a color with red `r`, green `g`, blue `b` and opacity `a` (each 0 to 255).
     pub fn new(r: Uint, g: Uint, b: Uint, a: Uint) -> Self {
         Self { r = r, g = g, b = b, a = a }
     }
@@ -78,7 +103,9 @@ impl Color {
 
     pub(super) fn a(self) -> Uint { self.a }
 
-    // black    #000000
+    /// 黒 (`#000000`、不透明)。
+    ///
+    /// Black (`#000000`, opaque).
     pub fn black() -> Self {
         Self {
             r = 0x00,
@@ -88,7 +115,9 @@ impl Color {
         }
     }
 
-    // silver   #c0c0c0
+    /// 銀 (`#c0c0c0`、不透明)。
+    ///
+    /// Silver (`#c0c0c0`, opaque).
     pub fn silver() -> Self {
         Self {
             r = 0xc0,
@@ -98,7 +127,9 @@ impl Color {
         }
     }
 
-    // gray     #808080
+    /// 灰色 (`#808080`、不透明)。
+    ///
+    /// Gray (`#808080`, opaque).
     pub fn gray() -> Self {
         Self {
             r = 0x80,
@@ -108,7 +139,9 @@ impl Color {
         }
     }
 
-    // white    #ffffff
+    /// 白 (`#ffffff`、不透明)。
+    ///
+    /// White (`#ffffff`, opaque).
     pub fn white() -> Self {
         Self {
             r = 0xff,
@@ -118,7 +151,9 @@ impl Color {
         }
     }
 
-    // maroon   #800000
+    /// 栗色 (`#800000`、不透明)。
+    ///
+    /// Maroon (`#800000`, opaque).
     pub fn maroon() -> Self {
         Self {
             r = 0x80,
@@ -128,7 +163,9 @@ impl Color {
         }
     }
 
-    // red      #ff0000
+    /// 赤 (`#ff0000`、不透明)。
+    ///
+    /// Red (`#ff0000`, opaque).
     pub fn red() -> Self {
         Self {
             r = 0xff,
@@ -138,7 +175,9 @@ impl Color {
         }
     }
 
-    // purple   #800080
+    /// 紫 (`#800080`、不透明)。
+    ///
+    /// Purple (`#800080`, opaque).
     pub fn purple() -> Self {
         Self {
             r = 0x80,
@@ -148,7 +187,9 @@ impl Color {
         }
     }
 
-    // fuchsi   #ff00ff
+    /// 赤紫 (フクシア) (`#ff00ff`、不透明)。
+    ///
+    /// Fuchsia (`#ff00ff`, opaque).
     pub fn fuchsi() -> Self {
         Self {
             r = 0xff,
@@ -158,7 +199,9 @@ impl Color {
         }
     }
 
-    // green    #008000
+    /// 緑 (`#008000`、不透明)。
+    ///
+    /// Green (`#008000`, opaque).
     pub fn green() -> Self {
         Self {
             r = 0x00,
@@ -168,7 +211,9 @@ impl Color {
         }
     }
 
-    // lime     #00ff00
+    /// 明るい緑 (ライム) (`#00ff00`、不透明)。
+    ///
+    /// Lime (`#00ff00`, opaque).
     pub fn lime() -> Self {
         Self {
             r = 0x00,
@@ -178,7 +223,9 @@ impl Color {
         }
     }
 
-    // olive    #808000
+    /// オリーブ (`#808000`、不透明)。
+    ///
+    /// Olive (`#808000`, opaque).
     pub fn olive() -> Self {
         Self {
             r = 0x80,
@@ -188,7 +235,9 @@ impl Color {
         }
     }
 
-    // yellow   #ffff00
+    /// 黄 (`#ffff00`、不透明)。
+    ///
+    /// Yellow (`#ffff00`, opaque).
     pub fn yellow() -> Self {
         Self {
             r = 0xff,
@@ -198,7 +247,9 @@ impl Color {
         }
     }
 
-    // navy     #000080
+    /// 紺 (`#000080`、不透明)。
+    ///
+    /// Navy (`#000080`, opaque).
     pub fn navy() -> Self {
         Self {
             r = 0x00,
@@ -208,7 +259,9 @@ impl Color {
         }
     }
 
-    // blue     #0000ff
+    /// 青 (`#0000ff`、不透明)。
+    ///
+    /// Blue (`#0000ff`, opaque).
     pub fn blue() -> Self {
         Self {
             r = 0x00,
@@ -218,7 +271,9 @@ impl Color {
         }
     }
 
-    // teal     #008080
+    /// 青緑 (ティール) (`#008080`、不透明)。
+    ///
+    /// Teal (`#008080`, opaque).
     pub fn teal() -> Self {
         Self {
             r = 0x00,
@@ -228,7 +283,9 @@ impl Color {
         }
     }
 
-    // aqua     #00ffff
+    /// 水色 (アクア) (`#00ffff`、不透明)。
+    ///
+    /// Aqua (`#00ffff`, opaque).
     pub fn aqua() -> Self {
         Self {
             r = 0x00,
@@ -238,7 +295,9 @@ impl Color {
         }
     }
 
-    // orange   #ffA500
+    /// 橙 (`#ffa500`、不透明)。
+    ///
+    /// Orange (`#ffa500`, opaque).
     pub fn orange() -> Self {
         Self {
             r = 0xff,

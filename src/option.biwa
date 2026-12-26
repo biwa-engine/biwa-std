@@ -1,4 +1,13 @@
-// Option[T] 型
+//! `Option` 型: 値があるかもしれないし、無いかもしれないことを表す。
+//!
+//! The `Option` type, for a value that may or may not be present.
+
+/// 値があるかもしれないし、無いかもしれないことを表す型。
+///
+/// 値がある場合は `Some(value)`、無い場合は `None` になる。
+///
+/// A value that may or may not be present: `Some(value)` when there is one,
+/// `None` when there is not.
 //
 // enum で書かれている。以前は「wasm では `anyref`」という native 表現だったが、
 // その方式では `Option[Int]` や `Option[String]` が書けなかった
@@ -9,11 +18,20 @@
 [[serialize]]
 [[lang="option"]]
 pub enum Option[T] {
+    /// 値が無い。
+    ///
+    /// No value.
     None,
+    /// 値 `T` がある。
+    ///
+    /// A value of type `T`.
     Some(T),
 }
 
 impl[T] Option[T] {
+    /// `Some` なら `TRUE` を返す。
+    ///
+    /// Returns `TRUE` if this is `Some`.
     pub fn is_some(self) -> Bool {
         match self {
             Option::Some(_) => TRUE,
@@ -21,6 +39,9 @@ impl[T] Option[T] {
         }
     }
 
+    /// `None` なら `TRUE` を返す。
+    ///
+    /// Returns `TRUE` if this is `None`.
     pub fn is_none(self) -> Bool {
         match self {
             Option::Some(_) => FALSE,
@@ -28,7 +49,9 @@ impl[T] Option[T] {
         }
     }
 
-    // 中身を取り出す。None なら失敗する。
+    /// `Some` の中身を取り出す。`None` なら panic してゲームを止める。
+    ///
+    /// Returns the value inside `Some`. Panics and stops the game if this is `None`.
     pub fn unwrap(self) -> T {
         match self {
             Option::Some(value) => value,
@@ -36,6 +59,10 @@ impl[T] Option[T] {
         }
     }
 
+    /// `Some` の中身に `f` を適用した結果を `Some` で返す。`None` は `None` のまま返す。
+    ///
+    /// Applies `f` to the value inside `Some` and returns the result in `Some`.
+    /// `None` stays `None`.
     pub fn map[U](self, f: fn(T) -> U) -> Option[U] {
         match self {
             Option::Some(value) => Option::Some(f(value)),
@@ -43,6 +70,9 @@ impl[T] Option[T] {
         }
     }
 
+    /// `Some` なら中身を `f` に渡す。`self` はそのまま返す。
+    ///
+    /// Passes the value inside `Some` to `f`, then returns `self` unchanged.
     pub fn inspect(self, f: fn(T)) -> Self {
         match self {
             Option::Some(value) => {

@@ -1,16 +1,64 @@
-// canvas 上の座標と大きさ。
-//
-// 出力先の Canvas (UI Element) を基準にした単位で表す。
-//
-// - 原点は canvas の中央。x は右が正、y は上が正。
-// - x / y は **canvas の範囲が -50.0 から 50.0** になる単位
-//   (x は canvas の幅、y は canvas の高さに対する割合)。
-// - 幅 / 高さも同じ単位で、100.0 が canvas の幅 / 高さそのもの。
-//   片方だけ Auto なら画像の縦横比を保つように、
-//   両方 Auto なら画像の元の大きさ (px) になるように、エンジンが表示。
+//! Canvas: 背景・立ち絵などの画像を置いて動かす面。
+//!
+//! scene の中では `g.canvas()` が UI の Canvas 要素を返し、そこに画像 (`show`)・単色の面 (`fill`)・
+//! グループ (`group`) を置く。置いたものは `CanvasObject` で、位置・大きさ・不透明度・回転を
+//! アニメーションで動かせる。
+//!
+//! ```biwa
+//! #let bg = g.canvas().show(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), Cw::Auto, ch(100.0), Alpha::opaque())
+//! #bg.x_then().easeout_then(cx(10.0), ms(500)).animate()
+//! ```
+//!
+//! 座標と大きさは、出力先の Canvas を基準にした単位で表す。
+//!
+//! - 原点は Canvas の中央。x は右が正、y は上が正。
+//! - x / y は **Canvas の範囲が -50.0 から 50.0** になる単位
+//!   (x は Canvas の幅、y は Canvas の高さに対する割合)。
+//! - 幅 / 高さも同じ単位で、100.0 が Canvas の幅 / 高さそのもの。
+//!   片方だけ `Auto` なら画像の縦横比を保つように、両方 `Auto` なら画像の元の大きさ (px) で表示する。
+//! - 値は `cx(10.0)` のような関数で作る (`import std::game::canvas::Cx::cx;` して使う)。
+//!
+//! 動かし方は 3 通りある。
+//!
+//! - `x_then()` などのチェーン: 1 つのパラメータを、遷移を続けて積んで動かす。
+//! - `and()` のチェーン: 複数のパラメータを同じ時間で一斉に動かす。
+//! - `animate_with(CanvasAnimation...)`: パラメータを時刻の式 (`animation::Expr`) で動かす。
+//!
+//! どれも `animate` で始めると物語の進行に結びつき、プレイヤーの「進む」操作で終わりまで飛び、
+//! `Game::pause_story_until_presentations_end` に待たれる。`animate_free` で始めると、物語の進行とは無関係に動く。
+//!
+//! Canvas: the surface to put and move images such as backgrounds and character sprites on.
+//!
+//! Inside a scene, `g.canvas()` returns the UI Canvas element; put images (`show`), solid-color
+//! rectangles (`fill`) and groups (`group`) on it. What you put is a `CanvasObject`, whose position,
+//! size, opacity and rotation can be animated.
+//!
+//! ```biwa
+//! #let bg = g.canvas().show(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), Cw::Auto, ch(100.0), Alpha::opaque())
+//! #bg.x_then().easeout_then(cx(10.0), ms(500)).animate()
+//! ```
+//!
+//! Positions and sizes are in units relative to the target Canvas.
+//!
+//! - The origin is the center of the Canvas. x grows to the right and y grows upward.
+//! - x / y are in units where **the Canvas spans -50.0 to 50.0**
+//!   (x relative to the width of the Canvas, y to its height).
+//! - Widths / heights use the same unit: 100.0 is the full width / height of the Canvas.
+//!   If only one of them is `Auto`, the image keeps its aspect ratio; if both are `Auto`, the image is
+//!   shown at its original size (px).
+//! - Make the values with functions such as `cx(10.0)` (`import std::game::canvas::Cx::cx;`).
+//!
+//! There are three ways to animate.
+//!
+//! - Chains such as `x_then()`: animate one parameter by queuing transitions one after another.
+//! - The `and()` chain: animate several parameters together over the same duration.
+//! - `animate_with(CanvasAnimation...)`: drive parameters with expressions of time (`animation::Expr`).
+//!
+//! Started with `animate`, they are tied to the story: the player's "advance" action skips them to the end,
+//! and `Game::pause_story_until_presentations_end` waits for them. Started with `animate_free`, they run
+//! independently of the story.
 //
 // 中身は Float だが、canvas の座標・大きさは syscall を直接呼ぶ所以外ではすべてこの型で扱う。
-// 作るときは `cx(10.0)` のように初期化関数を使う (`vw()` / `vh()` と同じく import して使う)。
 
 import package::convert::Into;
 import package::option::Option;
@@ -30,51 +78,93 @@ import package::game::timeline::TransitionLoop;
 import package::game::timeline::TransitionContinuity;
 import package::game::runtime;
 
-// canvas 上の x 座標。
+/// Canvas 上の x 座標。Canvas の中央が 0、左端が -50.0、右端が 50.0。`cx(10.0)` で作る。
+///
+/// An x coordinate on the Canvas: 0 at the center, -50.0 at the left edge and 50.0 at the right edge.
+/// Make one with `cx(10.0)`.
 pub struct Cx {
     value: Float,
 }
 
-// canvas 上の y 座標。
+/// Canvas 上の y 座標。Canvas の中央が 0、下端が -50.0、上端が 50.0。`cy(10.0)` で作る。
+///
+/// A y coordinate on the Canvas: 0 at the center, -50.0 at the bottom edge and 50.0 at the top edge.
+/// Make one with `cy(10.0)`.
 pub struct Cy {
     value: Float,
 }
 
-// canvas 上の幅。
+/// Canvas 上の幅。100.0 が Canvas の幅。`cw(30.0)` で作る。
+///
+/// A width on the Canvas: 100.0 is the width of the Canvas. Make one with `cw(30.0)`.
 pub enum Cw {
+    /// 画像に合わせる。高さが決まっていれば縦横比を保ち、高さも `Auto` なら画像の元の幅 (px) にする。
+    ///
+    /// Follows the image: keeps the aspect ratio if the height is given, or uses the original width
+    /// of the image (px) if the height is also `Auto`.
     Auto,
+    /// 決めた幅。
+    ///
+    /// A given width.
     Configured(Float),
 }
 
-// canvas 上の高さ。
+/// Canvas 上の高さ。100.0 が Canvas の高さ。`ch(30.0)` で作る。
+///
+/// A height on the Canvas: 100.0 is the height of the Canvas. Make one with `ch(30.0)`.
 pub enum Ch {
+    /// 画像に合わせる。幅が決まっていれば縦横比を保ち、幅も `Auto` なら画像の元の高さ (px) にする。
+    ///
+    /// Follows the image: keeps the aspect ratio if the width is given, or uses the original height
+    /// of the image (px) if the width is also `Auto`.
     Auto,
+    /// 決めた高さ。
+    ///
+    /// A given height.
     Configured(Float),
 }
 
-// canvas 上の回転角度
+/// 回転の角度。単位は度で、正が反時計回り。`theta(15.0)` で作る。
+///
+/// An angle of rotation, in degrees; positive is counterclockwise. Make one with `theta(15.0)`.
 pub struct Theta {
     value: Float,
 }
 
-// canvas object 上の x 座標。
+/// 物体の中の x 座標。物体の中央が 0、左端が -50.0、右端が 50.0。軸 (`CanvasObject::set_anchor`) に使う。`ox(0.0)` で作る。
+///
+/// An x coordinate within an object: 0 at its center, -50.0 at its left edge and 50.0 at its right edge.
+/// Used for the anchor (`CanvasObject::set_anchor`). Make one with `ox(0.0)`.
 pub struct Ox {
     value: Float,
 }
 
-// canvas object 上の y 座標。
+/// 物体の中の y 座標。物体の中央が 0、下端が -50.0、上端が 50.0。軸 (`CanvasObject::set_anchor`) に使う。`oy(-50.0)` で作る。
+///
+/// A y coordinate within an object: 0 at its center, -50.0 at its bottom edge and 50.0 at its top edge.
+/// Used for the anchor (`CanvasObject::set_anchor`). Make one with `oy(-50.0)`.
 pub struct Oy {
     value: Float,
 }
 
-// 同じ親 (canvas の直下、またはグループ) の中での前後。大きいほど手前で、同じ値なら後に置いたものが手前。
-// 比べるのは兄弟の間だけで、グループの中身はグループの前後の位置にまとめて描かれる
-// (CSS の z-index と同じ。全体で固定の重なりの段ではない)。負でもよい。
+/// 重なりの順。同じ親 (Canvas の直下、またはグループ) の中で、大きいほど手前に描く。`z_index(1)` で作る。
+///
+/// 同じ値なら後に置いたものが手前になる。比べるのは兄弟の間だけで、グループの中身はグループの位置にまとめて描かれる
+/// (CSS の z-index と同じ)。負でもよい。
+///
+/// The stacking order. Within the same parent (directly on the Canvas, or in a group), larger values are
+/// drawn in front. Make one with `z_index(1)`.
+///
+/// With equal values, the one put later is in front. Only siblings are compared; the contents of a group
+/// are drawn together at the position of the group (as with CSS z-index). Negative values are fine.
 pub struct ZIndex {
     value: Int,
 }
 
 impl Cx {
+    /// x 座標を作る。
+    ///
+    /// Makes an x coordinate.
     pub fn cx(value: Float) -> Self { Self { value = value } }
 }
 
@@ -85,6 +175,9 @@ impl Cx: Into[Float] {
 }
 
 impl Cy {
+    /// y 座標を作る。
+    ///
+    /// Makes a y coordinate.
     pub fn cy(value: Float) -> Self { Self { value = value } }
 }
 
@@ -95,6 +188,9 @@ impl Cy: Into[Float] {
 }
 
 impl Cw {
+    /// 決めた幅を作る。
+    ///
+    /// Makes a given width.
     pub fn cw(value: Float) -> Self { Cw::Configured(value) }
 }
 
@@ -108,6 +204,9 @@ impl Cw: Into[Float] {
 }
 
 impl Ch {
+    /// 決めた高さを作る。
+    ///
+    /// Makes a given height.
     pub fn ch(value: Float) -> Self { Ch::Configured(value) }
 }
 
@@ -121,6 +220,9 @@ impl Ch: Into[Float] {
 }
 
 impl Theta {
+    /// 角度 (度) を作る。
+    ///
+    /// Makes an angle, in degrees.
     pub fn theta(value: Float) -> Self { Self { value = value } }
 
     pub(package) fn add(self, rhs: Self) -> Self { Self { value = self.value + rhs.value } }
@@ -135,6 +237,9 @@ impl Theta: Into[Float] {
 }
 
 impl Ox {
+    /// 物体の中の x 座標を作る。
+    ///
+    /// Makes an x coordinate within an object.
     pub fn ox(value: Float) -> Self { Self { value = value } }
 }
 
@@ -145,6 +250,9 @@ impl Ox: Into[Float] {
 }
 
 impl Oy {
+    /// 物体の中の y 座標を作る。
+    ///
+    /// Makes a y coordinate within an object.
     pub fn oy(value: Float) -> Self { Self { value = value } }
 }
 
@@ -155,58 +263,117 @@ impl Oy: Into[Float] {
 }
 
 impl ZIndex {
+    /// 重なりの順を作る。
+    ///
+    /// Makes a stacking order.
     pub fn z_index(value: Int) -> Self { Self { value = value } }
 
     pub(super) fn as_raw(self) -> Int { self.value }
 }
 
-// アニメーションできるパラメータ。
-//
-// - `X` / `Y`: 位置。canvas の中央 (グループの中ではグループの位置) が原点で、右・上が正。canvas の範囲が -50..50 の単位。
-//   位置は軸 (anchor) の点を指す。
-// - `W` / `H`: 大きさ。100 が canvas の幅・高さ。グループでは使わない。
-// - `Alpha`: 不透明度 (0〜255)。グループでは中身に掛かる。
-// - `Theta`: 回転 [度]。正は反時計回り。軸のまわりに回る。
-// - `AnchorX` / `AnchorY`: 軸。オブジェクトの中の位置で、中央が 0・左端 (下端) が -50・右端 (上端) が 50。
-//   立ち絵なら `AnchorY` を -50 (足元) にすると、伸び縮みで足が浮かない。グループの軸はグループの位置そのもの。
-// - `ScaleX` / `ScaleY`: 拡大率 (1 が等倍)。軸のまわりに掛かる。
+/// `CanvasAnimation` で動かせるパラメータ。
+///
+/// The parameters a `CanvasAnimation` can drive.
 pub enum CanvasParam {
+    /// x 座標。Canvas の中央 (グループの中ではグループの位置) が原点で、右が正。単位は `Cx` と同じ。物体の軸の点の位置を表す。
+    ///
+    /// The x coordinate, with the origin at the center of the Canvas (at the group's position inside a group),
+    /// growing to the right. Same unit as `Cx`. It is the position of the object's anchor point.
     X,
+    /// y 座標。上が正。ほかは `X` と同じ。
+    ///
+    /// The y coordinate, growing upward. Otherwise the same as `X`.
     Y,
+    /// 幅。100 が Canvas の幅。グループには効かない。
+    ///
+    /// The width; 100 is the width of the Canvas. Has no effect on groups.
     W,
+    /// 高さ。100 が Canvas の高さ。グループには効かない。
+    ///
+    /// The height; 100 is the height of the Canvas. Has no effect on groups.
     H,
+    /// 不透明度 (0〜255)。グループでは中身全体に掛かる。
+    ///
+    /// The opacity (0 to 255). On a group, it applies to all its contents.
     Alpha,
+    /// 回転の角度 (度)。正が反時計回りで、軸のまわりに回る。
+    ///
+    /// The angle of rotation, in degrees; positive is counterclockwise, around the anchor.
     Theta,
+    /// 軸の x 座標。物体の中の位置で、中央が 0、左端が -50、右端が 50。グループには効かない (グループの軸はグループの位置)。
+    ///
+    /// The x coordinate of the anchor, within the object: 0 at the center, -50 at the left edge and 50 at the
+    /// right edge. Has no effect on groups (a group's anchor is its position).
     AnchorX,
+    /// 軸の y 座標。下端が -50、上端が 50。立ち絵なら -50 (足元) にすると、伸び縮みで足が浮かない。
+    ///
+    /// The y coordinate of the anchor: -50 at the bottom edge and 50 at the top edge. For a character sprite,
+    /// -50 (the feet) keeps the feet in place when it stretches.
     AnchorY,
+    /// 横の拡大率 (1 が等倍)。軸のまわりに掛かる。
+    ///
+    /// The horizontal scale (1 is the original size), applied around the anchor.
     ScaleX,
+    /// 縦の拡大率 (1 が等倍)。軸のまわりに掛かる。
+    ///
+    /// The vertical scale (1 is the original size), applied around the anchor.
     ScaleY,
 }
 
 pub(super) type CanvasObjectParam = CanvasParam;
 
-// アニメーションを下の値とどう合わせるか。
-//
-// - `Replace`: 置き換える。次の Replace が始まると前はそこで終わり、終わった時点の値が残る。
-// - `Add`: Replace の結果に足す (揺れ・呼吸)。Replace を差し替えても残る。
-// - `Multiply`: Replace の結果に掛ける (拡大率・不透明度の呼吸)。
-//
-// 値は `Replace の結果 × (Multiply の積) + (Add の和)`。
+/// アニメーションの値を、同じパラメータのほかのアニメーションとどう合わせるか。
+///
+/// パラメータの値は `Replace の結果 × (Multiply の積) + (Add の和)` になる。
+///
+/// How the value of an animation combines with other animations of the same parameter.
+///
+/// The value of the parameter is `(result of Replace) × (product of Multiply) + (sum of Add)`.
 pub enum Composite {
+    /// 置き換える。次の `Replace` が始まると前のものはそこで終わり、終わった時点の値が残る。
+    ///
+    /// Replaces the value. When the next `Replace` starts, the previous one ends there and its value at that
+    /// moment stays.
     Replace,
+    /// `Replace` の結果に足す (揺れ・呼吸など)。`Replace` を差し替えても残る。
+    ///
+    /// Adds to the result of `Replace` (shaking, breathing, ..). It stays when the `Replace` changes.
     Add,
+    /// `Replace` の結果に掛ける (拡大率や不透明度の呼吸など)。
+    ///
+    /// Multiplies the result of `Replace` (breathing of the scale or opacity, ..).
     Multiply,
 }
 
-// アニメーションがいつまで続くか。
+/// アニメーションがいつまで続くか。
+///
+/// How long an animation lasts.
 pub enum Lasting {
-    // この時間で終わる (`Expr::progress()` がこの時間で 0 から 1 になる)。
+    /// この時間で終わる (`Expr::progress()` がこの時間で 0 から 1 になる)。
+    ///
+    /// Ends after this duration (`Expr::progress()` goes from 0 to 1 over it).
     For(Duration),
-    // 止めるまで続く (`CanvasAnimationHandle::stop`)。`Expr::progress()` は 0。
+    /// 止めるまで続く (`CanvasAnimationHandle::stop`)。`Expr::progress()` は 0 のまま。
+    ///
+    /// Lasts until stopped (`CanvasAnimationHandle::stop`). `Expr::progress()` stays 0.
     Forever,
 }
 
-// 1 つのパラメータを式で動かすアニメーション。`CanvasObject::animate_with` で始める。
+/// 1 つのパラメータを時刻の式で動かすアニメーション。`CanvasObject::animate_with` で始める。
+///
+/// ```biwa
+/// // 拡大率に 1 + 0.005 sin(2π t / 4000) を掛け続ける (呼吸)。
+/// #let breathing = Expr::num(1.0).add(Expr::num(0.005).mul(Expr::sin(Expr::tau().mul(Expr::time()).div(Expr::num(4000.0)))))
+/// #pic.animate_free_with(CanvasAnimation::new(CanvasParam::ScaleY, Composite::Multiply, breathing, Lasting::Forever))
+/// ```
+///
+/// An animation that drives one parameter with an expression of time. Start it with `CanvasObject::animate_with`.
+///
+/// ```biwa
+/// // Keep multiplying the scale by 1 + 0.005 sin(2π t / 4000) (breathing).
+/// #let breathing = Expr::num(1.0).add(Expr::num(0.005).mul(Expr::sin(Expr::tau().mul(Expr::time()).div(Expr::num(4000.0)))))
+/// #pic.animate_free_with(CanvasAnimation::new(CanvasParam::ScaleY, Composite::Multiply, breathing, Lasting::Forever))
+/// ```
 pub struct CanvasAnimation {
     param: CanvasParam,
     composite: Composite,
@@ -216,11 +383,16 @@ pub struct CanvasAnimation {
 }
 
 impl CanvasAnimation {
+    /// パラメータ `param` を、式 `expr` の値で `composite` のとおりに動かし、`lasting` の間続くアニメーションを作る。
+    ///
+    /// Makes an animation that drives `param` with the value of `expr`, combined as `composite`, lasting `lasting`.
     pub fn new(param: CanvasParam, composite: Composite, expr: Expr, lasting: Lasting) -> Self {
         Self { param = param, composite = composite, expr = expr, lasting = lasting, delay = Duration::ms(0) }
     }
 
-    // 始めてから `delay` 遅れて始まる版。
+    /// 始めてから `delay` 遅れて動き出す版を返す。
+    ///
+    /// Returns a version that begins `delay` after it is started.
     pub fn delayed(self, delay: Duration) -> Self {
         Self { param = self.param, composite = self.composite, expr = self.expr, lasting = self.lasting, delay = delay }
     }
@@ -236,7 +408,7 @@ impl CanvasAnimation {
     pub(super) fn delay(self) -> Duration { self.delay }
 }
 
-// runtime に積んだアニメーション 1 つの番号 (vm が採番)。中身を取り出すのは `mod runtime` だけである。
+/// runtime に積んだアニメーション 1 つの番号 (vm が採番)。中身を取り出すのは `mod runtime` だけである。
 pub(package) struct CanvasAnimationId {
     value: Uint,
 }
@@ -247,10 +419,15 @@ impl CanvasAnimationId {
     pub(super) fn as_raw(self) -> Uint { self.value }
 }
 
-// 始めたアニメーションへのハンドル。止めるのに使う。
-//
-// 1 回の `animate_with` / `animate_free_with` で始めたもの全部を指す (まとめて始めたものは、まとめて止めたいことが多い)。
-// 1 つずつ止めたいときは `split`、別々に始めたものを一緒に止めたいときは `join`。
+/// 始めたアニメーションへのハンドル。止めるのに使う。
+///
+/// 1 回の `animate_with` / `animate_free_with` で始めたもの全部を指す。
+/// 1 つずつ止めたいときは `split`、別々に始めたものを一緒に止めたいときは `join` を使う。
+///
+/// A handle to started animations, used to stop them.
+///
+/// It refers to everything started by one call of `animate_with` / `animate_free_with`.
+/// Use `split` to stop them one by one, and `join` to stop separately started ones together.
 pub struct CanvasAnimationHandle {
     ids: Vec[CanvasAnimationId],
 }
@@ -258,14 +435,20 @@ pub struct CanvasAnimationHandle {
 impl CanvasAnimationHandle {
     pub(super) fn new(ids: Vec[CanvasAnimationId]) -> Self { Self { ids = ids } }
 
-    // 全部すぐ止める。Replace なら今の値が残り、Add / Multiply なら寄与が消える。終わったものを止めてもよい。
+    /// 指すアニメーションを全部すぐ止める。`Replace` なら今の値が残り、`Add` / `Multiply` なら寄与が消える。
+    /// 終わったものを止めてもよい。
+    ///
+    /// Stops all the animations it refers to at once. For `Replace` the current value stays; for `Add` /
+    /// `Multiply` their contribution disappears. Stopping finished ones is fine.
     pub fn stop(self) {
         for id in self.ids {
             runtime::canvas::canvas_animation_detach(id);
         }
     }
 
-    // 1 つずつのハンドルに分ける (始めたときの引数の順)。
+    /// アニメーション 1 つずつのハンドルに分ける。順は始めたときの引数の順。
+    ///
+    /// Splits it into one handle per animation, in the order of the arguments they were started with.
     pub fn split(self) -> Vec[CanvasAnimationHandle] {
         let parts: Vec[CanvasAnimationHandle] = Vec::new();
         for id in self.ids {
@@ -274,7 +457,9 @@ impl CanvasAnimationHandle {
         parts
     }
 
-    // `other` の指すものも合わせて指すハンドル。
+    /// `self` と `other` の指すもの全部を指すハンドルを返す。
+    ///
+    /// Returns a handle referring to everything `self` and `other` refer to.
     pub fn join(self, other: CanvasAnimationHandle) -> CanvasAnimationHandle {
         let ids: Vec[CanvasAnimationId] = Vec::new();
         for id in self.ids {
@@ -287,35 +472,70 @@ impl CanvasAnimationHandle {
     }
 }
 
-// 下に描いてあるものとの合わせ方。グループに付けると、normal の中身はそれを受け継ぐ。
+/// 物体を、下に描いてあるものとどう合わせて描くか。グループに付けると、`Normal` の中身はそれを受け継ぐ。
+///
+/// How an object is blended with what is drawn below it. Set on a group, its `Normal` contents inherit it.
 pub enum Blend {
+    /// 普通に重ねる。
+    ///
+    /// Draws normally on top.
     Normal,
-    // 足す (光)。
+    /// 色を足す (光の表現)。
+    ///
+    /// Adds the colors (for light).
     Add,
-    // 掛ける (影)。
+    /// 色を掛ける (影の表現)。
+    ///
+    /// Multiplies the colors (for shadow).
     Multiply,
-    // スクリーン (明るくする)。
+    /// スクリーン合成 (明るくする)。
+    ///
+    /// Screen blending (brightens).
     Screen,
 }
 
-// 画面の転換 (`Game::transition_canvas`)。
+/// 画面の転換の仕方。`Game::transition_canvas` に渡す。
+///
+/// How the screen changes in a transition. Passed to `Game::transition_canvas`.
 pub enum CanvasTransition {
-    // 前の画面から後の画面へ溶けるように替わる。
+    /// 前の画面から後の画面へ、この時間をかけて溶けるように替わる。
+    ///
+    /// Dissolves from the old screen into the new one over this duration.
     Crossfade(Duration),
-    // 境目が `direction` の向きに動いて替わる。
+    /// 境目が指定の向きに動いて、この時間をかけて替わる。
+    ///
+    /// The boundary moves in the given direction, changing the screen over this duration.
     Wipe(WipeDirection, Duration),
-    // ルール画像 (白黒の画像) の暗いところから先に替わる。`vague` は境目のぼかし (0〜1。0 でくっきり)。
+    /// ルール画像 (白黒の画像) の暗いところから先に替わる。`Float` は境目のぼかし (0〜1。0 でくっきり)。
+    ///
+    /// Changes the darker parts of the rule image (a grayscale image) first. The `Float` is the softness of
+    /// the boundary (0 to 1; 0 is sharp).
     Rule(Image, Float, Duration),
 }
 
+/// `CanvasTransition::Wipe` の境目が動く向き。
+///
+/// The direction the boundary of `CanvasTransition::Wipe` moves.
 pub enum WipeDirection {
+    /// 左から右へ。
+    ///
+    /// From left to right.
     LeftToRight,
+    /// 右から左へ。
+    ///
+    /// From right to left.
     RightToLeft,
+    /// 上から下へ。
+    ///
+    /// From top to bottom.
     TopToBottom,
+    /// 下から上へ。
+    ///
+    /// From bottom to top.
     BottomToTop,
 }
 
-// チェーンに積んだ遷移 1 つと、その開始時刻 (`animate()` 系で発火してからの遅れ)。
+/// チェーンに積んだ遷移 1 つと、その開始時刻 (`animate()` 系で発火してからの遅れ)。
 pub(super) struct CanvasObjectScheduledTransition[V, D] {
     after: Duration,
     transition: Transition[V, D],
@@ -330,8 +550,8 @@ pub(super) type CanvasObjectThetaTransition = Transition[Theta, Theta];
 
 // --- canvas 上のオブジェクト -----------------------------------------------
 
-// canvas のオブジェクトの id (UI Element と同じ空間で vm が採番)。素の `Uint` と取り違えないよう包んである。
-// 中身を取り出すのはエンジンとの境界 (`mod runtime`) だけである。
+/// canvas のオブジェクトの id (UI Element と同じ空間で vm が採番)。素の `Uint` と取り違えないよう包んである。
+/// 中身を取り出すのはエンジンとの境界 (`mod runtime`) だけである。
 pub(package) struct CanvasObjectId {
     value: Uint,
 }
@@ -342,8 +562,15 @@ impl CanvasObjectId {
     pub(super) fn as_raw(self) -> Uint { self.value }
 }
 
-// エンジンに置かれたオブジェクトへのハンドル。常に canvas 上に実在する
-// (作るときに `create_object` syscall を呼ぶ)。無いことを表すなら外側で `Option` を使う。
+/// Canvas に置いた物体 (画像・単色の面) へのハンドル。`CanvasHandle::show` などで置く。
+///
+/// 常に Canvas 上に実在する物体を指す。消すのは `delete`。
+///
+/// A handle to an object (an image or a solid-color rectangle) put on the Canvas, with `CanvasHandle::show` and so on.
+///
+/// It always refers to an object that exists on the Canvas. Remove it with `delete`.
+//
+// 作るときに `create_object` syscall を呼ぶ。無いことを表すなら外側で `Option` を使う。
 //
 // 遷移を積んで発火するのはチェーン (`x_then()` / `and()`) の仕事で、
 // ここが持つのは置き場所と、積んだ遷移の目標値だけである。
@@ -354,9 +581,9 @@ impl CanvasObjectId {
 //   チェーンが `animate()` 系で発火するときに書き込む。
 pub struct CanvasObject {
     id: CanvasObjectId,
-    // 置いた先の Canvas。差し替え (`Character::change_visual`) で同じ所に出し直すのに使う。
+    /// 置いた先の Canvas。差し替え (`Character::change_visual`) で同じ所に出し直すのに使う。
     canvas: CanvasHandle,
-    // 入っているグループ (`None` なら canvas の直下)。
+    /// 入っているグループ (`None` なら canvas の直下)。
     parent: Option[CanvasObjectId],
     z_index: ZIndex,
     x: Cx,
@@ -405,7 +632,9 @@ impl CanvasObject {
 
     pub(super) fn parent(self) -> Option[CanvasObjectId] { self.parent }
 
-    // 下に描いてあるものとの合わせ方を変える。
+    /// 下に描いてあるものとの合わせ方を `blend` にする。
+    ///
+    /// Sets how the object is blended with what is below it to `blend`.
     pub fn set_blend(self, blend: Blend) -> Self {
         runtime::canvas::canvas_object_set_blend(self.id, blend);
         self
@@ -413,16 +642,23 @@ impl CanvasObject {
 
     // ---- 式のアニメーション ----
 
-    // アニメーションを一斉に始める。物語の進行に結びつける (presentations。「進む」で畳まれ、
-    // `pause_story_until_presentations_end` に待たれる)。ずっと続くもの (`Lasting::Forever`) は待たれない。
-    // 返すハンドルは始めたもの全部を指す (`split` で分けると `animations` と同じ順)。
+    /// アニメーションを一斉に始める。物語の進行に結びつけるので、プレイヤーの「進む」操作で終わりまで飛び、
+    /// `Game::pause_story_until_presentations_end` に待たれる (`Lasting::Forever` のものは待たれない)。
+    /// 返すハンドルは始めたもの全部を指す (`split` で分けると `animations` と同じ順になる)。
+    ///
+    /// Starts the animations together. They are tied to the story: the player's "advance" action skips them to
+    /// the end, and `Game::pause_story_until_presentations_end` waits for them (except `Lasting::Forever` ones).
+    /// The returned handle refers to all of them (`split` gives them in the order of `animations`).
     pub fn animate_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
         let handle = CanvasObject::attach_all(self.id, Vec::vec(animations...));
         runtime::timeline::timeline_fire(TimelineSync::Sync);
         handle
     }
 
-    // 物語の進行とは無関係に始める版 (「進む」では畳まれず、待たれもしない)。
+    /// `animate_with` と同じだが、物語の進行とは無関係に始める。「進む」操作で飛ばず、待たれもしない。
+    ///
+    /// Like `animate_with`, but independent of the story: the "advance" action does not skip them and nothing
+    /// waits for them.
     pub fn animate_free_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
         let handle = CanvasObject::attach_all(self.id, Vec::vec(animations...));
         runtime::timeline::timeline_fire(TimelineSync::Free);
@@ -437,7 +673,16 @@ impl CanvasObject {
         CanvasAnimationHandle::new(ids)
     }
 
-    // 軸 (anchor) をすぐ変える (`CanvasParam::AnchorX` / `AnchorY`)。中央が 0、端が ±50。
+    /// 軸 (位置・回転・拡大の基準になる点) をすぐ変える。物体の中央が 0、端が ±50。
+    ///
+    /// 位置 (`x` / `y`) は軸の点を指す。立ち絵なら `set_anchor(ox(0.0), oy(-50.0))` で足元を軸にすると、
+    /// 位置で足元を指せ、伸び縮みで足が浮かない。
+    ///
+    /// Changes the anchor (the point positions, rotation and scaling are based on) at once: 0 is the center of
+    /// the object and ±50 its edges.
+    ///
+    /// The position (`x` / `y`) refers to the anchor point. For a character sprite, `set_anchor(ox(0.0), oy(-50.0))`
+    /// puts the anchor at the feet, so the position points at the feet and they stay in place when it stretches.
     pub fn set_anchor(self, x: Ox, y: Oy) -> Self {
         runtime::canvas::canvas_animation_attach(self.id,
             CanvasAnimation::new(CanvasParam::AnchorX, Composite::Replace, Expr::num(x.into()), Lasting::For(Duration::ms(0))), TRUE);
@@ -459,6 +704,9 @@ impl CanvasObject {
 
     pub(super) fn alpha(self) -> Alpha { self.alpha }
 
+    /// 物体を `after` 経ってから消す。
+    ///
+    /// Removes the object after `after`.
     pub fn delete(self, after: Duration) {
         runtime::canvas::canvas_object_delete(self.id, after);
     }
@@ -469,30 +717,66 @@ impl CanvasObject {
     // 1 つのパラメータを連続して動かすときは `*_then()`。
     // どちらも `animate()` 系を呼ぶまで何も起きない (syscall も発行しない)。
 
+    /// 複数のパラメータを同じ時間で一斉に動かすチェーンを始める。`animate_for` を呼ぶまで何も起きない。
+    ///
+    /// ```biwa
+    /// #pic.and().x_easeout_and(cx(22.0)).fade_to_and(Alpha::opaque()).animate_for(ms(1200))
+    /// ```
+    ///
+    /// Begins a chain that animates several parameters together over the same duration. Nothing happens until
+    /// `animate_for` is called.
+    ///
+    /// ```biwa
+    /// #pic.and().x_easeout_and(cx(22.0)).fade_to_and(Alpha::opaque()).animate_for(ms(1200))
+    /// ```
     pub fn and(self) -> ObjectBatchChain {
         ObjectBatchChain::new(self)
     }
 
+    /// x 座標を、遷移を続けて積んで動かすチェーンを始める。`animate` を呼ぶまで何も起きない。
+    ///
+    /// Begins a chain that animates the x coordinate by queuing transitions one after another. Nothing happens
+    /// until `animate` is called.
     pub fn x_then(self) -> ObjectParamXChain {
         ObjectParamXChain::new(self)
     }
 
+    /// y 座標を、遷移を続けて積んで動かすチェーンを始める。`animate` を呼ぶまで何も起きない。
+    ///
+    /// Begins a chain that animates the y coordinate by queuing transitions one after another. Nothing happens
+    /// until `animate` is called.
     pub fn y_then(self) -> ObjectParamYChain {
         ObjectParamYChain::new(self)
     }
 
+    /// 幅を、遷移を続けて積んで動かすチェーンを始める。`animate` を呼ぶまで何も起きない。
+    ///
+    /// Begins a chain that animates the width by queuing transitions one after another. Nothing happens
+    /// until `animate` is called.
     pub fn w_then(self) -> ObjectParamWChain {
         ObjectParamWChain::new(self)
     }
 
+    /// 高さを、遷移を続けて積んで動かすチェーンを始める。`animate` を呼ぶまで何も起きない。
+    ///
+    /// Begins a chain that animates the height by queuing transitions one after another. Nothing happens
+    /// until `animate` is called.
     pub fn h_then(self) -> ObjectParamHChain {
         ObjectParamHChain::new(self)
     }
 
+    /// 不透明度を、遷移を続けて積んで動かすチェーンを始める。`animate` を呼ぶまで何も起きない。
+    ///
+    /// Begins a chain that animates the opacity by queuing transitions one after another. Nothing happens
+    /// until `animate` is called.
     pub fn alpha_then(self) -> ObjectParamAlphaChain {
         ObjectParamAlphaChain::new(self)
     }
 
+    /// 回転の角度を、遷移を続けて積んで動かすチェーンを始める。`animate` を呼ぶまで何も起きない。
+    ///
+    /// Begins a chain that animates the angle of rotation by queuing transitions one after another. Nothing happens
+    /// until `animate` is called.
     pub fn theta_then(self) -> ObjectParamThetaChain {
         ObjectParamThetaChain::new(self)
     }
@@ -500,12 +784,20 @@ impl CanvasObject {
 
 // --- グループ -----------------------------------------------------------------
 
-// グループ (オブジェクトの入れ物)。`CanvasHandle::group` / `CanvasGroup::group` で置く。
-//
-// 中身は `show` / `fill` / `group` で置く。位置はグループの位置からの相対で、グループの回転・拡大・不透明度が中身にも掛かる
-// (画面の揺れ・立ち絵の部品をまとめて動かす)。グループの軸はグループの位置そのもの。
-// 中身はグループの前後の位置 (兄弟の中での `ZIndex`) にまとめて描かれ、中身どうしの前後は中身の `ZIndex` で決まる。
-// 大きさを持たないので、`w` / `h` / 軸のアニメーションは効かない。
+/// グループ (物体の入れ物)。`CanvasHandle::group` / `CanvasGroup::group` で置く。
+///
+/// 中身は `show` / `fill` / `group` で置く。中身の位置はグループの位置からの相対で、グループの回転・拡大・不透明度が
+/// 中身にも掛かる (画面全体を揺らす、立ち絵の部品をまとめて動かすなど)。グループの軸はグループの位置そのものである。
+/// 中身はグループの重なりの順の位置にまとめて描かれ、中身どうしの前後は中身の `ZIndex` で決まる。
+/// 大きさを持たないので、幅・高さ・軸のアニメーションは効かない。
+///
+/// A group (a container of objects). Put one with `CanvasHandle::group` / `CanvasGroup::group`.
+///
+/// Put its contents with `show` / `fill` / `group`. Their positions are relative to the group's position, and the
+/// group's rotation, scale and opacity apply to them too (to shake the whole screen, move the parts of a sprite
+/// together, ..). The anchor of a group is its position. The contents are drawn together at the group's place in
+/// the stacking order, and their order among themselves follows their own `ZIndex`. A group has no size, so
+/// animations of width, height and anchor have no effect.
 pub struct CanvasGroup {
     object: CanvasObject,
 }
@@ -518,55 +810,89 @@ impl CanvasGroup {
 
     // ---- 中身 ----
 
-    // 画像を置く。
+    /// グループの中に画像を置く。引数は `CanvasHandle::show` と同じで、位置はグループからの相対。
+    ///
+    /// Puts an image in the group. The arguments are the same as for `CanvasHandle::show`, with the position
+    /// relative to the group.
     pub fn show(self, image: Image, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha) -> CanvasObject {
         CanvasObject::create(image, self.object.canvas, Some(self.object.id), z_index, x, y, w, h, alpha)
     }
 
-    // 単色の面を置く。
+    /// グループの中に単色の面を置く。引数は `CanvasHandle::fill` と同じで、位置はグループからの相対。
+    ///
+    /// Puts a solid-color rectangle in the group. The arguments are the same as for `CanvasHandle::fill`, with the
+    /// position relative to the group.
     pub fn fill(self, color: Color, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha) -> CanvasObject {
         CanvasObject::create_color(color, self.object.canvas, Some(self.object.id), z_index, x, y, w, h, alpha)
     }
 
-    // グループを入れ子にする。
+    /// グループの中にグループを置く (入れ子にする)。
+    ///
+    /// Puts a group inside the group (nests it).
     pub fn group(self, z_index: ZIndex, x: Cx, y: Cy) -> CanvasGroup {
         CanvasGroup::create(self.object.canvas, Some(self.object.id), z_index, x, y)
     }
 
     // ---- グループそのものを動かす (`CanvasObject` と同じ) ----
 
-    // 下に描いてあるものとの合わせ方を変える。normal の中身はこれを受け継ぐ。
+    /// 下に描いてあるものとの合わせ方を `blend` にする。`Blend::Normal` の中身はこれを受け継ぐ。
+    ///
+    /// Sets how the group is blended with what is below it. Contents with `Blend::Normal` inherit it.
     pub fn set_blend(self, blend: Blend) -> Self {
         self.object.set_blend(blend);
         self
     }
 
+    /// グループにアニメーションを一斉に始める。`CanvasObject::animate_with` と同じ。
+    ///
+    /// Starts animations on the group together. Same as `CanvasObject::animate_with`.
     pub fn animate_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
         let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
         runtime::timeline::timeline_fire(TimelineSync::Sync);
         handle
     }
 
+    /// 物語の進行とは無関係に始める版。`CanvasObject::animate_free_with` と同じ。
+    ///
+    /// The version independent of the story. Same as `CanvasObject::animate_free_with`.
     pub fn animate_free_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
         let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
         runtime::timeline::timeline_fire(TimelineSync::Free);
         handle
     }
 
-    // 中身ごと消す。
+    /// グループを中身ごと `after` 経ってから消す。
+    ///
+    /// Removes the group, with its contents, after `after`.
     pub fn delete(self, after: Duration) {
         self.object.delete(after);
     }
 
-    // チェーンの入口。`animate()` 系はグループを指す `CanvasObject` を返す。
+    /// 複数のパラメータを一斉に動かすチェーンを始める (`CanvasObject::and` と同じ)。
+    /// `animate_for` はグループを指す `CanvasObject` を返す。
+    ///
+    /// Begins a chain that animates several parameters together (same as `CanvasObject::and`).
+    /// `animate_for` returns a `CanvasObject` referring to the group.
     pub fn and(self) -> ObjectBatchChain { self.object.and() }
 
+    /// グループのx 座標を動かすチェーンを始める (`CanvasObject::x_then` と同じ)。
+    ///
+    /// Begins a chain that animates the x coordinate of the group (same as `CanvasObject::x_then`).
     pub fn x_then(self) -> ObjectParamXChain { self.object.x_then() }
 
+    /// グループのy 座標を動かすチェーンを始める (`CanvasObject::y_then` と同じ)。
+    ///
+    /// Begins a chain that animates the y coordinate of the group (same as `CanvasObject::y_then`).
     pub fn y_then(self) -> ObjectParamYChain { self.object.y_then() }
 
+    /// グループの不透明度を動かすチェーンを始める (`CanvasObject::alpha_then` と同じ)。
+    ///
+    /// Begins a chain that animates the opacity of the group (same as `CanvasObject::alpha_then`).
     pub fn alpha_then(self) -> ObjectParamAlphaChain { self.object.alpha_then() }
 
+    /// グループの回転の角度を動かすチェーンを始める (`CanvasObject::theta_then` と同じ)。
+    ///
+    /// Begins a chain that animates the angle of rotation of the group (same as `CanvasObject::theta_then`).
     pub fn theta_then(self) -> ObjectParamThetaChain { self.object.theta_then() }
 }
 
@@ -581,21 +907,58 @@ impl CanvasGroup {
 // V: そのパラメータの値の型、D: 揺れ幅 (差分) の型。パラメータごとに型が決まっている
 // (`ObjectParamXChain` は `Cx` / `Cw` しか受け取らない)。
 
+/// 1 つのパラメータを、遷移を続けて積んで動かすチェーン。`CanvasObject::x_then` などで始める。
+///
+/// `linear_then` などで遷移を積むと、前の遷移が終わったところから次の遷移が始まる。`animate` / `animate_free` を
+/// 呼ぶまで何も起きず、呼ばずに捨てたチェーンの遷移は動かない。`V` はパラメータの値の型、`D` は揺れ幅の型である。
+///
+/// ```biwa
+/// #pic.x_then().easeout_then(cx(20.0), ms(500)).nothing_then(ms(300)).linear_then(cx(0.0), ms(500)).animate()
+/// ```
+///
+/// A chain that animates one parameter by queuing transitions one after another. Begin it with
+/// `CanvasObject::x_then` and the like.
+///
+/// Each transition queued with `linear_then` and the like starts where the previous one ends. Nothing happens
+/// until `animate` / `animate_free` is called, and the transitions of a chain dropped without calling them never
+/// run. `V` is the type of the parameter's value and `D` the type of an amplitude.
+///
+/// ```biwa
+/// #pic.x_then().easeout_then(cx(20.0), ms(500)).nothing_then(ms(300)).linear_then(cx(0.0), ms(500)).animate()
+/// ```
 pub struct ObjectParamChain[V, D] {
     obj: CanvasObject,
-    // 積んだ遷移。先頭から順に、それぞれの開始時刻で始まる。
+    /// 積んだ遷移。先頭から順に、それぞれの開始時刻で始まる。
     transitions: Vec[CanvasObjectScheduledTransition[V, D]],
-    // 次に積む遷移の開始時刻。前の遷移が終わる時刻である。
+    /// 次に積む遷移の開始時刻。前の遷移が終わる時刻である。
     after: Duration,
-    // 最後に積んだ一度限りの遷移の目標値。発火したら `obj` に書き込む。
+    /// 最後に積んだ一度限りの遷移の目標値。発火したら `obj` に書き込む。
     target: Option[V],
 }
 
+/// x 座標のチェーン。`CanvasObject::x_then` が返す。
+///
+/// The chain for the x coordinate, returned by `CanvasObject::x_then`.
 pub type ObjectParamXChain = ObjectParamChain[Cx, Cw];
+/// y 座標のチェーン。`CanvasObject::y_then` が返す。
+///
+/// The chain for the y coordinate, returned by `CanvasObject::y_then`.
 pub type ObjectParamYChain = ObjectParamChain[Cy, Ch];
+/// 幅のチェーン。`CanvasObject::w_then` が返す。
+///
+/// The chain for the width, returned by `CanvasObject::w_then`.
 pub type ObjectParamWChain = ObjectParamChain[Cw, Cw];
+/// 高さのチェーン。`CanvasObject::h_then` が返す。
+///
+/// The chain for the height, returned by `CanvasObject::h_then`.
 pub type ObjectParamHChain = ObjectParamChain[Ch, Ch];
+/// 不透明度のチェーン。`CanvasObject::alpha_then` が返す。
+///
+/// The chain for the opacity, returned by `CanvasObject::alpha_then`.
 pub type ObjectParamAlphaChain = ObjectParamChain[Alpha, Alpha];
+/// 回転の角度のチェーン。`CanvasObject::theta_then` が返す。
+///
+/// The chain for the angle of rotation, returned by `CanvasObject::theta_then`.
 pub type ObjectParamThetaChain = ObjectParamChain[Theta, Theta];
 
 impl[V, D] ObjectParamChain[V, D] {
@@ -608,7 +971,7 @@ impl[V, D] ObjectParamChain[V, D] {
         }
     }
 
-    // 遷移を今の開始時刻で積み、開始時刻を `advance` だけ進める。
+    /// 遷移を今の開始時刻で積み、開始時刻を `advance` だけ進める。
     fn push(self, transition: Transition[V, D], advance: Duration) {
         self.transitions.push(CanvasObjectScheduledTransition {
             after = self.after,
@@ -623,37 +986,56 @@ impl[V, D] ObjectParamChain[V, D] {
         self
     }
 
+    /// `duration` かけて、一定の速さで`value` まで動かす遷移を積む。
+    ///
+    /// Queues a transition to `value` over `duration`, at a constant speed.
     pub fn linear_then(self, value: V, duration: Duration) -> Self {
         self.push_once(
             Transition::Linear(TransitionOnce::new(value, duration)),
             value, duration)
     }
 
+    /// `duration` かけて、ゆっくり動き出して`value` まで動かす遷移を積む。
+    ///
+    /// Queues a transition to `value` over `duration`, starting slowly (ease-in).
     pub fn easein_then(self, value: V, duration: Duration) -> Self {
         self.push_once(
             Transition::EaseIn(TransitionOnce::new(value, duration)),
             value, duration)
     }
 
+    /// `duration` かけて、ゆっくり止まるように`value` まで動かす遷移を積む。
+    ///
+    /// Queues a transition to `value` over `duration`, slowing down at the end (ease-out).
     pub fn easeout_then(self, value: V, duration: Duration) -> Self {
         self.push_once(
             Transition::EaseOut(TransitionOnce::new(value, duration)),
             value, duration)
     }
 
+    /// `duration` かけて、ゆっくり動き出してゆっくり止まるように`value` まで動かす遷移を積む。
+    ///
+    /// Queues a transition to `value` over `duration`, starting and ending slowly (ease-in-out).
     pub fn easeinout_then(self, value: V, duration: Duration) -> Self {
         self.push_once(
             Transition::EaseInOut(TransitionOnce::new(value, duration)),
             value, duration)
     }
 
+    /// `duration` かけて、速く動き出し、途中でゆっくりになってからまた速くなるように`value` まで動かす遷移を積む。
+    ///
+    /// Queues a transition to `value` over `duration`, fast at both ends and slow in the middle (ease-out-in).
     pub fn easeoutin_then(self, value: V, duration: Duration) -> Self {
         self.push_once(
             Transition::EaseOutIn(TransitionOnce::new(value, duration)),
             value, duration)
     }
 
-    // `until` の間だけ揺らす。多くの場合は終わりを決めたいのでこちらを使う。
+    /// 今の値を中心に、振幅 `amplitude`・周期 `period` の正弦波で `until` の間揺らす遷移を積む。
+    /// 終わりを決めたいことが多いので、ふつうはこちらを使う。
+    ///
+    /// Queues a transition that oscillates around the current value as a sine wave with amplitude `amplitude`
+    /// and period `period`, for `until`. Usually you want an end, so this is the one to use.
     pub fn sin_then(self, amplitude: D, period: Duration, until: Duration) -> Self {
         self.push(
             Transition::Sin(TransitionLoop::new(amplitude, period, TransitionContinuity::For(until))),
@@ -661,7 +1043,9 @@ impl[V, D] ObjectParamChain[V, D] {
         self
     }
 
-    // 止めずに揺らし続ける。次に同じパラメータを駆動するまで続く。
+    /// 止めずに正弦波で揺らし続ける遷移を積む。次に同じパラメータを動かすまで続く。
+    ///
+    /// Queues a transition that keeps oscillating as a sine wave. It lasts until the same parameter is animated again.
     pub fn sin_forever(self, amplitude: D, period: Duration) -> Self {
         self.push(
             Transition::Sin(TransitionLoop::new(amplitude, period, TransitionContinuity::Infinite)),
@@ -669,14 +1053,17 @@ impl[V, D] ObjectParamChain[V, D] {
         self
     }
 
-    // その時点でそのパラメータの遷移を止める。
+    /// その時点で、このパラメータの遷移を止める。
+    ///
+    /// Stops the transitions of this parameter at that point.
     pub fn stop_then(self) -> Self {
         self.push(Transition::None, Duration::ms(0));
         self
     }
 
-    // 何もしない時間を置く (次の遷移までの間を空ける)。走っている揺れ (`sin_forever` など) は止まらない
-    // (新しく何も積まないだけ)。
+    /// `duration` の間、何もしない時間を置く (次の遷移までの間を空ける)。走っている揺れ (`sin_forever` など) は止まらない。
+    ///
+    /// Waits for `duration` before the next transition. A running oscillation (`sin_forever`, ..) does not stop.
     pub fn nothing_then(self, duration: Duration) -> Self {
         self.after = self.after.add(duration);
         self
@@ -703,12 +1090,21 @@ impl ObjectParamXChain {
         }
     }
 
+    /// 積んだ遷移を始め、物体を返す。物語の進行に結びつけるので、プレイヤーの「進む」操作で終わりまで飛び、
+    /// `Game::pause_story_until_presentations_end` に待たれる。
+    ///
+    /// Starts the queued transitions and returns the object. They are tied to the story: the player's "advance"
+    /// action skips them to the end, and `Game::pause_story_until_presentations_end` waits for them.
     pub fn animate(self) -> CanvasObject {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Sync);
         self.obj
     }
 
+    /// 積んだ遷移を、物語の進行とは無関係に始め、物体を返す。「進む」操作で飛ばず、待たれもしない。
+    ///
+    /// Starts the queued transitions independently of the story and returns the object. The "advance" action does not
+    /// skip them and nothing waits for them.
     pub fn animate_free(self) -> CanvasObject {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Free);
@@ -731,12 +1127,21 @@ impl ObjectParamYChain {
         }
     }
 
+    /// 積んだ遷移を始め、物体を返す。物語の進行に結びつけるので、プレイヤーの「進む」操作で終わりまで飛び、
+    /// `Game::pause_story_until_presentations_end` に待たれる。
+    ///
+    /// Starts the queued transitions and returns the object. They are tied to the story: the player's "advance"
+    /// action skips them to the end, and `Game::pause_story_until_presentations_end` waits for them.
     pub fn animate(self) -> CanvasObject {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Sync);
         self.obj
     }
 
+    /// 積んだ遷移を、物語の進行とは無関係に始め、物体を返す。「進む」操作で飛ばず、待たれもしない。
+    ///
+    /// Starts the queued transitions independently of the story and returns the object. The "advance" action does not
+    /// skip them and nothing waits for them.
     pub fn animate_free(self) -> CanvasObject {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Free);
@@ -759,12 +1164,21 @@ impl ObjectParamWChain {
         }
     }
 
+    /// 積んだ遷移を始め、物体を返す。物語の進行に結びつけるので、プレイヤーの「進む」操作で終わりまで飛び、
+    /// `Game::pause_story_until_presentations_end` に待たれる。
+    ///
+    /// Starts the queued transitions and returns the object. They are tied to the story: the player's "advance"
+    /// action skips them to the end, and `Game::pause_story_until_presentations_end` waits for them.
     pub fn animate(self) -> CanvasObject {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Sync);
         self.obj
     }
 
+    /// 積んだ遷移を、物語の進行とは無関係に始め、物体を返す。「進む」操作で飛ばず、待たれもしない。
+    ///
+    /// Starts the queued transitions independently of the story and returns the object. The "advance" action does not
+    /// skip them and nothing waits for them.
     pub fn animate_free(self) -> CanvasObject {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Free);
@@ -787,12 +1201,21 @@ impl ObjectParamHChain {
         }
     }
 
+    /// 積んだ遷移を始め、物体を返す。物語の進行に結びつけるので、プレイヤーの「進む」操作で終わりまで飛び、
+    /// `Game::pause_story_until_presentations_end` に待たれる。
+    ///
+    /// Starts the queued transitions and returns the object. They are tied to the story: the player's "advance"
+    /// action skips them to the end, and `Game::pause_story_until_presentations_end` waits for them.
     pub fn animate(self) -> CanvasObject {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Sync);
         self.obj
     }
 
+    /// 積んだ遷移を、物語の進行とは無関係に始め、物体を返す。「進む」操作で飛ばず、待たれもしない。
+    ///
+    /// Starts the queued transitions independently of the story and returns the object. The "advance" action does not
+    /// skip them and nothing waits for them.
     pub fn animate_free(self) -> CanvasObject {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Free);
@@ -815,12 +1238,21 @@ impl ObjectParamAlphaChain {
         }
     }
 
+    /// 積んだ遷移を始め、物体を返す。物語の進行に結びつけるので、プレイヤーの「進む」操作で終わりまで飛び、
+    /// `Game::pause_story_until_presentations_end` に待たれる。
+    ///
+    /// Starts the queued transitions and returns the object. They are tied to the story: the player's "advance"
+    /// action skips them to the end, and `Game::pause_story_until_presentations_end` waits for them.
     pub fn animate(self) -> CanvasObject {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Sync);
         self.obj
     }
 
+    /// 積んだ遷移を、物語の進行とは無関係に始め、物体を返す。「進む」操作で飛ばず、待たれもしない。
+    ///
+    /// Starts the queued transitions independently of the story and returns the object. The "advance" action does not
+    /// skip them and nothing waits for them.
     pub fn animate_free(self) -> CanvasObject {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Free);
@@ -843,12 +1275,21 @@ impl ObjectParamThetaChain {
         }
     }
 
+    /// 積んだ遷移を始め、物体を返す。物語の進行に結びつけるので、プレイヤーの「進む」操作で終わりまで飛び、
+    /// `Game::pause_story_until_presentations_end` に待たれる。
+    ///
+    /// Starts the queued transitions and returns the object. They are tied to the story: the player's "advance"
+    /// action skips them to the end, and `Game::pause_story_until_presentations_end` waits for them.
     pub fn animate(self) -> CanvasObject {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Sync);
         self.obj
     }
 
+    /// 積んだ遷移を、物語の進行とは無関係に始め、物体を返す。「進む」操作で飛ばず、待たれもしない。
+    ///
+    /// Starts the queued transitions independently of the story and returns the object. The "advance" action does not
+    /// skip them and nothing waits for them.
     pub fn animate_free(self) -> CanvasObject {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Free);
@@ -862,6 +1303,15 @@ impl ObjectParamThetaChain {
 // 時間は最後の `animate_for()` でまとめて決まるので、
 // それまでパラメータごとに 1 つずつ積んでおく。発火するまで syscall は発行しない。
 
+/// 複数のパラメータを同じ時間で一斉に動かすチェーン。`CanvasObject::and` で始める。
+///
+/// `x_move_and` などでパラメータごとに行き先を 1 つずつ積み、`animate_for` / `animate_free_for` で時間を与えて一斉に動かす。
+/// 同じパラメータを 2 回積むと、後のものが残る。
+///
+/// A chain that animates several parameters together over the same duration. Begin it with `CanvasObject::and`.
+///
+/// Queue one destination per parameter with `x_move_and` and the like, then animate them together over the duration
+/// given to `animate_for` / `animate_free_for`. Queuing the same parameter twice keeps the later one.
 pub struct ObjectBatchChain {
     obj: CanvasObject,
     x: Option[CanvasObjectXBatchTransition],
@@ -872,10 +1322,10 @@ pub struct ObjectBatchChain {
     theta: Option[CanvasObjectThetaBatchTransition],
 }
 
-// 時間がまだ決まっていない遷移。`animate_for()` で時間を与えて `Transition` にする。
-//
-// V: value
-// D: difference
+/// 時間がまだ決まっていない遷移。`animate_for()` で時間を与えて `Transition` にする。
+///
+/// V: value
+/// D: difference
 enum CanvasObjectBatchTransition[V, D] {
     None,
     Linear(CanvasObjectBatchTransitionOnce[V]),
@@ -921,7 +1371,7 @@ impl[V, D] CanvasObjectBatchTransition[V, D] {
         }
     }
 
-    // 一度限りの遷移なら、その目標値。発火したら `obj` に書き込む。
+    /// 一度限りの遷移なら、その目標値。発火したら `obj` に書き込む。
     fn target(self) -> Option[V] {
         match self {
             CanvasObjectBatchTransition::Linear(once) => Some(once.value),
@@ -941,7 +1391,7 @@ impl[V] CanvasObjectBatchTransitionOnce[V] {
 }
 
 impl[D] CanvasObjectBatchTransitionLoop[D] {
-    // 周期系はその周期で揺れ、`duration` 経ったところで止まる。
+    /// 周期系はその周期で揺れ、`duration` 経ったところで止まる。
     fn as_transition_loop(self, duration: Duration) -> TransitionLoop[D] {
         TransitionLoop::new(self.diff, self.period, TransitionContinuity::For(duration))
     }
@@ -960,64 +1410,103 @@ impl ObjectBatchChain {
         }
     }
 
+    /// x 座標を一定の速さで `x` まで動かす。
+    ///
+    /// Moves the x coordinate to `x` at a constant speed.
     pub fn x_move_and(self, x: Cx) -> Self {
         self.x = Some(CanvasObjectXBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = x }));
         self
     }
 
+    /// y 座標を一定の速さで `y` まで動かす。
+    ///
+    /// Moves the y coordinate to `y` at a constant speed.
     pub fn y_move_and(self, y: Cy) -> Self {
         self.y = Some(CanvasObjectYBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = y }));
         self
     }
 
+    /// x 座標を、ゆっくり動き出して `x` まで動かす。
+    ///
+    /// Moves the x coordinate to `x`, starting slowly (ease-in).
     pub fn x_easein_and(self, x: Cx) -> Self {
         self.x = Some(CanvasObjectXBatchTransition::EaseIn(CanvasObjectBatchTransitionOnce { value = x }));
         self
     }
 
+    /// x 座標を、ゆっくり止まるように `x` まで動かす。
+    ///
+    /// Moves the x coordinate to `x`, slowing down at the end (ease-out).
     pub fn x_easeout_and(self, x: Cx) -> Self {
         self.x = Some(CanvasObjectXBatchTransition::EaseOut(CanvasObjectBatchTransitionOnce { value = x }));
         self
     }
 
+    /// y 座標を、ゆっくり動き出して `y` まで動かす。
+    ///
+    /// Moves the y coordinate to `y`, starting slowly (ease-in).
     pub fn y_easein_and(self, y: Cy) -> Self {
         self.y = Some(CanvasObjectYBatchTransition::EaseIn(CanvasObjectBatchTransitionOnce { value = y }));
         self
     }
 
+    /// y 座標を、ゆっくり止まるように `y` まで動かす。
+    ///
+    /// Moves the y coordinate to `y`, slowing down at the end (ease-out).
     pub fn y_easeout_and(self, y: Cy) -> Self {
         self.y = Some(CanvasObjectYBatchTransition::EaseOut(CanvasObjectBatchTransitionOnce { value = y }));
         self
     }
 
+    /// 幅を一定の速さで `w` にする。
+    ///
+    /// Changes the width to `w` at a constant speed.
     pub fn w_resize_and(self, w: Cw) -> Self {
         self.w = Some(CanvasObjectWBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = w }));
         self
     }
 
+    /// 高さを一定の速さで `h` にする。
+    ///
+    /// Changes the height to `h` at a constant speed.
     pub fn h_resize_and(self, h: Ch) -> Self {
         self.h = Some(CanvasObjectHBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = h }));
         self
     }
 
+    /// 不透明度を一定の速さで `alpha` にする。
+    ///
+    /// Changes the opacity to `alpha` at a constant speed.
     pub fn fade_to_and(self, alpha: Alpha) -> Self {
         self.alpha = Some(CanvasObjectAlphaBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = alpha }));
         self
     }
 
+    /// 不透明にする (`fade_to_and(Alpha::opaque())`)。
+    ///
+    /// Makes it opaque (`fade_to_and(Alpha::opaque())`).
     pub fn be_visible_and(self) -> Self {
         self.fade_to_and(Alpha::opaque())
     }
 
+    /// 透明にする (`fade_to_and(Alpha::transparent())`)。
+    ///
+    /// Makes it transparent (`fade_to_and(Alpha::transparent())`).
     pub fn be_invisible_and(self) -> Self {
         self.fade_to_and(Alpha::transparent())
     }
 
+    /// 回転の角度を一定の速さで `theta` にする。
+    ///
+    /// Changes the angle of rotation to `theta` at a constant speed.
     pub fn rotate_and(self, theta: Theta) -> Self {
         self.theta = Some(CanvasObjectThetaBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = theta }));
         self
     }
 
+    /// x 座標を、今の値を中心に振幅 `amplitude`・周期 `period` の正弦波で揺らす。
+    ///
+    /// Oscillates the x coordinate around its current value as a sine wave with amplitude `amplitude` and period `period`.
     pub fn x_sin_and(self, amplitude: Cw, period: Duration) -> Self {
         self.x = Some(CanvasObjectXBatchTransition::Sin(CanvasObjectBatchTransitionLoop {
             diff = amplitude,
@@ -1026,6 +1515,9 @@ impl ObjectBatchChain {
         self
     }
 
+    /// y 座標を、今の値を中心に振幅 `amplitude`・周期 `period` の正弦波で揺らす。
+    ///
+    /// Oscillates the y coordinate around its current value as a sine wave with amplitude `amplitude` and period `period`.
     pub fn y_sin_and(self, amplitude: Ch, period: Duration) -> Self {
         self.y = Some(CanvasObjectYBatchTransition::Sin(CanvasObjectBatchTransitionLoop {
             diff = amplitude,
@@ -1034,6 +1526,9 @@ impl ObjectBatchChain {
         self
     }
 
+    /// 回転の角度を、今の値を中心に振幅 `amplitude`・周期 `period` の正弦波で揺らす。
+    ///
+    /// Oscillates the angle of rotation around its current value as a sine wave with amplitude `amplitude` and period `period`.
     pub fn theta_sin_and(self, amplitude: Theta, period: Duration) -> Self {
         self.theta = Some(CanvasObjectThetaBatchTransition::Sin(CanvasObjectBatchTransitionLoop {
             diff = amplitude,
@@ -1042,22 +1537,28 @@ impl ObjectBatchChain {
         self
     }
 
-    // 積んだものを `duration` かけて一斉に動かす。
-    // 周期系はその周期で揺れ、`duration` 経ったところで止まる。
+    /// 積んだものを `duration` かけて一斉に動かし、物体を返す。揺れ (`*_sin_and`) はその周期で揺れ、`duration` 経ったところで止まる。
+    /// 物語の進行に結びつけるので、プレイヤーの「進む」操作で終わりまで飛び、`Game::pause_story_until_presentations_end` に待たれる。
+    ///
+    /// Animates everything queued together over `duration` and returns the object. Oscillations (`*_sin_and`) swing
+    /// with their period and stop when `duration` has passed. They are tied to the story: the player's "advance"
+    /// action skips them to the end, and `Game::pause_story_until_presentations_end` waits for them.
     pub fn animate_for(self, duration: Duration) -> CanvasObject {
         self.stage(duration);
         runtime::timeline::timeline_fire(TimelineSync::Sync);
         self.obj
     }
 
-    // テキストとは無関係に走らせる版。クリックでは飛ばない。
+    /// `animate_for` と同じだが、物語の進行とは無関係に動かす。「進む」操作で飛ばず、待たれもしない。
+    ///
+    /// Like `animate_for`, but independent of the story: the "advance" action does not skip it and nothing waits for it.
     pub fn animate_free_for(self, duration: Duration) -> CanvasObject {
         self.stage(duration);
         runtime::timeline::timeline_fire(TimelineSync::Free);
         self.obj
     }
 
-    // 積んだ遷移をパラメータごとに出し、一度限りの遷移なら目標値を `obj` に書き込む。
+    /// 積んだ遷移をパラメータごとに出し、一度限りの遷移なら目標値を `obj` に書き込む。
     fn stage(self, duration: Duration) {
         match self.x {
             Some(batch) => {
@@ -1128,7 +1629,9 @@ impl ObjectBatchChain {
     }
 }
 
-// canvas 上の位置
+/// Canvas 上の位置 (x 座標と y 座標の組)。
+///
+/// A position on the Canvas (a pair of x and y coordinates).
 pub struct Position {
     x: Cx,
     y: Cy,

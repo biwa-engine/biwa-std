@@ -1,10 +1,10 @@
-// ---- Timeline ----
-//
-// 時間に沿って起こる演出と scene の進行との同期 (`std::game::timeline`)。
-// subsystem をまたぐ: 発火は canvas の遷移と音の開始・停止・遷移をまとめて始める。
-//
-// 遷移の種類 (kind) の番号はエンジンとの取り決めで、canvas と音で共通である
-// (一覧は engine の `src/engine/api/transition.ts`、ネイティブは `crates/core/src/transition.rs`)。
+//! ---- Timeline ----
+//!
+//! 時間に沿って起こる演出と scene の進行との同期 (`std::game::timeline`)。
+//! subsystem をまたぐ: 発火は canvas の遷移と音の開始・停止・遷移をまとめて始める。
+//!
+//! 遷移の種類 (kind) の番号はエンジンとの取り決めで、canvas と音で共通である
+//! (一覧は engine の `src/engine/api/transition.ts`、ネイティブは `crates/core/src/transition.rs`)。
 
 import package::option::Option;
 import package::option::Option::Some;
@@ -24,22 +24,22 @@ import package::game::ui::UiId;
 
 // --- syscall thin shim ---
 
-// 積まれた演出 (canvas の遷移、音の開始・停止・stop_all・遷移) をまとめて発火する。オブジェクトを跨いで一斉に始まる。
-//
-// 置き換わるのは積まれた遷移が触れているパラメータだけなので、
-// 別のオブジェクトや別のパラメータで走っているアニメーションは壊れない。
-//
-// `sync` が 0 でなければ、この演出はテキストの進行と結びつく。
-// std は、プレイヤーの「進む」でまずこれを畳み (`sys_timeline_complete_synced`)、`await_synced` で終わりを待つ。
+/// 積まれた演出 (canvas の遷移、音の開始・停止・stop_all・遷移) をまとめて発火する。オブジェクトを跨いで一斉に始まる。
+///
+/// 置き換わるのは積まれた遷移が触れているパラメータだけなので、
+/// 別のオブジェクトや別のパラメータで走っているアニメーションは壊れない。
+///
+/// `sync` が 0 でなければ、この演出はテキストの進行と結びつく。
+/// std は、プレイヤーの「進む」でまずこれを畳み (`sys_timeline_complete_synced`)、`await_synced` で終わりを待つ。
 [[native(arch="wasm")]]
 fn sys_timeline_fire(sync: Uint) {{
     local.get 0
     call $sys_timeline_fire
 }}
 
-// イベントが来るまで待ち、その種類 (kind) を返す。残りの値は global に置く (`event_a` など)。
-// `mask` (`1 << kind` の和) に入るものだけを返し、入らないものはランタイムが溜めたままにする。
-// `timeout` [ms] が過ぎたら Timeout。負なら時間切れ無し、0 ならすぐ返る。
+/// イベントが来るまで待ち、その種類 (kind) を返す。残りの値は global に置く (`event_a` など)。
+/// `mask` (`1 << kind` の和) に入るものだけを返し、入らないものはランタイムが溜めたままにする。
+/// `timeout` [ms] が過ぎたら Timeout。負なら時間切れ無し、0 ならすぐ返る。
 [[native(arch="wasm")]]
 fn sys_timeline_wait_event(timeout: Int, mask: Uint) -> Uint {{
     local.get 0
@@ -71,19 +71,19 @@ fn event_y() -> Float {{
     global.get $biwa.event_y
 }}
 
-// sync 印の演出 (canvas と音) を終端にする。進行中だったら 1。
+/// sync 印の演出 (canvas と音) を終端にする。進行中だったら 1。
 [[native(arch="wasm")]]
 fn sys_timeline_complete_synced() -> Uint {{
     call $sys_timeline_complete_synced
 }}
 
-// sync 印の演出が進行中なら 1。
+/// sync 印の演出が進行中なら 1。
 [[native(arch="wasm")]]
 fn sys_timeline_has_synced() -> Uint {{
     call $sys_timeline_has_synced
 }}
 
-// 早送りモードを切り替える。早送りの間、エンジンは待たず、時間で動くものを終端まで進め、音を鳴らさない。
+/// 早送りモードを切り替える。早送りの間、エンジンは待たず、時間で動くものを終端まで進め、音を鳴らさない。
 [[native(arch="wasm")]]
 fn sys_timeline_set_skip(on: Uint) {{
     local.get 0
@@ -92,18 +92,18 @@ fn sys_timeline_set_skip(on: Uint) {{
 
 // --- wrapper with std types and its abstraction ---
 
-// イベントの種類 (`1 << kind` の和で mask を作る)。番号はエンジンとの取り決めで、ここにしか書かない。
+/// イベントの種類 (`1 << kind` の和で mask を作る)。番号はエンジンとの取り決めで、ここにしか書かない。
 pub(package) fn mask_timeout() -> Uint { 1 }
-// プレイヤーの操作 (キー・ホイール・クリック・ポインタの移動・閉じる要求・hover)。
+/// プレイヤーの操作 (キー・ホイール・クリック・ポインタの移動・閉じる要求・hover)。
 pub(package) fn mask_user() -> Uint { 958 }
 pub(package) fn mask_notify() -> Uint { 64 }
-// ポインタの下の要素が変わった (Hover)。
+/// ポインタの下の要素が変わった (Hover)。
 pub(package) fn mask_hover() -> Uint { 512 }
-// プレイヤーの操作のうち、閉じる要求 (Close) を除いたもの。
+/// プレイヤーの操作のうち、閉じる要求 (Close) を除いたもの。
 pub(package) fn mask_input() -> Uint { 830 }
 pub(package) fn mask_all() -> Uint { 1023 }
 
-// イベントを待つ。`timeout` が None なら時間切れ無し。
+/// イベントを待つ。`timeout` が None なら時間切れ無し。
 pub(package) fn timeline_wait_event(timeout: Option[Duration], mask: Uint) -> Event {
     let ms: Int = -1;
     match timeout {
@@ -139,7 +139,7 @@ pub(package) fn timeline_wait_event(timeout: Option[Duration], mask: Uint) -> Ev
     } } } } } } } } }
 }
 
-// 修飾キーのビット (shift 1・ctrl 2・alt 4・meta 8)。左右どちらも同じ。0 なら修飾キーではない。
+/// 修飾キーのビット (shift 1・ctrl 2・alt 4・meta 8)。左右どちらも同じ。0 なら修飾キーではない。
 fn modifier_bit(hid: Uint) -> Uint {
     if hid == 225 || hid == 229 {
         1
@@ -165,7 +165,7 @@ fn track_modifier(hid: Uint, down: Bool) {
     }
 }
 
-// 押されている修飾キー (shift 1・ctrl 2・alt 4・meta 8 の和)。
+/// 押されている修飾キー (shift 1・ctrl 2・alt 4・meta 8 の和)。
 pub(package) fn timeline_modifiers() -> Uint {
     modifiers_raw() as Uint
 }
@@ -190,7 +190,7 @@ fn click_target(a: Int, b: Int) -> ClickTarget {
     }
 }
 
-// 溜まっているプレイヤーの操作を捨てる (ロードの早送りの間に押されたものなど)。
+/// 溜まっているプレイヤーの操作を捨てる (ロードの早送りの間に押されたものなど)。
 pub(package) fn timeline_drain_inputs() {
     let draining = TRUE;
     while draining {
@@ -227,7 +227,7 @@ pub(package) fn timeline_fire(sync: TimelineSync) {
     sys_timeline_fire(sync.as_raw());
 }
 
-// `duration` の間止まる (エンジン時計の上で。プレイヤーの操作では終わらない)。
+/// `duration` の間止まる (エンジン時計の上で。プレイヤーの操作では終わらない)。
 pub(package) fn timeline_sleep(duration: Duration) {
     timeline_wait_event(Some(duration), mask_timeout());
 }
@@ -249,7 +249,7 @@ impl[V, D] Transition[V, D] {
         }
     }
 
-    // syscall の `duration` (一度限りなら遷移時間、周期系なら周期)。
+    /// syscall の `duration` (一度限りなら遷移時間、周期系なら周期)。
     pub(super) fn as_duration(self) -> Duration {
         match self {
             Transition::None => Duration::ms(0),
@@ -265,7 +265,7 @@ impl[V, D] Transition[V, D] {
         }
     }
 
-    // syscall の値 (一度限りなら目標値、周期系なら振幅) を、値と差分の変換で求める。`None` は 0。
+    /// syscall の値 (一度限りなら目標値、周期系なら振幅) を、値と差分の変換で求める。`None` は 0。
     pub(super) fn as_fval_with(self, value: fn(V) -> Float, diff: fn(D) -> Float) -> Float {
         match self {
             Transition::None => 0.0,
@@ -281,16 +281,16 @@ impl[V, D] Transition[V, D] {
         }
     }
 
-    // 同じ型の `None` (そのパラメータの遷移を止める遷移)。
-    //
-    // `Transition::None` と直接書くと、ペイロードが無いので
-    // 型引数 (V, D) がどこからも決まらない。戻り値を `Self` にして `self` の型から決める。
+    /// 同じ型の `None` (そのパラメータの遷移を止める遷移)。
+    ///
+    /// `Transition::None` と直接書くと、ペイロードが無いので
+    /// 型引数 (V, D) がどこからも決まらない。戻り値を `Self` にして `self` の型から決める。
     pub(super) fn stop(self) -> Self {
         Transition::None
     }
 
-    // 周期系で終わりがあるものは、終わる時刻 (発火からの遅れ) に `None` を積んで止める必要がある。
-    // エンジンの周期系の遷移は止まらないので、終わりは std がこうして作る。その時刻を返す。
+    /// 周期系で終わりがあるものは、終わる時刻 (発火からの遅れ) に `None` を積んで止める必要がある。
+    /// エンジンの周期系の遷移は止まらないので、終わりは std がこうして作る。その時刻を返す。
     pub(super) fn loop_end(self, after: Duration) -> Option[Duration] {
         let opt_continuity = match self {
             Transition::Sin(lo) => Some(lo.continuity()),

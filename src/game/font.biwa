@@ -1,30 +1,57 @@
+//! フォント (書体) の指定: `Font`・`FontFamily`・文字の太さ `TextWeight`。
+//!
+//! Font settings: `Font`, `FontFamily` and the text weight `TextWeight`.
+
 import package::string::String;
 import package::collections::Vec;
 import package::convert::Into;
 
-// フォント (書体) の候補の列。前の候補から順に探し、その候補に無い字は次の候補で描く (字ごとの代替)。
-// 列の最後には、どの候補にも無い字のためにエンジンの既定 (`FontFamily::sans_serif()` と同じ) が付く。
-//
-// ```biwa
-// let body = Font::new(FontFamily::from_file("fonts/KiwiMaru-Regular.ttf")).or(FontFamily::sans_serif());
-// Box::new().text("こんにちは").text_font(body)
-// ```
-//
-// Web でもネイティブでも同じに扱える出どころだけを持つ:
-// - ゲームに同梱したフォントファイル (`FontFamily::from_file`)
-// - 汎用ファミリー (`FontFamily::serif()` など。実体は端末のフォント)
-// 端末のフォントを名前で指定することはできない (端末ごとに見た目が変わるため)。
+/// フォント (書体) の候補の列。前の候補から順に探し、その候補に無い字は次の候補で描く (字ごとの代替)。
+/// 列の最後には、どの候補にも無い字のためにエンジンの既定 (`FontFamily::sans_serif()` と同じ) が付く。
+///
+/// ```biwa
+/// let body = Font::new(FontFamily::from_file("fonts/KiwiMaru-Regular.ttf")).or(FontFamily::sans_serif());
+/// Box::new().text("こんにちは").text_font(body)
+/// ```
+///
+/// 候補にできるのは、Web でもネイティブでも同じに扱えるものだけである。
+///
+/// - ゲームに同梱したフォントファイル (`FontFamily::from_file`)
+/// - 汎用のファミリー (`FontFamily::serif()` など。実体は端末のフォント)
+///
+/// 端末のフォントを名前で指定することはできない (端末ごとに見た目が変わるため)。
+///
+/// A list of font candidates. They are tried in order, and characters missing from one candidate are drawn with the next
+/// (per-character fallback). The engine default (the same as `FontFamily::sans_serif()`) is appended at the end, for characters
+/// no candidate has.
+///
+/// ```biwa
+/// let body = Font::new(FontFamily::from_file("fonts/KiwiMaru-Regular.ttf")).or(FontFamily::sans_serif());
+/// Box::new().text("Hello").text_font(body)
+/// ```
+///
+/// Only sources that work the same on the Web and natively can be candidates.
+///
+/// - Font files bundled with the game (`FontFamily::from_file`)
+/// - Generic families (`FontFamily::serif()` and the like, backed by the device's fonts)
+///
+/// Device fonts cannot be named (the look would vary between devices).
 pub struct Font {
-    // 空にはならない (`new` が 1 つ目を取る)。
+    /// 空にはならない (`new` が 1 つ目を取る)。
     families: Vec[FontFamily],
 }
 
 impl Font {
+    /// 候補 `family` 1 つから始まるフォントを作る。候補は `or` で後ろに足す。
+    ///
+    /// Makes a font starting with the single candidate `family`. Add candidates after it with `or`.
     pub fn new[F: Into[FontFamily]](family: F) -> Self {
         Self { families = Vec::vec(family.into()) }
     }
 
-    // 候補を後ろに足す。
+    /// 候補を後ろに足す。
+    ///
+    /// Appends a candidate.
     pub fn or[F: Into[FontFamily]](self, family: F) -> Self {
         let families = Vec::new();
         let i = 0;
@@ -41,18 +68,20 @@ impl Font {
     }
 }
 
-// フォントの候補 1 つ。
+/// フォントの候補 1 つ。
+///
+/// One font candidate.
 pub struct FontFamily {
     source: FontSource,
 }
 
 pub(package) enum FontSource {
-    // 同梱したフォントファイルの組 (太さ違いなど)。`assets/` 基準の相対パス。空にはならない。
+    /// 同梱したフォントファイルの組 (太さ違いなど)。`assets/` 基準の相対パス。空にはならない。
     Files(Vec[String]),
     Generic(GenericFontFamily),
 }
 
-// CSS Fonts の汎用ファミリー (の一部)。
+/// CSS Fonts の汎用ファミリー (の一部)。
 pub(package) enum GenericFontFamily {
     Serif,
     SansSerif,
@@ -60,24 +89,34 @@ pub(package) enum GenericFontFamily {
 }
 
 impl FontFamily {
-    // ゲームに同梱したフォントファイル。パスはパッケージの `assets/` 基準の相対パス。形式は TrueType (.ttf) と OpenType (.otf)。
-    // 太さ違いのファイルは `with_file` で同じファミリーに足す (太さはファイル自身が持つ値が使われる)。
-    // 太さの合うファイルが無ければ、近いものを太らせて (疑似ボールド) 描く。
+    /// ゲームに同梱したフォントファイル。パスはパッケージの `assets/` 基準の相対パス。形式は TrueType (.ttf) と OpenType (.otf)。
+    /// 太さ違いのファイルは `with_file` で同じファミリーに足す (太さはファイル自身が持つ値が使われる)。
+    /// 太さの合うファイルが無ければ、近いものを太らせて (疑似ボールド) 描く。
+    ///
+    /// A font file bundled with the game. The path is relative to the package's `assets/`. TrueType (.ttf) and OpenType (.otf) are supported.
+    /// Add files of other weights to the same family with `with_file` (the weight stored in each file is used).
+    /// If no file matches a weight, the nearest one is drawn thickened (faux bold).
     pub fn from_file(path: String) -> FontFiles {
         FontFiles { paths = Vec::vec(path) }
     }
 
-    // 明朝体などの、ひげのある書体。
+    /// 明朝体などの、ひげのある書体。
+    ///
+    /// A typeface with serifs, such as Mincho.
     pub fn serif() -> Self {
         Self { source = FontSource::Generic(GenericFontFamily::Serif) }
     }
 
-    // ゴシック体などの、ひげの無い書体 (エンジンの既定)。
+    /// ゴシック体などの、ひげの無い書体 (エンジンの既定)。
+    ///
+    /// A typeface without serifs, such as Gothic (the engine default).
     pub fn sans_serif() -> Self {
         Self { source = FontSource::Generic(GenericFontFamily::SansSerif) }
     }
 
-    // 等幅の書体。
+    /// 等幅の書体。
+    ///
+    /// A monospaced typeface.
     pub fn monospace() -> Self {
         Self { source = FontSource::Generic(GenericFontFamily::Monospace) }
     }
@@ -87,14 +126,18 @@ impl FontFamily {
     }
 }
 
-// 同梱したフォントファイルの組 (`FontFamily::from_file` が作る)。`Font::new` / `Font::or` にそのまま渡せる。
+/// 同梱したフォントファイルの組 (`FontFamily::from_file` が作る)。`Font::new` / `Font::or` にそのまま渡せる。
+///
+/// A set of bundled font files (made by `FontFamily::from_file`). Can be passed to `Font::new` / `Font::or` as is.
 pub struct FontFiles {
-    // 空にはならない。
+    /// 空にはならない。
     paths: Vec[String],
 }
 
 impl FontFiles {
-    // 同じファミリーの別のファイル (太字など) を足す。
+    /// 同じファミリーの別のファイル (太字など) を足す。
+    ///
+    /// Adds another file of the same family (bold and so on).
     pub fn with_file(self, path: String) -> Self {
         let paths = Vec::new();
         let i = 0;
@@ -118,6 +161,9 @@ impl FontFiles: Into[FontFamily] {
     }
 }
 
+/// 文字の太さ。`TextWeight::bold()` などで作る。
+///
+/// The weight of text. Make one with `TextWeight::bold()` and the like.
 pub struct TextWeight {
     weight: Uint, // such as 100, 300, 400, 500, 700, ...
 }
@@ -127,38 +173,65 @@ impl TextWeight {
         self.weight
     }
 
+    /// 極細 (100)。
+    ///
+    /// Thin (100).
     pub fn thin() -> Self {
         Self { weight = 100 }
     }
 
+    /// 極細に近い細字 (200)。
+    ///
+    /// Extra light (200).
     pub fn extra_light() -> Self {
         Self { weight = 200 }
     }
 
+    /// 細字 (300)。
+    ///
+    /// Light (300).
     pub fn light() -> Self {
         Self { weight = 300 }
     }
 
+    /// ふつう (400)。
+    ///
+    /// Normal (400).
     pub fn normal() -> Self {
         Self { weight = 400 }
     }
 
+    /// やや太い (500)。
+    ///
+    /// Medium (500).
     pub fn medium() -> Self {
         Self { weight = 500 }
     }
 
+    /// やや太字 (600)。
+    ///
+    /// Semi-bold (600).
     pub fn semi_bold() -> Self {
         Self { weight = 600 }
     }
 
+    /// 太字 (700)。
+    ///
+    /// Bold (700).
     pub fn bold() -> Self {
         Self { weight = 700 }
     }
 
+    /// 極太に近い太字 (800)。
+    ///
+    /// Extra bold (800).
     pub fn extra_bold() -> Self {
         Self { weight = 800 }
     }
 
+    /// 極太 (900)。
+    ///
+    /// Heavy (900).
     pub fn heavy() -> Self {
         Self { weight = 900 }
     }

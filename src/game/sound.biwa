@@ -1,17 +1,43 @@
-// 音 (BGM・SE・環境音・ボイス)。仕様は `docs/sound.md`。
-//
-// - `Sound` は音のファイル 1 つと、その鳴らし方の既定 (音量・位置・ループの区間)。syscall を出さない値である。
-// - `SoundObject` は再生 1 回。`bus.play(sound, playback)` で作られたときには鳴り始めている。
-// - 音はバス (`Bus`) を通る。バスは木で、音量と effect の列を持つ。根 (master) だけが出力に繋がる。
-// - 音量はすべて dB (`Volume`)。経路に沿って足し算になる。-60 dB 以下は無音。
-// - 位置 (`SoundPosition`) は x (左右) と y (前後) の 2 軸で、どちらも -1.0..1.0。ステレオでは y は捨てられる。
-// - 開始・停止・変化は canvas の遷移と同じく、タイムラインに積んでから発火する (`std::game::timeline`)。
-//
-// **作ったものは作った時点で完成している。** バスは親・音量・effect の列を一度に受け取って木に繋がった状態で返り、
-// effect は必要な値をすべて受け取って作られる。後から「挿す」「繋ぐ」「設定する」中途半端な状態は無い。
-//
-// 既定の木 (`SoundBuses::standard()`) は Window の寿命のもので、`WindowHandle` が `Game` に運ぶ。
-// ゲームからは `g.play_se(..)` / `g.change_bgm(..)` / `g.sound().buses().se()` のように使う。
+//! 音: BGM・SE・環境音・ボイス。
+//!
+//! scene の中では `Game` のメソッドで鳴らす。
+//!
+//! ```biwa
+//! #g.bgm_change(Sound::file("sounds/bgm/theme.mp3"), ms(1000))
+//! #g.se_play(Sound::file("sounds/se/door.wav"))
+//! ```
+//!
+//! - `Sound` は音のファイル 1 つと、その鳴らし方の既定 (音量・位置・ループの区間)。鳴らすまで何も起きない値である。
+//! - `SoundObject` は再生 1 回。`bus.play(sound, playback)` で作られたときには鳴り始めている。
+//! - 音はバス (`Bus`) を通る。バスは木で、音量と effect の列を持つ。根 (master) だけが出力に繋がる。
+//!   既定の木 (`SoundBuses::standard()`) は master の下に voice・bgm・ambient・se・system を持ち、`g.sound().buses()` で取れる。
+//! - 音量はすべて dB (`Volume`) で、経路に沿って足し算になる。-60 dB 以下は無音。
+//! - 位置 (`SoundPosition`) は x (左右) と y (前後) の 2 軸で、どちらも -1.0〜1.0。ステレオでは y は使わない。
+//! - 開始・停止・変化は、物語の進行に結びつけるかを選べる (`std::game::timeline`)。
+//!
+//! 作ったものは作った時点で完成している。バスは親・音量・effect の列を一度に受け取って木に繋がった状態で返り、
+//! effect は必要な値をすべて受け取って作られる。
+//!
+//! Sound: BGM, SEs, ambient sounds and voices.
+//!
+//! Inside a scene, play them with methods of `Game`.
+//!
+//! ```biwa
+//! #g.bgm_change(Sound::file("sounds/bgm/theme.mp3"), ms(1000))
+//! #g.se_play(Sound::file("sounds/se/door.wav"))
+//! ```
+//!
+//! - `Sound` is one sound file and its default playback settings (volume, position, loop range). Nothing happens until it is played.
+//! - `SoundObject` is one playback. When `bus.play(sound, playback)` returns it, it has already started.
+//! - Sounds pass through buses (`Bus`). Buses form a tree, each with a volume and a list of effects. Only the root (master) is
+//!   connected to the output. The default tree (`SoundBuses::standard()`) has voice, bgm, ambient, se and system under master,
+//!   available as `g.sound().buses()`.
+//! - All volumes are in dB (`Volume`) and add up along the path. -60 dB or less is silent.
+//! - A position (`SoundPosition`) has two axes, x (left-right) and y (back-front), each -1.0 to 1.0. In stereo, y is not used.
+//! - Starting, stopping and changes can be tied to the story or not (`std::game::timeline`).
+//!
+//! Everything is complete when created: a bus takes its parent, volume and effects at once and is returned connected to the
+//! tree, and an effect is created with all the values it needs.
 
 import package::string::String;
 import package::ops::Eq;
@@ -29,18 +55,26 @@ import package::game::journal;
 
 // --- 量 -----------------------------------------------------------------------
 
-// 音量。dB (デシベル) で持つ。0 dB は「そのまま」、-6 dB はおよそ半分の振幅。-60 dB 以下は無音。
+/// 音量。dB (デシベル) で持つ。0 dB は「そのまま」、-6 dB はおよそ半分の振幅。-60 dB 以下は無音。
+///
+/// A volume, in dB (decibels). 0 dB is unchanged, and -6 dB is about half the amplitude. -60 dB or less is silent.
 pub struct Volume {
     db: Float,
 }
 
 impl Volume {
+    /// `db` dB の音量を作る。
+    ///
+    /// Makes a volume of `db` dB.
     pub fn db(db: Float) -> Self {
         Self { db = db }
     }
 
-    // プレイヤーの設定画面のような 0〜100 の値。`40 * log10(p / 100)` dB に直す
-    // (100 → 0 dB、50 → -12 dB、25 → -24 dB、10 → -40 dB、0 → 無音)。
+    /// プレイヤーの設定画面のような 0〜100 の値。`40 * log10(p / 100)` dB に直す
+    /// (100 → 0 dB、50 → -12 dB、25 → -24 dB、10 → -40 dB、0 → 無音)。
+    ///
+    /// From a value of 0 to 100, like those on a player's settings screen, converted to `40 * log10(p / 100)` dB
+    /// (100 → 0 dB, 50 → -12 dB, 25 → -24 dB, 10 → -40 dB, 0 → silent).
     pub fn percent(p: Uint) -> Self {
         if p == 0 {
             Volume::silent()
@@ -50,76 +84,125 @@ impl Volume {
         }
     }
 
-    // 無音 (-60 dB)。フェードの端点にも使う。
+    /// 無音 (-60 dB)。フェードの端点にも使う。
+    ///
+    /// Silence (-60 dB). Also used as the end point of fades.
     pub fn silent() -> Self {
         Self { db = -60.0 }
     }
 
+    /// dB の値を返す。
+    ///
+    /// Returns the value in dB.
     pub fn as_db(self) -> Float {
         self.db
     }
 }
 
-// 周波数。`hz(440.0)` のように作る (`cx()` / `vw()` と同じく import して使う)。
-// 補間は対数の上で行われる (1000 → 2000 Hz と 2000 → 4000 Hz は同じ速さに聞こえる)。
+/// 周波数。`hz(440.0)` のように作る (`import std::game::sound::Hz::hz;` して使う)。
+/// 補間は対数の上で行われる (1000 → 2000 Hz と 2000 → 4000 Hz は同じ速さに聞こえる)。
+///
+/// A frequency. Make one with `hz(440.0)` (`import std::game::sound::Hz::hz;`).
+/// It is interpolated on a log scale (1000 → 2000 Hz and 2000 → 4000 Hz sound equally fast).
 pub struct Hz {
     value: Float,
 }
 
 impl Hz {
+    /// `value` Hz の周波数を作る。
+    ///
+    /// Makes a frequency of `value` Hz.
     pub fn hz(value: Float) -> Self {
         Self { value = value }
     }
 
+    /// Hz の値を返す。
+    ///
+    /// Returns the value in Hz.
     pub fn as_hz(self) -> Float {
         self.value
     }
 }
 
-// compressor の圧縮比。`CompressionRatio::new(4.0)` は 4:1 (threshold を超えた分を 1/4 にする)。1.0 は圧縮しない。
+/// compressor の圧縮比。`CompressionRatio::new(4.0)` は 4:1 (threshold を超えた分を 1/4 にする)。1.0 は圧縮しない。
+///
+/// The compression ratio of a compressor. `CompressionRatio::new(4.0)` is 4:1 (the part above the threshold becomes 1/4). 1.0 does not compress.
 pub struct CompressionRatio {
     ratio: Float,
 }
 
 impl CompressionRatio {
+    /// 圧縮比 `ratio`:1 を作る。
+    ///
+    /// Makes the ratio `ratio`:1.
     pub fn new(ratio: Float) -> Self {
         Self { ratio = ratio }
     }
 
+    /// 圧縮比の値を返す。
+    ///
+    /// Returns the value of the ratio.
     pub fn as_ratio(self) -> Float {
         self.ratio
     }
 }
 
-// 音の位置。x は -1.0 (左) 〜 1.0 (右)、y は -1.0 (後ろ) 〜 1.0 (前)。
-// canvas の座標 (-50..50) とは別の量である (画面の中の場所ではなく、スピーカに対する方向)。
+/// 音の位置。x は -1.0 (左) 〜 1.0 (右)、y は -1.0 (後ろ) 〜 1.0 (前)。
+/// canvas の座標 (-50..50) とは別の量である (画面の中の場所ではなく、スピーカに対する方向)。
+///
+/// The position of a sound: x from -1.0 (left) to 1.0 (right), y from -1.0 (back) to 1.0 (front).
+/// It is a different quantity from Canvas coordinates (-50 to 50): a direction relative to the speakers, not a place on the screen.
 pub struct SoundPosition {
     x: Float,
     y: Float,
 }
 
 impl SoundPosition {
+    /// 中央 (0, 0)。
+    ///
+    /// The center (0, 0).
     pub fn center() -> Self { Self { x = 0.0, y = 0.0 } }
+    /// 左 (-1, 0)。
+    ///
+    /// Left (-1, 0).
     pub fn left() -> Self { Self { x = -1.0, y = 0.0 } }
+    /// 右 (1, 0)。
+    ///
+    /// Right (1, 0).
     pub fn right() -> Self { Self { x = 1.0, y = 0.0 } }
+    /// 位置 (`x`, `y`) を作る。
+    ///
+    /// Makes the position (`x`, `y`).
     pub fn at(x: Float, y: Float) -> Self { Self { x = x, y = y } }
+    /// 左右の位置を返す。
+    ///
+    /// Returns the left-right position.
     pub fn x(self) -> Float { self.x }
+    /// 前後の位置を返す。
+    ///
+    /// Returns the back-front position.
     pub fn y(self) -> Float { self.y }
 }
 
-// ループの区間。2 回目以降は `start` から鳴る。`end` が None ならファイルの終わりまで。
+/// ループの区間。2 回目以降は `start` から鳴る。`end` が None ならファイルの終わりまで。
+///
+/// The loop range. From the second time on, it plays from `start`. If `end` is `None`, to the end of the file.
 pub struct SoundLoopRange {
     start: Duration,
     end: Option[Duration],
 }
 
 impl SoundLoopRange {
-    // BGM の前奏を飛ばして繰り返すときなど。
+    /// `start` から `end` まで (`None` ならファイルの終わりまで) を繰り返すループの区間を作る。BGM の前奏を飛ばして繰り返すときなどに使う。
+    ///
+    /// Makes a loop range from `start` to `end` (to the end of the file if `None`). Used, for example, to repeat a BGM without its intro.
     pub fn new(start: Duration, end: Option[Duration]) -> Self {
         Self { start = start, end = end }
     }
 
-    // ファイル全体を繰り返す。
+    /// ファイル全体を繰り返す。
+    ///
+    /// Repeats the whole file.
     pub fn whole() -> Self {
         Self { start = Duration::ms(0), end = None }
     }
@@ -128,26 +211,41 @@ impl SoundLoopRange {
     pub(super) fn end(self) -> Option[Duration] { self.end }
 }
 
-// 何回鳴らすか。
+/// 何回鳴らすか。
+///
+/// How many times to play.
 pub enum SoundRepetition {
-    // 止めるまで繰り返す (BGM・環境音)。
+    /// 止めるまで繰り返す (BGM・環境音)。
+    ///
+    /// Repeats until stopped (BGM, ambient sounds).
     Infinite,
-    // n 回通して終わる (SE・ボイス)。
+    /// n 回通して終わる (SE・ボイス)。
+    ///
+    /// Plays through n times, then ends (SEs, voices).
     Count(Uint),
 }
 
-// ラウドネス正規化 (ファイルごとの音の大きさの違いを揃える) をするか。
+/// ラウドネス正規化 (ファイルごとの音の大きさの違いを揃える) をするか。
+///
+/// Whether to apply loudness normalization (evening out differences in loudness between files).
 pub enum Loudness {
-    // そのまま鳴らす。SE は大小を意図して付けていることが多いので、こちら。
+    /// そのまま鳴らす。SE は大小を意図して付けていることが多いので、こちら。
+    ///
+    /// Plays as is. SEs usually have intended differences in loudness, so they use this.
     AsIs,
-    // 揃える。BGM とボイス。**段 2 で実装する** (それまでは AsIs と同じ)。
+    /// 揃える。BGM とボイスに使う。今はまだエンジンが実装しておらず、`AsIs` と同じに鳴る。
+    ///
+    /// Evens it out. Used for BGM and voices. Not implemented by the engine yet; it currently plays the same as `AsIs`.
     Normalize,
 }
 
 // --- Sound と SoundObject -----------------------------------------------------
 
-// 音のファイル 1 つと、その鳴らし方の既定。syscall を出さない (鳴らすまで何も起きない)。
-// パスはパッケージの `assets/` 基準の相対パス。形式は MP3・WAV (PCM)・Ogg Vorbis (`docs/sound.md` の Tier)。
+/// 音のファイル 1 つと、その鳴らし方の既定。鳴らすまで何も起きない。
+/// パスはパッケージの `assets/` からの相対パスで、形式は MP3・WAV (PCM)・Ogg Vorbis。
+///
+/// One sound file and its default playback settings. Nothing happens until it is played.
+/// The path is relative to the package's `assets/`; the formats are MP3, WAV (PCM) and Ogg Vorbis.
 pub struct Sound {
     path: String,
     volume: Volume,
@@ -156,16 +254,23 @@ pub struct Sound {
 }
 
 impl Sound {
+    /// `path` の音を、音量 `volume`・位置 `position`・ループの区間 `loop_range` で鳴らす `Sound` を作る。
+    ///
+    /// Makes a `Sound` for the file `path`, with the volume `volume`, the position `position` and the loop range `loop_range`.
     pub fn new(path: String, volume: Volume, position: SoundPosition, loop_range: SoundLoopRange) -> Self {
         Self { path = path, volume = volume, position = position, loop_range = loop_range }
     }
 
-    // 0 dB・中央・ファイル全体をループの区間とする。
+    /// `path` の音を、0 dB・中央・ファイル全体をループの区間として鳴らす `Sound` を作る。
+    ///
+    /// Makes a `Sound` for the file `path` at 0 dB, centered, looping the whole file.
     pub fn file(path: String) -> Self {
         Sound::new(path, Volume::db(0.0), SoundPosition::center(), SoundLoopRange::whole())
     }
 
-    // 読み込みを先に始めておく (最初に鳴らすときに待たないように)。
+    /// 読み込みを先に始めておく (最初に鳴らすときに待たないように)。
+    ///
+    /// Starts loading in advance (so that the first playback does not wait).
     pub fn preload(self) {
         runtime::sound::sound_preload(self.path);
     }
@@ -175,27 +280,36 @@ impl Sound {
     }
 }
 
-// 鳴らし方 (再生 1 回ごとに決めるもの)。
+/// 鳴らし方 (再生 1 回ごとに決めるもの)。
+///
+/// How to play (decided for each playback).
 pub struct SoundPlayback {
     repetition: SoundRepetition,
-    // ファイルのどこから鳴らし始めるか。
+    /// ファイルのどこから鳴らし始めるか。
     offset: Duration,
-    // あれば、無音から `Sound` の音量まで、この時間かけて大きくしながら鳴らす。
+    /// あれば、無音から `Sound` の音量まで、この時間かけて大きくしながら鳴らす。
     fade_in: Option[Duration],
     loudness: Loudness,
 }
 
 impl SoundPlayback {
+    /// 回数 `repetition`・始める位置 `offset`・フェードイン `fade_in` (`None` ならフェードしない)・ラウドネス正規化 `loudness` で鳴らし方を作る。
+    ///
+    /// Makes playback settings: the repetition `repetition`, the start position `offset`, the fade-in `fade_in` (no fade if `None`) and the loudness normalization `loudness`.
     pub fn new(repetition: SoundRepetition, offset: Duration, fade_in: Option[Duration], loudness: Loudness) -> Self {
         Self { repetition = repetition, offset = offset, fade_in = fade_in, loudness = loudness }
     }
 
-    // 頭から 1 回、フェードせず、正規化せずに鳴らす (SE)。
+    /// 頭から 1 回、フェードせず、正規化せずに鳴らす (SE)。
+    ///
+    /// Plays once from the start, without fading or normalization (SEs).
     pub fn once() -> Self {
         SoundPlayback::new(SoundRepetition::Count(1), Duration::ms(0), None, Loudness::AsIs)
     }
 
-    // 頭から止めるまで繰り返す。フェードせず、正規化しない。
+    /// 頭から止めるまで繰り返す。フェードせず、正規化しない。
+    ///
+    /// Repeats from the start until stopped, without fading or normalization.
     pub fn forever() -> Self {
         SoundPlayback::new(SoundRepetition::Infinite, Duration::ms(0), None, Loudness::AsIs)
     }
@@ -215,36 +329,50 @@ impl SoundObjectId {
     }
 }
 
-// 再生 1 回。終われば (止めれば) エンジンが解放する。終わった後の操作は黙って無視される。
-//
-// `volume` は最後に発火した目標の音量 (今の音量はエンジンからは取れない)。
+/// 再生 1 回。終われば (止めれば) エンジンが解放する。終わった後の操作は黙って無視される。
+///
+/// One playback. The engine releases it when it ends (or is stopped). Operations after it ends are silently ignored.
 pub struct SoundObject {
     id: SoundObjectId,
     volume: Volume,
 }
 
 impl SoundObject {
+    /// すぐに止める。
+    ///
+    /// Stops it at once.
     pub fn stop(self) {
         self.stop_after(Duration::ms(0));
     }
 
+    /// `after` 経ってから止める。
+    ///
+    /// Stops it after `after`.
     pub fn stop_after(self, after: Duration) {
         runtime::sound::sound_object_add_stop(self.id, after);
         runtime::timeline::timeline_fire(TimelineSync::Free);
     }
 
-    // 無音まで `d` かけて下げてから止める。
+    /// 無音まで `d` かけて下げてから止める。
+    ///
+    /// Lowers it to silence over `d`, then stops it.
     pub fn fade_out(self, d: Duration) {
         self.queue_fade_out(d);
         runtime::timeline::timeline_fire(TimelineSync::Free);
     }
 
+    /// `d` かけて音量を `v` にする。
+    ///
+    /// Changes the volume to `v` over `d`.
     pub fn fade_to(self, v: Volume, d: Duration) -> Self {
         self.queue_volume(v, d);
         runtime::timeline::timeline_fire(TimelineSync::Free);
         self
     }
 
+    /// `d` かけて位置を `p` に動かす。
+    ///
+    /// Moves the position to `p` over `d`.
     pub fn move_to(self, p: SoundPosition, d: Duration) -> Self {
         runtime::sound::sound_object_add_position_transition(self.id, Transition::linear(p, d), Duration::ms(0));
         runtime::timeline::timeline_fire(TimelineSync::Free);
@@ -266,13 +394,18 @@ impl SoundObject {
 
 // --- Bus ----------------------------------------------------------------------
 
-// バス。音を束ねて音量と effect を掛ける経路で、入れ子 (木) にできる。
-//
-// 作ったときに親・音量・effect の列が決まり、木に繋がった状態で返る。effect の列は後から変えられない。
-// third party のライブラリも、std のバスの下に自由にバスを足してよい。
+/// バス。音を束ねて音量と effect を掛ける経路で、入れ子 (木) にできる。
+///
+/// 作ったときに親・音量・effect の列が決まり、木に繋がった状態で返る。effect の列は後から変えられない。
+/// third party のライブラリも、std のバスの下に自由にバスを足してよい。
+///
+/// A bus: a path that groups sounds and applies a volume and effects to them. Buses can be nested (a tree).
+///
+/// Its parent, volume and effects are fixed when it is created, and it is returned connected to the tree. The list of effects
+/// cannot be changed later. Third-party libraries may freely add buses under std's buses.
 pub struct Bus {
     id: BusId,
-    // 最後に設定した音量 (stop_all のフェードの後に戻す値)。
+    /// 最後に設定した音量 (stop_all のフェードの後に戻す値)。
     volume: Volume,
 }
 
@@ -290,26 +423,49 @@ impl BusId {
     }
 }
 
-// バスの繋ぎ先。
+/// バスの繋ぎ先。
+///
+/// Where a bus is connected.
 pub enum BusParent {
-    // 出力 (スピーカ)。繋げる根は 1 本だけで、std の master が使う (2 本目は警告して無視される)。
+    /// 出力 (スピーカ)。繋げる根は 1 本だけで、std の master が使う (2 本目は警告して無視される)。
+    ///
+    /// The output (the speakers). Only one root can be connected, and std's master uses it (a second one is ignored with a warning).
     Output,
+    /// ほかのバスの下。
+    ///
+    /// Under another bus.
     Bus(Bus),
 }
 
-// バスに挿す effect。列の順に掛かる。
+/// バスに挿す effect。列の順に掛かる。
+///
+/// An effect inserted in a bus. They apply in the order of the list.
 pub enum BusEffect {
+    /// 帯域制限。
+    ///
+    /// A pass filter.
     PassFilter(PassFilter),
+    /// 圧縮。
+    ///
+    /// A compressor.
     Compressor(Compressor),
+    /// ダッキング。
+    ///
+    /// Ducking.
     Duck(Duck),
 }
 
 impl Bus {
+    /// 親 `parent` に繋がり、音量 `volume` と effect の列 `effects` を持つバスを作る。
+    ///
+    /// Makes a bus connected to `parent`, with the volume `volume` and the effects `effects`.
     pub fn new(parent: BusParent, volume: Volume, effects: Vec[BusEffect]) -> Self {
         Self { id = runtime::sound::sound_bus_create(parent, volume, effects), volume = volume }
     }
 
-    // `parent` の下に、0 dB・effect 無しのバスを作る。
+    /// `parent` の下に、0 dB・effect 無しのバスを作る。
+    ///
+    /// Makes a bus under `parent`, at 0 dB with no effects.
     pub fn under(parent: Bus) -> Self {
         Bus::new(BusParent::Bus(parent), Volume::db(0.0), Vec::new())
     }
@@ -318,14 +474,16 @@ impl Bus {
         self.id
     }
 
-    // このバスで鳴らす。返るときには鳴り始めている。
+    /// このバスで鳴らす。返るときには鳴り始めている。
+    ///
+    /// Plays the sound on this bus. It has started when this returns.
     pub fn play(self, sound: Sound, playback: SoundPlayback) -> SoundObject {
         let object = self.queue_play(sound, playback);
         runtime::timeline::timeline_fire(TimelineSync::Free);
         object
     }
 
-    // 鳴らす音を作って開始を積む (発火は呼んだ側)。
+    /// 鳴らす音を作って開始を積む (発火は呼んだ側)。
     pub(package) fn queue_play(self, sound: Sound, playback: SoundPlayback) -> SoundObject {
         let initial = match playback.fade_in {
             Some(_) => Volume::silent(),
@@ -342,12 +500,17 @@ impl Bus {
         object
     }
 
-    // すぐに音量を設定する (発火を待たない)。
+    /// すぐに音量を `v` にする。
+    ///
+    /// Sets the volume to `v` at once.
     pub fn set_volume(self, v: Volume) {
         self.volume = v;
         runtime::sound::sound_bus_set_volume(self.id, v);
     }
 
+    /// `d` かけて音量を `v` にする。
+    ///
+    /// Changes the volume to `v` over `d`.
     pub fn fade_to(self, v: Volume, d: Duration) -> Self {
         self.volume = v;
         runtime::sound::sound_bus_add_volume_transition(self.id, Transition::linear(v, d), Duration::ms(0));
@@ -355,7 +518,9 @@ impl Bus {
         self
     }
 
-    // このバス (と子孫) で鳴っている音をすべて止める。`fade` があれば、バスの音量を下げてから止め、音量を戻す。
+    /// このバス (と子孫) で鳴っている音をすべて止める。`fade` があれば、バスの音量を下げてから止め、音量を戻す。
+    ///
+    /// Stops every sound playing on this bus (and its descendants). With a `fade`, it lowers the bus volume first, then stops them and restores the volume.
     pub fn stop_all(self, fade: Duration) {
         self.queue_stop_all(fade);
         runtime::timeline::timeline_fire(TimelineSync::Free);
@@ -373,7 +538,9 @@ impl Bus {
         }
     }
 
-    // `after` の後に、このバスとその子孫 (と中の音・effect) を消す。
+    /// `after` の後に、このバスとその子孫 (と中の音・effect) を消す。
+    ///
+    /// Removes this bus and its descendants (with their sounds and effects) after `after`.
     pub fn delete(self, after: Duration) {
         runtime::sound::sound_bus_delete(self.id, after);
     }
@@ -400,26 +567,40 @@ impl SoundEffectId {
     }
 }
 
-// pass filter の傾き。
+/// pass filter の傾き。
+///
+/// The slope of a pass filter.
 pub enum FilterSlope {
-    // 12 dB/oct。
+    /// 12 dB/oct。
+    ///
+    /// 12 dB/oct.
     Gentle,
-    // 24 dB/oct (「切った」感じが強い)。
+    /// 24 dB/oct (「切った」感じが強い)。
+    ///
+    /// 24 dB/oct (a stronger "cut" feel).
     Steep,
 }
 
-// 帯域制限。`low_cut` より低い音と `high_cut` より高い音を弱める。`None` はその側を削らない。
-// 例: こもった音は high_cut を 500 Hz、電話の声は 300〜3400 Hz。
+/// 帯域制限。`low_cut` より低い音と `high_cut` より高い音を弱める。`None` はその側を削らない。
+/// 例: こもった音は high_cut を 500 Hz、電話の声は 300〜3400 Hz。
+///
+/// A band limit: weakens sounds below `low_cut` and above `high_cut`. `None` leaves that side alone.
+/// Examples: a muffled sound has a high_cut of 500 Hz; a voice on the phone is 300 to 3400 Hz.
 pub struct PassFilter {
     id: SoundEffectId,
 }
 
 impl PassFilter {
+    /// 傾き `slope`・低い側の境 `low_cut`・高い側の境 `high_cut` の帯域制限を作る。
+    ///
+    /// Makes a pass filter with the slope `slope`, the low cutoff `low_cut` and the high cutoff `high_cut`.
     pub fn new(slope: FilterSlope, low_cut: Option[Hz], high_cut: Option[Hz]) -> Self {
         Self { id = runtime::sound::sound_effect_create_pass_filter(slope, low_cut, high_cut) }
     }
 
-    // 何も削らない (後で動かすために挿しておく)。
+    /// 何も削らない (後で動かすために挿しておく)。
+    ///
+    /// Cuts nothing (insert it to move it later).
     pub fn open(slope: FilterSlope) -> Self {
         PassFilter::new(slope, None, None)
     }
@@ -428,39 +609,61 @@ impl PassFilter {
         self.id
     }
 
-    // すぐに設定する (発火を待たない)。
+    /// 低い側の境をすぐに `cutoff` にする。
+    ///
+    /// Sets the low cutoff to `cutoff` at once.
     pub fn set_low_cut(self, cutoff: Option[Hz]) {
         runtime::sound::sound_pass_filter_set_low_cut(self.id, cutoff);
     }
 
+    /// 高い側の境をすぐに `cutoff` にする。
+    ///
+    /// Sets the high cutoff to `cutoff` at once.
     pub fn set_high_cut(self, cutoff: Option[Hz]) {
         runtime::sound::sound_pass_filter_set_high_cut(self.id, cutoff);
     }
 
+    /// `d` かけて低い側の境を `cutoff` にする。
+    ///
+    /// Moves the low cutoff to `cutoff` over `d`.
     pub fn low_cut_to(self, cutoff: Option[Hz], d: Duration) {
         runtime::sound::sound_pass_filter_add_low_cut_transition(self.id, Transition::linear(cutoff, d), Duration::ms(0));
         runtime::timeline::timeline_fire(TimelineSync::Free);
     }
 
-    // 例: 水に潜る場面は bgm の high_cut を `None` (削らない) → `Some(hz(500.0))` へ 1 秒で。
+    /// `d` かけて高い側の境を `cutoff` にする。
+    ///
+    /// 例: 水に潜る場面は bgm の high_cut を `None` (削らない) → `Some(hz(500.0))` へ 1 秒で動かす。
+    ///
+    /// Moves the high cutoff to `cutoff` over `d`.
+    ///
+    /// Example: for diving into water, move the bgm's high_cut from `None` (no cut) to `Some(hz(500.0))` over 1 second.
     pub fn high_cut_to(self, cutoff: Option[Hz], d: Duration) {
         runtime::sound::sound_pass_filter_add_high_cut_transition(self.id, Transition::linear(cutoff, d), Duration::ms(0));
         runtime::timeline::timeline_fire(TimelineSync::Free);
     }
 }
 
-// 圧縮。`threshold` を超えた分を `ratio` で縮め、`makeup` だけ持ち上げる。
-// attack は縮め始める速さ、release は戻る速さ。
+/// 圧縮。`threshold` を超えた分を `ratio` で縮め、`makeup` だけ持ち上げる。
+/// attack は縮め始める速さ、release は戻る速さ。
+///
+/// A compressor: reduces the part above `threshold` by `ratio`, then raises the result by `makeup`.
+/// attack is how fast it starts compressing, and release how fast it recovers.
 pub struct Compressor {
     id: SoundEffectId,
 }
 
 impl Compressor {
+    /// compressor を作る。
+    ///
+    /// Makes a compressor.
     pub fn new(threshold: Volume, ratio: CompressionRatio, attack: Duration, release: Duration, makeup: Volume) -> Self {
         Self { id = runtime::sound::sound_effect_create_compressor(threshold, ratio, attack, release, makeup) }
     }
 
-    // 割れ (クリッピング) を防ぐリミッタ。master の最後に挿す。
+    /// 割れ (クリッピング) を防ぐリミッタ。master の最後に挿す。
+    ///
+    /// A limiter that prevents clipping. Insert it last on master.
     pub fn limiter() -> Self {
         Compressor::new(Volume::db(-1.0), CompressionRatio::new(20.0), Duration::ms(1), Duration::ms(100), Volume::db(0.0))
     }
@@ -470,13 +673,18 @@ impl Compressor {
     }
 }
 
-// ダッキングのきっかけ: `bus` (とその子孫) で音が鳴っている間、`amount` だけ下げる。
+/// ダッキングのきっかけ: `bus` (とその子孫) で音が鳴っている間、`amount` だけ下げる。
+///
+/// A trigger for ducking: while sound plays on `bus` (or its descendants), lower by `amount`.
 pub struct DuckKey {
     bus: Bus,
     amount: Volume,
 }
 
 impl DuckKey {
+    /// `bus` で音が鳴っている間 `amount` だけ下げるきっかけを作る。
+    ///
+    /// Makes a trigger that lowers by `amount` while sound plays on `bus`.
     pub fn new(bus: Bus, amount: Volume) -> Self {
         Self { bus = bus, amount = amount }
     }
@@ -485,20 +693,29 @@ impl DuckKey {
     pub(super) fn amount(self) -> Volume { self.amount }
 }
 
-// ダッキングの速さ。attack は下げに入る速さ、release は戻る速さ
-// (どちらも「最も深い key の下げ幅の全部を動く時間」。短すぎると音量が呼吸するように上下する。
-// 目安は attack 50〜100 ms、release 300〜800 ms)。
+/// ダッキングの速さ。attack は下げに入る速さ、release は戻る速さ
+/// (どちらも「最も深い key の下げ幅の全部を動く時間」。短すぎると音量が呼吸するように上下する。
+/// 目安は attack 50〜100 ms、release 300〜800 ms)。
+///
+/// The speed of ducking: attack is how fast it goes down, and release how fast it comes back
+/// (both are the time to move the full depth of the deepest key; too short and the volume pumps up and down.
+/// Typical values: attack 50 to 100 ms, release 300 to 800 ms).
 pub struct DuckTiming {
     attack: Duration,
     release: Duration,
 }
 
 impl DuckTiming {
+    /// 下げに入る時間 `attack` と戻る時間 `release` を作る。
+    ///
+    /// Makes ducking speeds with the attack `attack` and the release `release`.
     pub fn new(attack: Duration, release: Duration) -> Self {
         Self { attack = attack, release = release }
     }
 
-    // attack 80 ms、release 500 ms。
+    /// 既定の速さ (attack 80 ms、release 500 ms)。
+    ///
+    /// The default speeds (attack 80 ms, release 500 ms).
     pub fn default() -> Self {
         DuckTiming::new(Duration::ms(80), Duration::ms(500))
     }
@@ -507,16 +724,24 @@ impl DuckTiming {
     pub(super) fn release(self) -> Duration { self.release }
 }
 
-// ダッキング。key のどれかで音が鳴っている間、このバスを下げる。
-//
-// 複数の key が同時に鳴っているときは、その中で最も深い下げ幅だけ下げる (足し合わせない)。
-// voice -10 dB と se -6 dB が重なれば -10 dB になる。
+/// ダッキング。key のどれかで音が鳴っている間、このバスを下げる。
+///
+/// 複数の key が同時に鳴っているときは、その中で最も深い下げ幅だけ下げる (足し合わせない)。
+/// voice -10 dB と se -6 dB が重なれば -10 dB になる。
+///
+/// Ducking: lowers this bus while sound plays on any of the keys.
+///
+/// When several keys play at once, it lowers only by the deepest amount among them (they do not add up).
+/// voice -10 dB and se -6 dB together give -10 dB.
 pub struct Duck {
     id: SoundEffectId,
     keys: Vec[DuckKey],
 }
 
 impl Duck {
+    /// きっかけ `keys` と速さ `timing` のダッキングを作る。
+    ///
+    /// Makes ducking with the triggers `keys` and the speeds `timing`.
     pub fn new(keys: Vec[DuckKey], timing: DuckTiming) -> Self {
         Self { id = runtime::sound::sound_effect_create_duck(keys, timing), keys = keys }
     }
@@ -525,17 +750,21 @@ impl Duck {
         self.id
     }
 
-    // 速さを変える。すぐに効く。
+    /// 速さを変える。すぐに効く。
+    ///
+    /// Changes the speeds. Takes effect at once.
     pub fn set_timing(self, timing: DuckTiming) {
         runtime::sound::sound_duck_set_timing(self.id, timing);
     }
 
-    // key の `bus` で鳴ったときの下げ幅を変える。すぐに効く。`bus` が key でなければ実行を打ち切る。
+    /// key の `bus` で鳴ったときの下げ幅を `amount` にする。すぐに効く。`bus` が key でなければ panic する。
+    ///
+    /// Changes how much it lowers when the key `bus` plays, to `amount`. Takes effect at once. Panics if `bus` is not a key.
     pub fn set_amount(self, bus: Bus, amount: Volume) {
         runtime::sound::sound_duck_set_key_amount(self.id, self.key_index(bus, 0), amount);
     }
 
-    // `bus` が `keys` の何番目か (`from` 番目から探す)。
+    /// `bus` が `keys` の何番目か (`from` 番目から探す)。
     fn key_index(self, bus: Bus, from: Uint) -> Uint {
         match self.keys.get(from) {
             Some(key) => {
@@ -552,7 +781,9 @@ impl Duck {
 
 // --- 既定の木と音量の設定 -----------------------------------------------------
 
-// プレイヤーが設定画面で変える音量 (バスごと)。
+/// プレイヤーが設定画面で変える音量 (バスごと)。
+///
+/// Volumes the player changes on a settings screen (per bus).
 pub struct VolumeConfig {
     master: Volume,
     bgm: Volume,
@@ -563,20 +794,32 @@ pub struct VolumeConfig {
 }
 
 impl VolumeConfig {
+    /// master の音量を返す。
+    ///
+    /// Returns the master volume.
     pub fn master(self) -> Volume { self.master }
+    /// BGM の音量を返す。
+    ///
+    /// Returns the BGM volume.
     pub fn bgm(self) -> Volume { self.bgm }
 
-    // master の音量を変えたもの (設定画面から `GameSound::set_volumes` に渡す)。
+    /// master の音量を `v` にしたものを返す (設定画面から `GameSound::set_volumes` に渡す)。
+    ///
+    /// Returns a copy with the master volume set to `v` (pass it to `GameSound::set_volumes` from a settings screen).
     pub fn with_master(self, v: Volume) -> Self {
         VolumeConfig { master = v, bgm = self.bgm, ambient = self.ambient, se = self.se, voice = self.voice, system = self.system }
     }
 
-    // BGM の音量を変えたもの。
+    /// BGM の音量を `v` にしたものを返す。
+    ///
+    /// Returns a copy with the BGM volume set to `v`.
     pub fn with_bgm(self, v: Volume) -> Self {
         VolumeConfig { master = self.master, bgm = v, ambient = self.ambient, se = self.se, voice = self.voice, system = self.system }
     }
 
-    // master を -3 dB にして、音が重なったときの余裕を残す。他は 0 dB。
+    /// master を -3 dB にして、音が重なったときの余裕を残す。他は 0 dB。
+    ///
+    /// master at -3 dB, leaving headroom for overlapping sounds. The others are 0 dB.
     pub fn default() -> Self {
         VolumeConfig::new(
             Volume::db(-3.0),
@@ -588,6 +831,9 @@ impl VolumeConfig {
         )
     }
 
+    /// バスごとの音量を決めて作る。
+    ///
+    /// Makes volumes with each bus's volume given.
     pub fn new(
         master: Volume,
         bgm: Volume,
@@ -607,17 +853,29 @@ impl VolumeConfig {
     }
 }
 
-// std が作る既定のバスの木。Window の寿命のもので、`WindowHandle` が `Game` に運ぶ。
-//
-// ```
-// master   (リミッタ。出力に繋がる)
-// ├─ voice
-// │   └─ voice/<キャラ> (`Character::new` が作る)
-// ├─ bgm   (ボイスや SE が鳴る間だけ下がる)
-// ├─ ambient
-// ├─ se
-// └─ system (UI の音)
-// ```
+/// std が作る既定のバスの木。Window の寿命のもので、`g.sound().buses()` で取れる。
+///
+/// ```text
+/// master   (リミッタ。出力に繋がる)
+/// ├─ voice
+/// │   └─ voice/<キャラ> (`Character::new` が作る)
+/// ├─ bgm   (ボイスや SE が鳴る間だけ下がる)
+/// ├─ ambient
+/// ├─ se
+/// └─ system (UI の音)
+/// ```
+///
+/// The default tree of buses std makes. It lives as long as the Window and is available as `g.sound().buses()`.
+///
+/// ```text
+/// master   (a limiter; connected to the output)
+/// ├─ voice
+/// │   └─ voice/<character> (made by `Character::new`)
+/// ├─ bgm   (lowered only while voices and SEs play)
+/// ├─ ambient
+/// ├─ se
+/// └─ system (UI sounds)
+/// ```
 pub struct SoundBuses {
     master: Bus,
     bgm: Bus,
@@ -629,10 +887,15 @@ pub struct SoundBuses {
 }
 
 impl SoundBuses {
-    // 既定の木を作って出力に繋ぐ。`fn main()` で作って `Window::sound` に渡せば、その下に自前のバスを足せる。
-    // 渡さなければ `Window::show()` がこれを作る。
-    //
-    // 音量とダッキングは `Window::show()` が設定 (`Config`) から当てるので、ここでは 0 dB・ダッキング無しで作る。
+    /// 既定の木を作って出力に繋ぐ。`fn main()` で作って `Window::sound` に渡せば、その下に自前のバスを足せる。
+    /// 渡さなければ `Window::show()` がこれを作る。
+    ///
+    /// 音量とダッキングは `Window::show()` が設定 (`Config`) から当てるので、ここでは 0 dB・ダッキング無しで作る。
+    ///
+    /// Makes the default tree and connects it to the output. Make it in `fn main()` and pass it to `Window::sound` to add your own
+    /// buses under it. If not passed, `Window::show()` makes it.
+    ///
+    /// `Window::show()` applies the volumes and ducking from the settings (`Config`), so this makes it at 0 dB with no ducking.
     pub fn standard() -> Self {
         let master = Bus::new(BusParent::Output, Volume::db(0.0), Vec::vec(BusEffect::Compressor(Compressor::limiter())));
         // bgm の duck が voice と se を key にするので、それらを先に作る。
@@ -653,14 +916,32 @@ impl SoundBuses {
         }
     }
 
+    /// 根のバス (master)。
+    ///
+    /// The root bus (master).
     pub fn master(self) -> Bus { self.master }
+    /// BGM のバス。
+    ///
+    /// The BGM bus.
     pub fn bgm(self) -> Bus { self.bgm }
+    /// 環境音のバス。
+    ///
+    /// The ambient sound bus.
     pub fn ambient(self) -> Bus { self.ambient }
+    /// SE のバス。
+    ///
+    /// The SE bus.
     pub fn se(self) -> Bus { self.se }
+    /// ボイスのバス。キャラごとのバスはこの下にできる。
+    ///
+    /// The voice bus. Each character's bus is created under it.
     pub fn voice(self) -> Bus { self.voice }
+    /// UI の音のバス。scene が終わっても止まらない。
+    ///
+    /// The bus for UI sounds. It is not stopped when a scene ends.
     pub fn system(self) -> Bus { self.system }
 
-    // 音量の設定を各バスに反映する。鳴っている音にも効く。
+    /// 音量の設定を各バスに反映する。鳴っている音にも効く。
     pub(package) fn apply_volumes(self, v: VolumeConfig) {
         self.master.set_volume(v.master);
         self.bgm.set_volume(v.bgm);
@@ -670,7 +951,7 @@ impl SoundBuses {
         self.system.set_volume(v.system);
     }
 
-    // `None` ならダッキングしない。
+    /// `None` ならダッキングしない。
     pub(package) fn apply_ducking(self, ducking: Option[BgmDucking]) {
         match ducking {
             Some(d) => {
@@ -686,7 +967,9 @@ impl SoundBuses {
     }
 }
 
-// 既定の木で、ボイスや SE が鳴る間 BGM をどれだけ下げるか。両方鳴っていれば深い方だけ下げる。
+/// 既定の木で、ボイスや SE が鳴る間 BGM をどれだけ下げるか。両方鳴っていれば深い方だけ下げる。
+///
+/// How much the default tree lowers the BGM while voices and SEs play. If both play, only the deeper amount applies.
 pub struct BgmDucking {
     voice: Volume,
     se: Volume,
@@ -694,11 +977,16 @@ pub struct BgmDucking {
 }
 
 impl BgmDucking {
+    /// ボイスで `voice`・SE で `se` だけ BGM を下げ、速さが `timing` の設定を作る。
+    ///
+    /// Makes settings that lower the BGM by `voice` for voices and `se` for SEs, with the speeds `timing`.
     pub fn new(voice: Volume, se: Volume, timing: DuckTiming) -> Self {
         Self { voice = voice, se = se, timing = timing }
     }
 
-    // ボイスで 10 dB、SE で 6 dB 下げる、ノベルゲームの既定。
+    /// ボイスで 10 dB、SE で 6 dB 下げる、ノベルゲームの既定。
+    ///
+    /// The usual visual novel default: lower by 10 dB for voices and 6 dB for SEs.
     pub fn default() -> Self {
         BgmDucking::new(Volume::db(-10.0), Volume::db(-6.0), DuckTiming::default())
     }
@@ -706,7 +994,7 @@ impl BgmDucking {
 
 // --- Game から見た音 ----------------------------------------------------------
 
-// 今鳴っている BGM。`change_bgm` が同じ曲なら何もしないために、パスも覚える。
+/// 今鳴っている BGM。`change_bgm` が同じ曲なら何もしないために、パスも覚える。
 pub(package) struct BgmState {
     current: Option[CurrentBgm],
 }
@@ -721,7 +1009,7 @@ impl BgmState {
         Self { current = None }
     }
 
-    // 今の BGM を `fade` かけて下げてから止めるよう積む (発火は呼んだ側)。
+    /// 今の BGM を `fade` かけて下げてから止めるよう積む (発火は呼んだ側)。
     fn queue_fade_out(self, fade: Duration) {
         match self.current {
             Some(cur) => { cur.object.queue_fade_out(fade); },
@@ -730,7 +1018,9 @@ impl BgmState {
     }
 }
 
-// `g.sound()` が返すもの。既定のバスと音量の設定に触れる。
+/// `g.sound()` が返すもの。既定のバスと音量の設定に触れる。
+///
+/// What `g.sound()` returns: access to the default buses and the volume settings.
 pub struct GameSound {
     buses: SoundBuses,
     config: Config,
@@ -741,15 +1031,23 @@ impl GameSound {
         Self { buses = buses, config = config }
     }
 
+    /// 既定のバスの木を返す。
+    ///
+    /// Returns the default tree of buses.
     pub fn buses(self) -> SoundBuses {
         self.buses
     }
 
+    /// プレイヤーの音量の設定を返す。
+    ///
+    /// Returns the player's volume settings.
     pub fn volumes(self) -> VolumeConfig {
         self.config.user().volumes()
     }
 
-    // プレイヤーの音量の設定を変える。Window の設定を書き換えるので、プレイをまたいで残る。
+    /// プレイヤーの音量の設定を変える。Window の設定を書き換えるので、プレイをまたいで残る。
+    ///
+    /// Changes the player's volume settings. It rewrites the Window's settings, so it lasts across plays.
     pub fn set_volumes(self, v: VolumeConfig) {
         self.config.user().set_volumes(v);
         self.buses.apply_volumes(v);
@@ -757,17 +1055,25 @@ impl GameSound {
 }
 
 impl[S] Game[S] {
+    /// 音のバスと音量の設定を返す。
+    ///
+    /// Returns the sound buses and volume settings.
     pub fn sound(self) -> GameSound {
         self.window.sound()
     }
 
-    // SE を 1 回鳴らす。SE はラウドネス正規化をしない (大小を意図して付けていることが多いため)。
+    /// SE を 1 回鳴らす。SE はラウドネス正規化をしない (大小を意図して付けていることが多いため)。
+    ///
+    /// Plays an SE once. SEs are not loudness-normalized (their differences in loudness are usually intended).
     pub fn se_play(self, s: Sound) -> SoundObject {
         self.window.sound().buses().se().play(s, SoundPlayback::once())
     }
 
-    // SE を鳴らし、鳴り終わるまで物語の進行を止める。「進む」で飛ばせる (飛ばすと止まる)。
-    // ほかの presentations (`animate()` で始めたアニメーションなど) の終わりも一緒に待つ。
+    /// SE を鳴らし、鳴り終わるまで物語の進行を止める。プレイヤーが「進む」操作をすると飛ばせる (飛ばすと音も止まる)。
+    /// ほかの物語の進行に結びつけた演出 (`animate()` で始めたアニメーションなど) の終わりも一緒に待つ。
+    ///
+    /// Plays an SE and pauses the story until it ends. The player's "advance" action skips it (which also stops the sound).
+    /// It also waits for other presentations tied to the story (animations started with `animate()`, ..) to end.
     pub fn se_play_and_pause_story(self, s: Sound) -> SoundObject {
         let object = self.window.sound().buses().se().queue_play(s, SoundPlayback::once());
         runtime::timeline::timeline_fire(TimelineSync::Sync);
@@ -775,14 +1081,19 @@ impl[S] Game[S] {
         object
     }
 
-    // 環境音を止めるまで鳴らす。`fade` かけて大きくする。
+    /// 環境音を止めるまで鳴らす。`fade` かけて大きくする。
+    ///
+    /// Plays an ambient sound until stopped, fading it in over `fade`.
     pub fn ambient_play(self, s: Sound, fade: Duration) -> SoundObject {
         let playback = SoundPlayback::new(SoundRepetition::Infinite, Duration::ms(0), fade_in(fade), Loudness::AsIs);
         self.window.sound().buses().ambient().play(s, playback)
     }
 
-    // BGM を替える。今の BGM を `fade` かけて下げながら、新しい BGM を `fade` かけて上げる (クロスフェード)。
-    // 同じファイルが鳴っていれば何もしない。
+    /// BGM を替える。今の BGM を `fade` かけて下げながら、新しい BGM を `fade` かけて上げる (クロスフェード)。
+    /// 同じファイルが鳴っていれば何もしない。
+    ///
+    /// Changes the BGM: lowers the current BGM over `fade` while raising the new one over `fade` (a crossfade).
+    /// Does nothing if the same file is already playing.
     pub fn bgm_change(self, s: Sound, fade: Duration) -> Self {
         let same = match self.bgm.current {
             Some(cur) => cur.path.eq(s.path),
@@ -798,7 +1109,9 @@ impl[S] Game[S] {
         self
     }
 
-    // BGM を `fade` かけて止める。
+    /// BGM を `fade` かけて止める。
+    ///
+    /// Stops the BGM, fading it out over `fade`.
     pub fn bgm_stop(self, fade: Duration) -> Self {
         match self.bgm.current {
             Some(cur) => {
@@ -813,17 +1126,17 @@ impl[S] Game[S] {
 
 // --- 数 -----------------------------------------------------------------------
 
-// フェードの時間が 0 なら、フェードせずに目標の音量から鳴らす。
+/// フェードの時間が 0 なら、フェードせずに目標の音量から鳴らす。
 fn fade_in(fade: Duration) -> Option[Duration] {
     if fade.as_ms() == 0 { None } else { Some(fade) }
 }
 
-// 常用対数。`x` は正であること。
+/// 常用対数。`x` は正であること。
 fn log10(x: Float) -> Float {
     log2(x) * 0.30103
 }
 
-// 2 を底とする対数。x = m * 2^e (1 <= m < 2) に分け、ln(m) は atanh の級数で求める。
+/// 2 を底とする対数。x = m * 2^e (1 <= m < 2) に分け、ln(m) は atanh の級数で求める。
 fn log2(x: Float) -> Float {
     let e = 0.0;
     let m = x;

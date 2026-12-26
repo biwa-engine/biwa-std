@@ -1,3 +1,7 @@
+//! コレクション: 可変長の配列 `Vec` と、キーから値を引く表 `Map`。
+//!
+//! Collections: the growable array `Vec` and the key-value table `Map`.
+
 import package::option::Option;
 import package::option::Option::Some;
 import package::option::Option::None;
@@ -7,13 +11,13 @@ import package::iter::Iterable;
 import package::varargs::VarArgs;
 import package::varargs::copy_array;
 
-// 固定長の配列。
-//
+/// 固定長の配列。
+///
 // lang item で、コンパイラが要素の型ごとに WasmGC の `(array (mut T))` を作る
 // (native の本体は使わない)。要素は生の型のまま入るので、`Array[Int]` も `Array[String]` も書ける。
-// 範囲外の添字で読み書きすると、実行を打ち切る (wasm の trap)。
-//
-// 長さは作るときに決まり、変わらない。
+/// 範囲外の添字で読み書きすると、実行を打ち切る (wasm の trap)。
+///
+/// 長さは作るときに決まり、変わらない。
 //
 // std の中だけで使う部品である (`Vec` / `Map` などをこの上に書く)。利用者には `Vec` を見せ、
 // 同じ種類の列の API を 2 つ並べない。
@@ -24,7 +28,7 @@ pub(package) type Array[T] = {{
 }};
 
 impl[T] Array[T] {
-    // 長さ `len` の配列を、すべて `value` で埋めて作る。
+    /// 長さ `len` の配列を、すべて `value` で埋めて作る。
     [[native(arch="wasm")]]
     pub(package) fn new(len: Uint, value: T) -> Self {{
         local.get 1
@@ -32,7 +36,7 @@ impl[T] Array[T] {
         array.new %heap:ret%
     }}
 
-    // 長さ 0 の配列。
+    /// 長さ 0 の配列。
     [[native(arch="wasm")]]
     pub(package) fn empty() -> Self {{
         i32.const 0
@@ -45,7 +49,7 @@ impl[T] Array[T] {
         array.len
     }}
 
-    // `index` 番目の値。範囲外なら None。
+    /// `index` 番目の値。範囲外なら None。
     pub(package) fn get(self, index: Uint) -> Option[T] {
         if index < self.len() {
             Some(self.at(index))
@@ -54,7 +58,7 @@ impl[T] Array[T] {
         }
     }
 
-    // `index` 番目の値。範囲外なら実行を打ち切る。
+    /// `index` 番目の値。範囲外なら実行を打ち切る。
     [[native(arch="wasm")]]
     pub(package) fn at(self, index: Uint) -> T {{
         local.get 0
@@ -62,7 +66,7 @@ impl[T] Array[T] {
         array.get %heap:param0%
     }}
 
-    // `index` 番目を `value` にする。範囲外なら実行を打ち切る。
+    /// `index` 番目を `value` にする。範囲外なら実行を打ち切る。
     [[native(arch="wasm")]]
     pub(package) fn set(self, index: Uint, value: T) {{
         local.get 0
@@ -71,7 +75,7 @@ impl[T] Array[T] {
         array.set %heap:param0%
     }}
 
-    // `src` の `src_index` から `len` 個を、この配列の `index` からに写す。範囲外なら実行を打ち切る。
+    /// `src` の `src_index` から `len` 個を、この配列の `index` からに写す。範囲外なら実行を打ち切る。
     [[native(arch="wasm")]]
     pub(package) fn copy_from(self, index: Uint, src: Self, src_index: Uint, len: Uint) {{
         local.get 0
@@ -83,32 +87,53 @@ impl[T] Array[T] {
     }}
 }
 
-// 可変長の配列。
+/// 可変長の配列。
+///
+/// 後ろに要素を足したり取り除いたりできる。要素の型に制限は無い
+/// (`Vec[Int]` も `Vec[String]` も書ける)。`for x in v { .. }` で要素を先頭から回せる。
+///
+/// A growable array.
+///
+/// Elements can be pushed to and popped from the back. Any element type works
+/// (`Vec[Int]` as well as `Vec[String]`). `for x in v { .. }` loops over the elements from the front.
 //
-// `Array` を倍々で伸ばしながら使う。要素の型に制限は無い (`Vec[Int]` も `Vec[String]` も書ける)。
+// `Array` を倍々で伸ばしながら使う。
 pub struct Vec[T] {
     buf: Array[T],
     len: Uint,
 }
 
 impl[T] Vec[T] {
-    // 空の Vec を作る。
-    //
-    // 要素の型が戻り値にしか現れないため、文脈から決められない場所では使えない (コンパイラの制限)。
-    // `let v: Vec[Int] = Vec::new();` のように型を書くか、要素を渡す `vec` を使う。
+    /// 空の `Vec` を作る。
+    ///
+    /// 要素の型が戻り値にしか現れないため、型が文脈から決まらない場所では使えない。
+    /// `let v: Vec[Int] = Vec::new();` のように型を書くか、要素を渡す `vec` を使う。
+    ///
+    /// Makes an empty `Vec`.
+    ///
+    /// Since the element type appears only in the return type, this cannot be used where
+    /// the type is not known from the context. Write the type, as in
+    /// `let v: Vec[Int] = Vec::new();`, or use `vec`, which takes the elements.
     pub fn new() -> Self {
         Self { buf = Array::empty(), len = 0 }
     }
 
-    // 要素を並べて作る。`import std::collections::Vec::vec;` して `vec(1, 2, 3)` と書く。
-    // 既にある列は展開して渡せる (`vec(xs...)`)。
-    //
-    // Makes a Vec from the given elements: `vec(1, 2, 3)`.
+    /// 渡した要素を順に並べた `Vec` を作る。
+    ///
+    /// `import std::collections::Vec::vec;` して `vec(1, 2, 3)` と書く。
+    /// 既にある列は展開して渡せる (`vec(xs...)`)。
+    ///
+    /// Makes a `Vec` of the given elements, in order.
+    ///
+    /// `import std::collections::Vec::vec;` and write `vec(1, 2, 3)`.
+    /// An existing sequence can be spread into the arguments (`vec(xs...)`).
     pub fn vec(values: T...) -> Self {
         Self { buf = values.to_array(), len = values.len() }
     }
 
-    // 値を後ろに足す。
+    /// 値を後ろに足す。
+    ///
+    /// Appends a value to the back.
     pub fn push(self, value: T) {
         let cap = self.buf.len();
         if self.len == cap {
@@ -122,15 +147,23 @@ impl[T] Vec[T] {
         self.len = self.len + 1;
     }
 
+    /// 要素の数を返す。
+    ///
+    /// Returns the number of elements.
     pub fn len(self) -> Uint {
         self.len
     }
 
+    /// 要素が 1 つも無ければ `TRUE` を返す。
+    ///
+    /// Returns `TRUE` if there are no elements.
     pub fn is_empty(self) -> Bool {
         self.len == 0
     }
 
-    // `index` 番目の値。範囲外なら None。
+    /// `index` 番目 (0 から数える) の値を返す。範囲外なら `None` を返す。
+    ///
+    /// Returns the value at `index` (counting from 0), or `None` if it is out of range.
     pub fn get(self, index: Uint) -> Option[T] {
         if index < self.len {
             Some(self.buf.at(index))
@@ -139,7 +172,10 @@ impl[T] Vec[T] {
         }
     }
 
-    // `index` 番目を `value` にする。範囲外なら実行を打ち切る。
+    /// `index` 番目 (0 から数える) を `value` にする。範囲外なら panic してゲームを止める。
+    ///
+    /// Sets the value at `index` (counting from 0) to `value`. Panics and stops the game
+    /// if it is out of range.
     pub fn set(self, index: Uint, value: T) {
         if index < self.len {
             self.buf.set(index, value);
@@ -148,12 +184,14 @@ impl[T] Vec[T] {
         }
     }
 
-    // 中身を写した、長さちょうどの `Array` (`va_from_iterable` が使う)。
+    /// 中身を写した、長さちょうどの `Array` (`va_from_iterable` が使う)。
     pub(package) fn to_array(self) -> Array[T] {
         copy_array(self.buf, self.len)
     }
 
-    // 最後の値を取り除いて返す。空なら None。
+    /// 最後の値を取り除いて返す。空なら `None` を返す。
+    ///
+    /// Removes the last value and returns it, or returns `None` if empty.
     pub fn pop(self) -> Option[T] {
         if self.len == 0 {
             None
@@ -164,7 +202,7 @@ impl[T] Vec[T] {
     }
 }
 
-// 伸ばした後の容量 (倍々。最初は 4)。
+/// 伸ばした後の容量 (倍々。最初は 4)。
 fn grown_capacity(cap: Uint) -> Uint {
     if cap == 0 {
         4
@@ -173,10 +211,13 @@ fn grown_capacity(cap: Uint) -> Uint {
     }
 }
 
-// `for x in vec { .. }` で要素を先頭から順に回す。
-// 回している途中で `vec` に足した要素も (位置がまだ来ていなければ) 回る。
-//
-// Iterates over the elements of a `Vec` from the front.
+/// `Vec` の要素を先頭から順に返すイテレータ。`for x in vec { .. }` が使う。
+///
+/// 回している途中で `vec` に足した要素も回る。
+///
+/// An iterator over the elements of a `Vec`, from the front. Used by `for x in vec { .. }`.
+///
+/// Elements pushed to `vec` during the loop are also visited.
 pub struct VecIterator[T] {
     vec: Vec[T],
     index: Uint,
@@ -208,7 +249,15 @@ impl[T] VecIterator[T]: Iterable {
     }
 }
 
-// キーから値を引く表。キーは `Eq` で**中身で**比べる。
+/// キーから値を引く表。キーは `Eq` で**中身で**比べる。
+///
+/// キーと値の組を入れた順に覚えていて、`for e in map { .. }` はその順に回す。
+/// キーを探す時間は組の数に比例する。
+///
+/// A table from keys to values. Keys are compared by their **contents**, with `Eq`.
+///
+/// It keeps the entries in insertion order, and `for e in map { .. }` visits them in that order.
+/// Looking up a key takes time proportional to the number of entries.
 //
 // 中身はキーと値の 2 本の `Vec` で、探すのは線形である。
 // TODO: `Hash` を入れたらハッシュ表にする。
@@ -218,12 +267,18 @@ pub struct Map[K, V] {
 }
 
 impl[K: Eq, V] Map[K, V] {
-    // 空の Map を作る。`Vec::new` と同じく、型が文脈から決まる場所でだけ使える。
+    /// 空の `Map` を作る。`Vec::new` と同じく、型が文脈から決まる場所でだけ使える
+    /// (`let m: Map[String, Int] = Map::new();`)。
+    ///
+    /// Makes an empty `Map`. Like `Vec::new`, it can only be used where the type is known
+    /// from the context (`let m: Map[String, Int] = Map::new();`).
     pub fn new() -> Self {
         Self { keys = Vec::new(), values = Vec::new() }
     }
 
-    // `key` の値を `value` にする。既にあれば置き換える。
+    /// `key` の値を `value` にする。`key` が既にあれば値を置き換える。
+    ///
+    /// Sets the value of `key` to `value`, replacing the value if `key` is already present.
     pub fn insert(self, key: K, value: V) {
         match self.index_of(key, 0) {
             Some(i) => { self.values.set(i, value); },
@@ -234,6 +289,9 @@ impl[K: Eq, V] Map[K, V] {
         }
     }
 
+    /// `key` の値を返す。無ければ `None` を返す。
+    ///
+    /// Returns the value of `key`, or `None` if it is not present.
     pub fn get(self, key: K) -> Option[V] {
         match self.index_of(key, 0) {
             Some(i) => self.values.get(i),
@@ -241,19 +299,25 @@ impl[K: Eq, V] Map[K, V] {
         }
     }
 
+    /// `key` があれば `TRUE` を返す。
+    ///
+    /// Returns `TRUE` if `key` is present.
     pub fn has(self, key: K) -> Bool {
         self.index_of(key, 0).is_some()
     }
 
+    /// キーと値の組の数を返す。
+    ///
+    /// Returns the number of entries.
     pub fn len(self) -> Uint {
         self.keys.len()
     }
 
-    // `i` 番目 (入れた順) のキーと値。`i < len()` であること。
+    /// `i` 番目 (入れた順) のキーと値。`i < len()` であること。
     pub(package) fn key_at(self, i: Uint) -> K { self.keys.get(i).unwrap() }
     pub(package) fn value_at(self, i: Uint) -> V { self.values.get(i).unwrap() }
 
-    // `key` が何番目か (`from` 番目から探す)。
+    /// `key` が何番目か (`from` 番目から探す)。
     fn index_of(self, key: K, from: Uint) -> Option[Uint] {
         match self.keys.get(from) {
             Some(k) => {
@@ -268,20 +332,29 @@ impl[K: Eq, V] Map[K, V] {
     }
 }
 
-// `for e in map { .. }` で、キーと値の組を入れた順に回す。
-// 回している途中で `map` に足した組も回る (`Vec` と同じ)。
-//
-// Iterates over the entries of a `Map` in insertion order.
+/// `Map` のキーと値の組を入れた順に返すイテレータ。`for e in map { .. }` が使う。
+///
+/// 回している途中で `map` に足した組も回る (`Vec` と同じ)。
+///
+/// An iterator over the entries of a `Map`, in insertion order. Used by `for e in map { .. }`.
+///
+/// Entries added to `map` during the loop are also visited (as with `Vec`).
 pub struct MapIterator[K, V] {
     map: Map[K, V],
     index: Uint,
 }
 
-// `Map` を回したときの要素 (キーと値の組)。
-//
-// An entry of a `Map`, yielded by `MapIterator`.
+/// `Map` を回したときの要素 (キーと値の組)。
+///
+/// An entry of a `Map`, yielded by `MapIterator`.
 pub struct MapIteratorItem[K, V] {
+    /// キー。
+    ///
+    /// The key.
     pub key: K,
+    /// 値。
+    ///
+    /// The value.
     pub value: V,
 }
 

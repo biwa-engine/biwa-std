@@ -11,32 +11,40 @@ import package::game::ui::UiId;
 import package::game::ui::UiRegistry;
 import package::game::runtime;
 
-// 子を重ねる Element (`docs/ui-api.md` の `Layers`)。
-//
-// 子はそれぞれ Layers の親の中にいるのと同じように配置され、x / y 方向には
-// 互いに干渉しない。前後は渡した順で決まり、**後に渡したものほど上**になる
-// (`Layers::new(下, 上)`)。背景の Canvas の上にメッセージ枠を重ねる、
-// といった用途に使う。
+/// 子を重ねる要素。
+///
+/// 子はそれぞれ Layers の親の中にいるのと同じように配置され、x / y 方向には互いに干渉しない。前後は渡した順で決まり、
+/// **後に渡したものほど上**になる (`Layers::new(下, 上)`)。背景の Canvas の上に MessageArea を重ねる、といった用途に使う。
+///
+/// An element that stacks its children.
+///
+/// Each child is laid out as if it were directly in the parent of the Layers, without affecting the others in x / y.
+/// The order follows the arguments, **later ones on top** (`Layers::new(bottom, top)`). Used, for example, to put a
+/// MessageArea over the background Canvas.
 pub struct Layers {
     children: Vec[UiElement],
     id: Option[String],
 }
 
 impl Layers {
-    // 先頭が一番下のレイヤーになる。
+    /// 子を重ねる Layers を作る。先頭が一番下になる。
+    ///
+    /// Makes Layers stacking `children`. The first one is at the bottom.
     pub fn new(children: UiElement...) -> Self {
         Self { children = Vec::vec(children...), id = None }
     }
 
     // 一番上にレイヤーを 1 枚足す。
 
-    // すべての Element が持てる任意の識別子。
+    /// 要素に id を付ける。`WindowHandle::get_element_by_id` で引いたり、イベントで押された要素を見分けたりするのに使う。
+    ///
+    /// Gives the element an id, used to look it up with `WindowHandle::get_element_by_id` and to tell which element received an event.
     pub fn id(self, value: String) -> Self {
         self.id = Some(value);
         self
     }
 
-    // 木を辿って syscall を発行する。子は下のレイヤーから順に積む。
+    /// 木を辿って syscall を発行する。子は下のレイヤーから順に積む。
     pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
         let id = runtime::ui::ui_create(self.into());
         apply_id(id, self.id);

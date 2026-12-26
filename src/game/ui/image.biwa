@@ -22,13 +22,15 @@ import package::game::ui::UiRegistry;
 import package::game::ui::UiProperty;
 import package::game::runtime;
 
-// 画像を表示する Element。子は持てない。
 //
 // std 上の型名は `UiImage` である。`struct Image` は
 // `std::game::image::Image` (canvas に置く画像) が既に使っているため、
 // 同じファイルは元より、同じスコープに両方 import すると名前が衝突する
 // (Biwa には import のエイリアスが無い)。エンジン側の kind 番号には
 // 影響しない、std 側だけの命名判断である。
+/// 画像を表示する要素。子は持てない。
+///
+/// An element that shows an image. It cannot have children.
 pub struct UiImage {
     path: String,
     id: Option[String],
@@ -46,7 +48,9 @@ pub struct UiImage {
 }
 
 impl UiImage {
-    // `path` はパッケージの `assets/` を基準とした相対パス。
+    /// `path` の画像を表示する UiImage を作る。`path` はパッケージの `assets/` からの相対パス。
+    ///
+    /// Makes a UiImage showing the image at `path`, relative to the package's `assets/`.
     pub fn new(path: String) -> Self {
         Self {
             path = path,
@@ -65,93 +69,159 @@ impl UiImage {
         }
     }
 
-    // すべての Element が持てる任意の識別子。
+    /// 要素に id を付ける。`WindowHandle::get_element_by_id` で引いたり、イベントで押された要素を見分けたりするのに使う。
+    ///
+    /// Gives the element an id, used to look it up with `WindowHandle::get_element_by_id` and to tell which element received an event.
     pub fn id(self, value: String) -> Self {
         self.id = Some(value);
         self
     }
 
+    /// 幅。省くと中身に合わせる。
+    ///
+    /// The width. If omitted, it fits the contents.
     pub fn width(self, value: UiSize) -> Self {
         self.width = Some(value);
         self
     }
 
+    /// 高さ。省くと中身に合わせる。
+    ///
+    /// The height. If omitted, it fits the contents.
     pub fn height(self, value: UiSize) -> Self {
         self.height = Some(value);
         self
     }
 
+    /// 左の外側の余白 (CSS の margin)。
+    ///
+    /// The outer space on the left (CSS margin).
     pub fn margin_left(self, value: UiSize) -> Self {
         self.margin_left = Some(value);
         self
     }
 
+    /// 右の外側の余白 (CSS の margin)。
+    ///
+    /// The outer space on the right (CSS margin).
     pub fn margin_right(self, value: UiSize) -> Self {
         self.margin_right = Some(value);
         self
     }
 
+    /// 上の外側の余白 (CSS の margin)。
+    ///
+    /// The outer space on the top (CSS margin).
     pub fn margin_top(self, value: UiSize) -> Self {
         self.margin_top = Some(value);
         self
     }
 
+    /// 下の外側の余白 (CSS の margin)。
+    ///
+    /// The outer space on the bottom (CSS margin).
     pub fn margin_bottom(self, value: UiSize) -> Self {
         self.margin_bottom = Some(value);
         self
     }
 
+    /// 左の内側の余白 (CSS の padding)。枠線と中身の間を空ける。
+    ///
+    /// The inner space on the left (CSS padding), between the border and the contents.
     pub fn padding_left(self, value: UiSize) -> Self {
         self.padding_left = Some(value);
         self
     }
 
+    /// 右の内側の余白 (CSS の padding)。枠線と中身の間を空ける。
+    ///
+    /// The inner space on the right (CSS padding), between the border and the contents.
     pub fn padding_right(self, value: UiSize) -> Self {
         self.padding_right = Some(value);
         self
     }
 
+    /// 上の内側の余白 (CSS の padding)。枠線と中身の間を空ける。
+    ///
+    /// The inner space on the top (CSS padding), between the border and the contents.
     pub fn padding_top(self, value: UiSize) -> Self {
         self.padding_top = Some(value);
         self
     }
 
+    /// 下の内側の余白 (CSS の padding)。枠線と中身の間を空ける。
+    ///
+    /// The inner space on the bottom (CSS padding), between the border and the contents.
     pub fn padding_bottom(self, value: UiSize) -> Self {
         self.padding_bottom = Some(value);
         self
     }
 
-    // 枠線 (四辺とも、実線)。太さは箱の外側に足す。percent は使えない (0 になる)。
+    /// 枠線の太さ (四辺とも実線)。太さは箱の外側に足す。`percent` は使えない (0 になる)。
+    ///
+    /// The border width (solid, on all four sides), added outside the box. `percent` cannot be used (it becomes 0).
     pub fn border_width(self, value: UiSize) -> Self { self.extra.border_width = Some(value); self }
-    // 枠線の色。省くと文字の色。
+    /// 枠線の色。省くと文字の色。
+    ///
+    /// The border color. If omitted, the text color.
     pub fn border_color(self, value: Color) -> Self { self.extra.border_color = Some(value); self }
-    // 角丸の半径。percent は使えない (0 になる)。
+    /// すべての角の角丸の半径。`percent` は使えない (0 になる)。
+    ///
+    /// The radius of all rounded corners. `percent` cannot be used (it becomes 0).
     pub fn corner_radius(self, value: UiSize) -> Self { self.extra.corner_radius = Some(value); self }
-    // 角ごとの角丸の半径 (`corner_radius` より勝つ)。
+    /// 左上の角の角丸の半径。`corner_radius` より勝つ。
+    ///
+    /// The radius of the top-left corner. Takes precedence over `corner_radius`.
     pub fn corner_radius_top_left(self, value: UiSize) -> Self { self.extra.corner_radius_top_left = Some(value); self }
+    /// 右上の角の角丸の半径。`corner_radius` より勝つ。
+    ///
+    /// The radius of the top-right corner. Takes precedence over `corner_radius`.
     pub fn corner_radius_top_right(self, value: UiSize) -> Self { self.extra.corner_radius_top_right = Some(value); self }
+    /// 右下の角の角丸の半径。`corner_radius` より勝つ。
+    ///
+    /// The radius of the bottom-right corner. Takes precedence over `corner_radius`.
     pub fn corner_radius_bottom_right(self, value: UiSize) -> Self { self.extra.corner_radius_bottom_right = Some(value); self }
+    /// 左下の角の角丸の半径。`corner_radius` より勝つ。
+    ///
+    /// The radius of the bottom-left corner. Takes precedence over `corner_radius`.
     pub fn corner_radius_bottom_left(self, value: UiSize) -> Self { self.extra.corner_radius_bottom_left = Some(value); self }
 
-    // 木を辿って syscall を発行する。子を持てない。
-    // 不透明度 (0〜1。既定は 1)。子も含めて薄くする。
+    /// 不透明度 (0〜1。既定は 1)。子も含めて薄くする。
+    ///
+    /// The opacity (0 to 1; 1 by default). Fades the children too.
     pub fn opacity(self, value: Float) -> Self { self.extra.opacity = Some(value); self }
-    // 描く大きさの倍率 (既定は 1)。中央を中心に、子も含めて拡大する。レイアウト (場所・大きさ) は変えない。
+    /// 描く大きさの倍率 (既定は 1)。中央を中心に、子も含めて拡大する。レイアウト (場所・大きさ) は変えない。
+    ///
+    /// The drawing scale (1 by default). Scales around the center, children included, without changing the layout (position and size).
     pub fn scale(self, value: Float) -> Self { self.extra.scale = Some(value); self }
-    // 状態 `states` (すべて付いているとき) の値。状態を 1 つも渡さなければ、ふつうの状態の値になる。
-    //
-    // ```biwa
-    // .style(UiStyle::new().background_color(light), UiState::Hover)
-    // .style(UiStyle::new().background_color(blue), UiState::Checked, UiState::Hover)
-    // ```
+    /// 状態 `states` (すべて付いているとき) の見た目を設定する。状態を 1 つも渡さなければ、ふつうの状態の見た目になる。
+    ///
+    /// ```biwa
+    /// .style(UiStyle::new().background_color(light), UiState::Hover)
+    /// .style(UiStyle::new().background_color(blue), UiState::Checked, UiState::Hover)
+    /// ```
+    ///
+    /// Sets the look in the states `states` (when all of them apply). With no states, it sets the look in the normal state.
+    ///
+    /// ```biwa
+    /// .style(UiStyle::new().background_color(light), UiState::Hover)
+    /// .style(UiStyle::new().background_color(blue), UiState::Checked, UiState::Hover)
+    /// ```
     pub fn style(self, style: UiStyle, states: UiState...) -> Self { self.extra.add_style(style, Vec::vec(states...)); self }
-    // 状態 `states` へ移るときの遷移。状態を 1 つも渡さなければ、ふつうの状態へ戻るときの遷移になる。
+    /// 状態 `states` へ移るときの遷移を設定する。状態を 1 つも渡さなければ、ふつうの状態へ戻るときの遷移になる。
+    ///
+    /// Sets the transition used when entering the states `states`. With no states, it is the transition used when returning to the normal state.
     pub fn transition(self, t: UiTransition, states: UiState...) -> Self { self.extra.add_transition(t, Vec::vec(states...)); self }
-    // ポインタが乗った (値が TRUE)・離れた (FALSE) ときに呼ぶ。子に乗っていても乗っていると数える。
+    /// ポインタが乗った (値が `TRUE`)・離れた (`FALSE`) ときに呼ぶ関数。子に乗っていても乗っていると数える。
+    ///
+    /// The function called when the pointer enters (value `TRUE`) or leaves (`FALSE`). Being over a child counts as being over it.
     pub fn on_hover(self, f: fn(WindowHandle, UiEvent[Bool])) -> Self { self.extra.on_hover = Some(f); self }
-    // 押せなくする (`UiState::Disabled`)。押しても何も起こらず、hover・focus も付かない。
+    /// 押せなくする (`UiState::Disabled`)。押しても何も起こらず、hover・focus も付かない。
+    ///
+    /// Makes it disabled (`UiState::Disabled`): clicking does nothing, and it gets neither hover nor focus.
     pub fn disabled(self, value: Bool) -> Self { self.extra.disabled = value; self }
 
+    /// 木を辿って syscall を発行する。子を持てない。
     pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
         let id = runtime::ui::ui_create(self.into());
         apply_id(id, self.id);

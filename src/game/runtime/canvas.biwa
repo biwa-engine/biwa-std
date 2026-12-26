@@ -1,12 +1,12 @@
-// ---- Canvas SubSystem (ABI 12) ----
-//
-// 座標は canvas の中央 (グループの中ではグループの位置) が原点で、x は右が正、y は**上が正**である。
-// 座標と大きさの単位は canvas の範囲が -50.0 から 50.0 になるもので (`std::game::canvas`)、syscall には f32 で渡す。
-// theta (度) も alpha (0-255) も f32 で渡す。
-// エンジンとの取り決め (番号・値の詰め方) を知っているのはこのモジュールだけである。
-// 番号の一覧はネイティブの `crates/core/src/canvas.rs`・`expr.rs`・`animation.rs` と、
-// Web の `src/engine/canvas/CanvasObjects.ts`・`expr.ts`・`Animations.ts` にある。
-// 設計は `docs/media-object-model.md` を参照。
+//! ---- Canvas SubSystem (ABI 12) ----
+//!
+//! 座標は canvas の中央 (グループの中ではグループの位置) が原点で、x は右が正、y は**上が正**である。
+//! 座標と大きさの単位は canvas の範囲が -50.0 から 50.0 になるもので (`std::game::canvas`)、syscall には f32 で渡す。
+//! theta (度) も alpha (0-255) も f32 で渡す。
+//! エンジンとの取り決め (番号・値の詰め方) を知っているのはこのモジュールだけである。
+//! 番号の一覧はネイティブの `crates/core/src/canvas.rs`・`expr.rs`・`animation.rs` と、
+//! Web の `src/engine/canvas/CanvasObjects.ts`・`expr.ts`・`Animations.ts` にある。
+//! 設計は `docs/media-object-model.md` を参照。
 
 import package::option::Option;
 import package::option::Option::Some;
@@ -45,14 +45,14 @@ import package::time::Duration;
 
 // ---- オブジェクト ----
 
-// 画像を canvas に置き、その id を返す。
-//
-// `canvas_ui_id` は出力先の UI Element `Canvas`。`parent` はグループの id で、0 なら canvas の直下。`z_index` は同じ親の中での前後 (大きいほど手前)。
-// `path` はパッケージの `assets/` を基準とした相対パスである。
-// `w` / `h` が負なら「指定しない」。片方だけ正なら、画像の縦横比を保つように
-// (canvas の縦横比も考えて) エンジンがもう片方を決める。両方負なら画像の元の大きさ (px)。
-//
-// 読み込みは非同期だが、この呼び出しは待たない。読み込みに失敗しても id は返る (ゲーム側にできることが無いため)。
+/// 画像を canvas に置き、その id を返す。
+///
+/// `canvas_ui_id` は出力先の UI Element `Canvas`。`parent` はグループの id で、0 なら canvas の直下。`z_index` は同じ親の中での前後 (大きいほど手前)。
+/// `path` はパッケージの `assets/` を基準とした相対パスである。
+/// `w` / `h` が負なら「指定しない」。片方だけ正なら、画像の縦横比を保つように
+/// (canvas の縦横比も考えて) エンジンがもう片方を決める。両方負なら画像の元の大きさ (px)。
+///
+/// 読み込みは非同期だが、この呼び出しは待たない。読み込みに失敗しても id は返る (ゲーム側にできることが無いため)。
 [[native(arch="wasm")]]
 fn sys_canvas_object_create(
     canvas_ui_id: Uint, path_ptr: Uint, path_len: Uint, parent: Uint, z_index: Int,
@@ -77,7 +77,7 @@ fn alpha_value(alpha: Alpha) -> Float {
     raw as Float
 }
 
-// 親のグループの id。0 なら canvas の直下。
+/// 親のグループの id。0 なら canvas の直下。
 fn parent_raw(parent: Option[CanvasObjectId]) -> Uint {
     match parent {
         Some(id) => id.as_raw(),
@@ -96,7 +96,7 @@ pub(package) fn canvas_object_create(
     CanvasObjectId::new(id)
 }
 
-// 単色の面を置く。`rgb` は 0xRRGGBB。
+/// 単色の面を置く。`rgb` は 0xRRGGBB。
 [[native(arch="wasm")]]
 fn sys_canvas_color_create(
     canvas_ui_id: Uint, parent: Uint, z_index: Int,
@@ -115,7 +115,7 @@ fn sys_canvas_color_create(
     call $sys_canvas_color_create
 }}
 
-// 色の不透明度は面の不透明度 (`alpha`) に掛ける。
+/// 色の不透明度は面の不透明度 (`alpha`) に掛ける。
 pub(package) fn canvas_color_create(
     canvas: CanvasHandle, parent: Option[CanvasObjectId], color: Color, z_index: ZIndex, x: Cx, y: Cy, w: Cw, h: Ch, alpha: Alpha,
 ) -> CanvasObjectId {
@@ -125,7 +125,7 @@ pub(package) fn canvas_color_create(
         canvas.ui_id().as_raw(), parent_raw(parent), z_index.as_raw(), x.into(), y.into(), w.into(), h.into(), a, 0.0, rgb))
 }
 
-// グループ (オブジェクトの入れ物) を置く。
+/// グループ (オブジェクトの入れ物) を置く。
 [[native(arch="wasm")]]
 fn sys_canvas_group_create(
     canvas_ui_id: Uint, parent: Uint, z_index: Int, x: Float, y: Float, alpha: Float, theta: Float,
@@ -162,9 +162,9 @@ pub(package) fn canvas_object_set_blend(id: CanvasObjectId, blend: Blend) {
     sys_canvas_object_set_blend(id.as_raw(), raw);
 }
 
-// `after` ミリ秒後にオブジェクトを消す (グループなら中身ごと)。
-//
-// 完全に透明にしただけでは資源は解放されない。消えるアニメーションを出したあとは、その終わりに合わせてこれを呼ぶ。
+/// `after` ミリ秒後にオブジェクトを消す (グループなら中身ごと)。
+///
+/// 完全に透明にしただけでは資源は解放されない。消えるアニメーションを出したあとは、その終わりに合わせてこれを呼ぶ。
 [[native(arch="wasm")]]
 fn sys_canvas_object_delete(id: Uint, after: Uint) {{
     local.get 0
@@ -176,8 +176,8 @@ pub(package) fn canvas_object_delete(id: CanvasObjectId, after: Duration) {
     sys_canvas_object_delete(id.as_raw(), after.as_ms());
 }
 
-// 出力先の Canvas のオブジェクトをすべて今すぐ消す (scene の切れ目で std が呼ぶ)。
-// 転換のために写し取った画面は残る (消した後の canvas が転換の後の画面になる)。
+/// 出力先の Canvas のオブジェクトをすべて今すぐ消す (scene の切れ目で std が呼ぶ)。
+/// 転換のために写し取った画面は残る (消した後の canvas が転換の後の画面になる)。
 [[native(arch="wasm")]]
 fn sys_canvas_clear(canvas_ui_id: Uint) {{
     local.get 0
@@ -190,8 +190,8 @@ pub(package) fn canvas_clear(canvas: UiId) {
 
 // ---- アニメーション ----
 
-// 式をアニメーションにしてオブジェクトのパラメータに積み、ハンドルを返す (次の発火で始まる)。式はここで使い切る。
-// `duration` が負ならずっと続く。`flags`: 1 は発火したときに、2 は始まったときに、そのパラメータで走っているものを止める。
+/// 式をアニメーションにしてオブジェクトのパラメータに積み、ハンドルを返す (次の発火で始まる)。式はここで使い切る。
+/// `duration` が負ならずっと続く。`flags`: 1 は発火したときに、2 は始まったときに、そのパラメータで走っているものを止める。
 [[native(arch="wasm")]]
 fn sys_canvas_animation_attach(
     id: Uint, param: Uint, composite: Uint, expr: Uint, after: Uint, duration: Int, flags: Uint,
@@ -206,7 +206,7 @@ fn sys_canvas_animation_attach(
     call $sys_canvas_animation_attach
 }}
 
-// アニメーションをすぐ止める。
+/// アニメーションをすぐ止める。
 [[native(arch="wasm")]]
 fn sys_canvas_animation_detach(handle: Uint) {{
     local.get 0
@@ -253,7 +253,7 @@ fn attach_raw(id: CanvasObjectId, param: CanvasParam, composite: Composite, expr
     CanvasAnimationId::new(sys_canvas_animation_attach(id.as_raw(), param.as_raw(), composite.as_raw(), e, after.as_ms(), duration, flags))
 }
 
-// アニメーションを積み、ハンドルを返す。`clear` なら、発火したときにそのパラメータで走っているものを止める。
+/// アニメーションを積み、ハンドルを返す。`clear` なら、発火したときにそのパラメータで走っているものを止める。
 pub(package) fn canvas_animation_attach(id: CanvasObjectId, animation: CanvasAnimation, clear: Bool) -> CanvasAnimationId {
     let flags: Uint = 0;
     if clear { flags = clear_on_fire(); }
@@ -320,7 +320,7 @@ fn add_transition_as[V, D](
     }
 }
 
-// 周期系が続く時間 (`loop_end` は発火からの時刻なので、遅れの 0 から測る)。
+/// 周期系が続く時間 (`loop_end` は発火からの時刻なので、遅れの 0 から測る)。
 fn lasting_of[V, D](transition: Transition[V, D]) -> Lasting {
     match transition.loop_end(Duration::ms(0)) {
         Some(until) => Lasting::For(until),
@@ -354,14 +354,14 @@ pub(package) fn canvas_object_add_theta_transition(id: CanvasObjectId, transitio
 
 // ---- 転換 ----
 
-// 今の canvas を写し取り、転換が終わるまで写しを描く。すでに写し取っていれば何もしない。
+/// 今の canvas を写し取り、転換が終わるまで写しを描く。すでに写し取っていれば何もしない。
 [[native(arch="wasm")]]
 fn sys_canvas_transition_freeze(canvas_ui_id: Uint) {{
     local.get 0
     call $sys_canvas_transition_freeze
 }}
 
-// 次の発火で始める転換。kind: 0 クロスフェード・1 ワイプ (param は向き)・2 ルール画像 (param はぼかし)。
+/// 次の発火で始める転換。kind: 0 クロスフェード・1 ワイプ (param は向き)・2 ルール画像 (param はぼかし)。
 [[native(arch="wasm")]]
 fn sys_canvas_transition_add(canvas_ui_id: Uint, kind: Uint, rule_ptr: Uint, rule_len: Uint, param: Float, duration: Uint) {{
     local.get 0

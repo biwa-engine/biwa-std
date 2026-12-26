@@ -1,5 +1,7 @@
-// イベント (`docs/events.md`)。
-//
+//! エンジンから届くイベント (プレイヤーの入力とエンジンの知らせ)。ふつうは std が受け取って処理する。
+//!
+//! Events from the engine (player input and engine notifications). Normally std receives and handles them.
+
 // std は `game::runtime::timeline` の `timeline_wait_event` でこれを受け取り、意味 (`game::input::KeyBindings`) と突き合わせる。
 
 import package::game::canvas::Cx;
@@ -8,29 +10,138 @@ import package::game::input::InputKey;
 import package::game::input::MouseButton;
 import package::game::input::ClickTarget;
 
-// 1 つのイベント。プレイヤーの入力 (キー・ホイール・クリック) と、エンジンの知らせ (文字送り・演出の終わり)、時間切れ。
+/// 1 つのイベント。プレイヤーの入力 (キー・ホイール・クリック) と、エンジンの知らせ (文字送り・演出の終わり)、時間切れ。
+///
+/// One event: player input (keys, wheel, clicks), engine notifications (text reveal, end of presentations) or a timeout.
 pub enum Event {
-    // キーが押された。`repeat` は押し続けたことによる繰り返し。
-    KeyDown { key: InputKey, repeat: Bool },
-    KeyUp { key: InputKey },
-    // ホイール (ノッチ数。下・右が正)。
-    Wheel { dy: Int, dx: Int },
-    // マウスのボタン。`target` は当たったもの (一番深く、そのうち一番手前の、見えている UI Element)。
-    // (`x`, `y`) はその要素の中の座標 (中央が原点、-50〜50、y は上が正)。Canvas に当たれば Canvas の座標になる。
-    // 離したときの `target` は、押したときに当たったもの (ボタンを押している間はその要素をつかむ)。
-    ClickDown { button: MouseButton, target: ClickTarget, x: Cx, y: Cy },
-    ClickUp { button: MouseButton, target: ClickTarget, x: Cx, y: Cy },
-    // ボタンを押したままポインタを動かした。`target` は押したときに当たったもの、座標はその要素の中の座標 (外にも出る)。
-    PointerMove { button: MouseButton, target: ClickTarget, x: Cx, y: Cy },
-    // ポインタの下の一番手前の要素が変わった。`target` は新しい要素 (何にも乗っていなければ `Nothing`)。
+    /// キーが押された。`repeat` は押し続けたことによる繰り返し。
+    ///
+    /// A key was pressed. `repeat` means it repeats because the key is held.
+    KeyDown {
+        /// 押されたキー。
+        ///
+        /// The key pressed.
+        key: InputKey,
+        /// 押し続けたことによる繰り返しなら `TRUE`。
+        ///
+        /// `TRUE` if it repeats because the key is held.
+        repeat: Bool,
+    },
+    /// キーが離された。
+    ///
+    /// A key was released.
+    KeyUp {
+        /// 離されたキー。
+        ///
+        /// The key released.
+        key: InputKey,
+    },
+    /// ホイールが回った (ノッチ数。下・右が正)。
+    ///
+    /// The wheel turned (in notches; down and right are positive).
+    Wheel {
+        /// 縦の回転量 (下が正)。
+        ///
+        /// The vertical amount (down is positive).
+        dy: Int,
+        /// 横の回転量 (右が正)。
+        ///
+        /// The horizontal amount (right is positive).
+        dx: Int,
+    },
+    /// マウスのボタンが押された。
+    ///
+    /// `target` は当たったもの (見えている UI の要素のうち、一番深く、そのうち一番手前のもの)。(`x`, `y`) はその要素の中の座標
+    /// (中央が原点、-50〜50、y は上が正)。Canvas に当たれば Canvas の座標になる。
+    ///
+    /// A mouse button was pressed.
+    ///
+    /// `target` is what was hit (among visible UI elements, the deepest, and of those the frontmost). (`x`, `y`) are the coordinates
+    /// within that element (origin at the center, -50 to 50, y growing upward); if it hit the Canvas, they are Canvas coordinates.
+    ClickDown {
+        /// マウスのボタン。
+        ///
+        /// The mouse button.
+        button: MouseButton,
+        /// 当たった要素。
+        ///
+        /// The element hit.
+        target: ClickTarget,
+        /// 要素の中の x 座標 (中央が 0、端が ±50)。
+        ///
+        /// The x coordinate within the element (0 at the center, ±50 at the edges).
+        x: Cx,
+        /// 要素の中の y 座標 (中央が 0、端が ±50。上が正)。
+        ///
+        /// The y coordinate within the element (0 at the center, ±50 at the edges; up is positive).
+        y: Cy,
+    },
+    /// マウスのボタンが離された。`target` は押したときに当たったもの (ボタンを押している間はその要素をつかむ)。座標はその要素の中の座標。
+    ///
+    /// A mouse button was released. `target` is what was hit when it was pressed (the element is held while the button is down). The coordinates are within that element.
+    ClickUp {
+        /// マウスのボタン。
+        ///
+        /// The mouse button.
+        button: MouseButton,
+        /// 当たった要素。
+        ///
+        /// The element hit.
+        target: ClickTarget,
+        /// 要素の中の x 座標 (中央が 0、端が ±50)。
+        ///
+        /// The x coordinate within the element (0 at the center, ±50 at the edges).
+        x: Cx,
+        /// 要素の中の y 座標 (中央が 0、端が ±50。上が正)。
+        ///
+        /// The y coordinate within the element (0 at the center, ±50 at the edges; up is positive).
+        y: Cy,
+    },
+    /// ボタンを押したままポインタを動かした。`target` は押したときに当たったもの、座標はその要素の中の座標 (外にも出る)。
+    ///
+    /// The pointer moved with a button held. `target` is what was hit when the button was pressed; the coordinates are within that element (they may go outside).
+    PointerMove {
+        /// マウスのボタン。
+        ///
+        /// The mouse button.
+        button: MouseButton,
+        /// 当たった要素。
+        ///
+        /// The element hit.
+        target: ClickTarget,
+        /// 要素の中の x 座標 (中央が 0、端が ±50)。
+        ///
+        /// The x coordinate within the element (0 at the center, ±50 at the edges).
+        x: Cx,
+        /// 要素の中の y 座標 (中央が 0、端が ±50。上が正)。
+        ///
+        /// The y coordinate within the element (0 at the center, ±50 at the edges; up is positive).
+        y: Cy,
+    },
+    /// ポインタの下の一番手前の要素が変わった。`target` は新しい要素 (何にも乗っていなければ `Nothing`)。
+    ///
+    /// The frontmost element under the pointer changed. `target` is the new element (`Nothing` if over nothing).
     // UI の `on_hover` は std がこれから呼ぶ。
-    Hover { target: ClickTarget },
-    // ウィンドウを閉じる要求 (デスクトップ版の ×)。ゲームが閉じると決めて `main` から返ると閉じる。
+    Hover {
+        /// ポインタの下の新しい要素。
+        ///
+        /// The new element under the pointer.
+        target: ClickTarget,
+    },
+    /// ウィンドウを閉じる要求 (デスクトップ版の ×)。ゲームが閉じると決めて `main` から返ると閉じる。
+    ///
+    /// A request to close the window (the × of the desktop version). It closes when the game decides to and returns from `main`.
     Close,
-    // 文字送りが終わった。
+    /// 文字送りが終わった。
+    ///
+    /// The text has been fully revealed.
     RevealFinished,
-    // sync 印の演出 (canvas と音) がすべて終わった。
+    /// 物語の進行に結びつけた演出 (Canvas と音) がすべて終わった。
+    ///
+    /// All presentations tied to the story (Canvas and sound) have finished.
     SyncFinished,
-    // 待つ時間が過ぎた。
+    /// 待つ時間が過ぎた。
+    ///
+    /// The waiting time has passed.
     Timeout,
 }

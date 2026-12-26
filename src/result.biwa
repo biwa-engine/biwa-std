@@ -1,13 +1,29 @@
-// Result[V, E] 型
-//
-// enum で表現されており、成功または失敗の結果を表す。
+//! `Result` 型: 成功か失敗のどちらかの結果を表す。
+//!
+//! The `Result` type, for the result of an operation that either succeeds or fails.
+
+/// 成功 (`Ok`) か失敗 (`Err`) のどちらかの結果を表す型。
+///
+/// 成功したときの値が `V`、失敗したときの値 (エラー) が `E` になる。
+///
+/// The result of an operation that either succeeds (`Ok`) or fails (`Err`).
+/// `V` is the value on success and `E` is the error on failure.
 [[serialize]]
 pub enum Result[V, E] {
+    /// 失敗した。エラー `E` を持つ。
+    ///
+    /// Failure, holding the error `E`.
     Err(E),
+    /// 成功した。値 `V` を持つ。
+    ///
+    /// Success, holding the value `V`.
     Ok(V),
 }
 
 impl[V, E] Result[V, E] {
+    /// `Ok` なら `TRUE` を返す。
+    ///
+    /// Returns `TRUE` if this is `Ok`.
     pub fn is_ok(self) -> Bool {
         match self {
             Result::Ok(_) => TRUE,
@@ -15,6 +31,9 @@ impl[V, E] Result[V, E] {
         }
     }
 
+    /// `Err` なら `TRUE` を返す。
+    ///
+    /// Returns `TRUE` if this is `Err`.
     pub fn is_err(self) -> Bool {
         match self {
             Result::Ok(_) => FALSE,
@@ -22,7 +41,9 @@ impl[V, E] Result[V, E] {
         }
     }
 
-    // 中身を取り出す。Err なら失敗する。
+    /// `Ok` の中身を取り出す。`Err` なら panic してゲームを止める。
+    ///
+    /// Returns the value inside `Ok`. Panics and stops the game if this is `Err`.
     pub fn unwrap(self) -> V {
         match self {
             Result::Ok(value) => value,

@@ -1,3 +1,7 @@
+//! 画像ファイルを指す `Image`。
+//!
+//! `Image`, which refers to an image file.
+
 import package::string::String;
 import package::time::Duration;
 import package::game::color::Alpha;
@@ -10,13 +14,21 @@ import package::game::canvas::CanvasObject;
 
 // --- 画像 ------------------------------------------------------------------
 
-// まだエンジン上ではロード/描画されていない画像を表す構造体。
-// 描画したキャンバス上のオブジェクトとしては CanvasObject 構造体で表す。
+/// 画像ファイル。パスを持つだけで、まだ読み込まれても描かれてもいない。
+///
+/// Canvas に置く (`CanvasHandle::show`) と、置いたものは `CanvasObject` になる。
+///
+/// An image file. It only holds a path; it is not loaded or drawn yet.
+///
+/// Putting it on the Canvas (`CanvasHandle::show`) gives a `CanvasObject`.
 pub struct Image {
     path: String,
 }
 
 impl Image {
+    /// `path` の画像を指す `Image` を作る。`path` はパッケージの `assets/` からの相対パス。
+    ///
+    /// Makes an `Image` referring to the image at `path`, relative to the package's `assets/`.
     pub fn new(path: String) -> Self {
         Self { path = path }
     }

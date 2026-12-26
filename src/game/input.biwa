@@ -1,8 +1,34 @@
-// プレイヤーの入力 (`docs/events.md`)。キー・ボタンの種類と、入力と意味の対応 (`KeyBindings`)。
-//
-// ランタイムは入力に意味を付けず、キー・ホイール・クリックをそのまま返す。何をするか (進む・セーブ・文字送りを畳む…) は
-// std が決め、その対応 (`KeyBindings`) は std の既定値 → 開発者の設定 (`DeveloperConfig::with_key_bindings`) →
-// プレイヤーの設定 (`Game::set_key_bindings`) の順に上書きできる。
+//! プレイヤーの入力: キー・マウスのボタンの種類と、入力と操作の対応 (`KeyBindings`)。
+//!
+//! エンジンは入力に意味を付けず、キー・ホイール・クリックをそのまま std に渡す。それで何をするか (進む・既読を飛ばす・オート…) は
+//! std が `KeyBindings` で決める。対応は std の既定 (`KeyBindings::standard()`) → 開発者の設定 (`DeveloperConfig::with_key_bindings`) →
+//! プレイヤーの設定 (`Game::set_key_bindings`) の順に上書きできる。
+//!
+//! 既定の対応は次のとおり。
+//!
+//! - 進む: 左クリック・Enter・Space・テンキーの Enter
+//! - 既読を飛ばす: K
+//! - オートの切り替え: A
+//! - UI の focus を次へ: Tab・↓・→ / 前へ: Shift+Tab・↑・←
+//! - focus のある要素を押す: Enter・Space・テンキーの Enter
+//! - focus を外す: Escape
+//!
+//! Player input: kinds of keys and mouse buttons, and the bindings from inputs to actions (`KeyBindings`).
+//!
+//! The engine attaches no meaning to input and passes keys, wheel and clicks to std as they are. std decides what they do
+//! (advance, skip read text, auto, ..) with `KeyBindings`. The bindings can be overridden in this order: std's defaults
+//! (`KeyBindings::standard()`), the developer's settings (`DeveloperConfig::with_key_bindings`), then the player's settings
+//! (`Game::set_key_bindings`).
+//!
+//! The default bindings are:
+//!
+//! - Advance: left click, Enter, Space, numpad Enter
+//! - Skip read text: K
+//! - Toggle auto: A
+//! - Move UI focus to the next element: Tab, ↓, → / to the previous: Shift+Tab, ↑, ←
+//! - Press the focused element: Enter, Space, numpad Enter
+//! - Remove focus: Escape
+
 //
 // 生の値 (syscall の戻り値) から `game::event::Event` への写しは `game::runtime::timeline` に閉じている。
 
@@ -16,12 +42,33 @@ import package::game::ui::UiId;
 import package::game::event::Event;
 import package::game::runtime;
 
+/// マウスのボタン。
+///
+/// A mouse button.
 pub enum MouseButton {
+    /// 左ボタン。
+    ///
+    /// The left button.
     Left,
+    /// 中ボタン (ホイールを押す)。
+    ///
+    /// The middle button (pressing the wheel).
     Middle,
+    /// 右ボタン。
+    ///
+    /// The right button.
     Right,
+    /// 戻るボタン。
+    ///
+    /// The back button.
     Back,
+    /// 進むボタン。
+    ///
+    /// The forward button.
     Forward,
+    /// 上のどれでもないボタン (ボタンの番号)。
+    ///
+    /// Any other button (the button number).
     Other(Uint),
 }
 
@@ -54,41 +101,85 @@ impl MouseButton {
     }
 }
 
-// クリックで当たったもの。
+/// クリックで当たったもの。
+///
+/// What a click hit.
 pub enum ClickTarget {
+    /// 何にも当たらなかった。
+    ///
+    /// Nothing was hit.
     Nothing,
+    /// UI の要素。
+    ///
+    /// A UI element.
     Ui(UiId),
-    // canvas のオブジェクト (今は返らない)。
+    /// Canvas の物体 (今は返らない)。
+    ///
+    /// A Canvas object (not returned yet).
     CanvasObject(Uint),
 }
 
-// 修飾キー (Shift・Ctrl・Alt・Meta) の組み合わせ。左右は区別しない。
-//
-// ```biwa
-// Trigger::KeyWith(InputKey::Tab, Modifiers::none().shift())
-// ```
+/// 修飾キー (Shift・Ctrl・Alt・Meta) の組み合わせ。左右は区別しない。
+///
+/// ```biwa
+/// Trigger::KeyWith(InputKey::Tab, Modifiers::none().shift())
+/// ```
+///
+/// A combination of modifier keys (Shift, Ctrl, Alt, Meta). Left and right are not distinguished.
+///
+/// ```biwa
+/// Trigger::KeyWith(InputKey::Tab, Modifiers::none().shift())
+/// ```
 pub struct Modifiers {
     bits: Uint,
 }
 
 impl Modifiers {
-    // 修飾キーを押していない。
+    /// 修飾キーを押していない。
+    ///
+    /// No modifier keys pressed.
     pub fn none() -> Self { Self { bits = 0 } }
+    /// Shift を加えた組み合わせを返す。
+    ///
+    /// Returns the combination with Shift added.
     pub fn shift(self) -> Self { Self { bits = self.bits | 1 } }
+    /// Ctrl を加えた組み合わせを返す。
+    ///
+    /// Returns the combination with Ctrl added.
     pub fn ctrl(self) -> Self { Self { bits = self.bits | 2 } }
+    /// Alt を加えた組み合わせを返す。
+    ///
+    /// Returns the combination with Alt added.
     pub fn alt(self) -> Self { Self { bits = self.bits | 4 } }
+    /// Meta を加えた組み合わせを返す。
+    ///
+    /// Returns the combination with Meta added.
     pub fn meta(self) -> Self { Self { bits = self.bits | 8 } }
 }
 
-// 入力と意味の対応の 1 つ。
+/// 操作を起こす入力 1 つ。`KeyBindings` の `with_*` に列で渡す。
+///
+/// One input that triggers an action. Pass a list of them to the `with_*` methods of `KeyBindings`.
 pub enum Trigger {
-    // キーを押す (繰り返しは含めない)。修飾キーを押していないときだけ (`KeyWith(key, Modifiers::none())` と同じ)。
+    /// キーを押す (繰り返しは含めない)。修飾キーを押していないときだけ (`KeyWith(key, Modifiers::none())` と同じ)。
+    ///
+    /// Pressing the key (not repeats), only without modifier keys (the same as `KeyWith(key, Modifiers::none())`).
     Key(InputKey),
-    // 修飾キーをちょうどその組み合わせで押しながら、キーを押す (繰り返しは含めない)。
+    /// 修飾キーをちょうどその組み合わせで押しながら、キーを押す (繰り返しは含めない)。
+    ///
+    /// Pressing the key (not repeats) while holding exactly this combination of modifier keys.
     KeyWith(InputKey, Modifiers),
-    // ボタンを押す。
+    /// ボタンを押す。
+    ///
+    /// Pressing the mouse button.
     Click(MouseButton),
+    /// ホイールを上へ回す。
+    ///
+    /// Turning the wheel up.
     WheelUp,
+    /// ホイールを下へ回す。
+    ///
+    /// Turning the wheel down.
     WheelDown,
 }
 
@@ -119,7 +210,7 @@ impl Trigger {
     }
 }
 
-// キーを押した (繰り返しではない) ときで、押されている修飾キーがちょうど `modifiers` か。
+/// キーを押した (繰り返しではない) ときで、押されている修飾キーがちょうど `modifiers` か。
 fn key_matches(input: Event, k: InputKey, modifiers: Uint) -> Bool {
     match input {
         Event::KeyDown { key = key, repeat = repeat } => {
@@ -129,27 +220,33 @@ fn key_matches(input: Event, k: InputKey, modifiers: Uint) -> Bool {
     }
 }
 
-// 入力と意味の対応。それぞれの意味に、それを起こす入力の列を持つ。
-//
-// セーブ・ロード・メニューは割り当てない。それらはゲームが UI の Page で作る (`WindowHandle::load_page`)。
+/// 入力と意味の対応。それぞれの意味に、それを起こす入力の列を持つ。
+///
+/// セーブ・ロード・メニューは割り当てない。それらはゲームが UI の Page で作る (`WindowHandle::load_page`)。
+///
+/// The bindings from inputs to actions. Each action has the list of inputs that trigger it.
+///
+/// Saving, loading and menus are not bound; the game builds them as UI Pages (`WindowHandle::load_page`).
 pub struct KeyBindings {
-    // 進む (文字送りや演出の途中なら、まずそれを畳む)。
+    /// 進む (文字送りや演出の途中なら、まずそれを畳む)。
     advance: Vec[Trigger],
-    // 既読のチェックポイントを飛ばす。
+    /// 既読のチェックポイントを飛ばす。
     skip_read: Vec[Trigger],
-    // オートモードの切り替え。
+    /// オートモードの切り替え。
     auto: Vec[Trigger],
-    // UI の focus を次の要素・前の要素へ移す (木の順。端では反対の端へ回る)。
+    /// UI の focus を次の要素・前の要素へ移す (木の順。端では反対の端へ回る)。
     focus_next: Vec[Trigger],
     focus_prev: Vec[Trigger],
-    // focus のある要素を押す (focus が無ければ、この入力は他の意味 (進むなど) に使われる)。
+    /// focus のある要素を押す (focus が無ければ、この入力は他の意味 (進むなど) に使われる)。
     activate: Vec[Trigger],
-    // focus を外す。
+    /// focus を外す。
     unfocus: Vec[Trigger],
 }
 
 impl KeyBindings {
-    // std の既定。
+    /// std の既定の対応を返す (一覧はモジュールの説明にある)。
+    ///
+    /// Returns std's default bindings (listed in the module documentation).
     pub fn standard() -> Self {
         let advance: Vec[Trigger] = Vec::vec(Trigger::Click(MouseButton::Left));
         advance.push(Trigger::Key(InputKey::Enter));
@@ -175,12 +272,33 @@ impl KeyBindings {
         }
     }
 
+    /// 「進む」を起こす入力を `v` にした対応を返す。文字送りや演出の途中なら、まずそれを終わりまで飛ばす。
+    ///
+    /// Returns the bindings with the inputs for "advance" set to `v`. While text is being revealed or presentations are running, it first skips them to the end.
     pub fn with_advance(self, v: Vec[Trigger]) -> Self { self.advance = v; self }
+    /// 「既読のチェックポイントを飛ばす」を起こす入力を `v` にした対応を返す。
+    ///
+    /// Returns the bindings with the inputs for "skip read checkpoints" set to `v`.
     pub fn with_skip_read(self, v: Vec[Trigger]) -> Self { self.skip_read = v; self }
+    /// 「オートモードの切り替え」を起こす入力を `v` にした対応を返す。
+    ///
+    /// Returns the bindings with the inputs for "toggle auto mode" set to `v`.
     pub fn with_auto(self, v: Vec[Trigger]) -> Self { self.auto = v; self }
+    /// 「UI の focus を次の要素へ移す」を起こす入力を `v` にした対応を返す。木の順に移り、端では反対の端へ回る。
+    ///
+    /// Returns the bindings with the inputs for "move UI focus to the next element" set to `v`. Focus moves in tree order and wraps around at the ends.
     pub fn with_focus_next(self, v: Vec[Trigger]) -> Self { self.focus_next = v; self }
+    /// 「UI の focus を前の要素へ移す」を起こす入力を `v` にした対応を返す。木の順に移り、端では反対の端へ回る。
+    ///
+    /// Returns the bindings with the inputs for "move UI focus to the previous element" set to `v`. Focus moves in tree order and wraps around at the ends.
     pub fn with_focus_prev(self, v: Vec[Trigger]) -> Self { self.focus_prev = v; self }
+    /// 「focus のある要素を押す」を起こす入力を `v` にした対応を返す。focus が無ければ、この入力はほかの操作 (進むなど) に使われる。
+    ///
+    /// Returns the bindings with the inputs for "press the focused element" set to `v`. Without focus, this input is used for other actions (advance, ..).
     pub fn with_activate(self, v: Vec[Trigger]) -> Self { self.activate = v; self }
+    /// 「focus を外す」を起こす入力を `v` にした対応を返す。
+    ///
+    /// Returns the bindings with the inputs for "remove focus" set to `v`.
     pub fn with_unfocus(self, v: Vec[Trigger]) -> Self { self.unfocus = v; self }
 
     pub(package) fn is_advance(self, i: Event) -> Bool { any(self.advance, i) }
@@ -202,7 +320,7 @@ fn any(triggers: Vec[Trigger], input: Event) -> Bool {
     hit
 }
 
-// 数字のキー (1〜9。テンキーも) なら、その数。選択肢を直接選ぶのに使う。
+/// 数字のキー (1〜9。テンキーも) なら、その数。選択肢を直接選ぶのに使う。
 pub(package) fn digit(input: Event) -> Option[Uint] {
     match input {
         Event::KeyDown { key = key, repeat = repeat } => {
@@ -221,8 +339,14 @@ pub(package) fn digit(input: Event) -> Option[Uint] {
     }
 }
 
-// 配列によらない物理的なキー。番号は USB HID の Keyboard/Keypad Usage ID (W3C の `KeyboardEvent.code` と対応する)。
-// 文字の入力 (配列・IME に依る) ではない。名前の入力などは、後で足す文字入力のイベントで扱う。
+/// キーボードの物理的なキー (配列によらない)。名前は W3C の `KeyboardEvent.code` と同じで、番号は USB HID の Usage ID。
+///
+/// 文字の入力 (配列・IME に依るもの) ではない。
+///
+/// A physical key of the keyboard (independent of the layout). The names are those of W3C `KeyboardEvent.code`, and the
+/// numbers are USB HID Usage IDs.
+///
+/// It is not character input (which depends on the layout and the IME).
 pub enum InputKey {
     A,
     B,
@@ -250,6 +374,9 @@ pub enum InputKey {
     X,
     Y,
     Z,
+    /// 上の段の数字のキー (`Num0`〜`Num9`)。テンキーは `Numpad0`〜`Numpad9`。
+    ///
+    /// A digit key on the top row (`Num0` to `Num9`). The numpad has `Numpad0` to `Numpad9`.
     Num1,
     Num2,
     Num3,
@@ -271,7 +398,13 @@ pub enum InputKey {
     BracketRight,
     Backslash,
     Semicolon,
+    /// `'` のキー。
+    ///
+    /// The `'` key.
     Quote,
+    /// `` ` `` のキー。
+    ///
+    /// The `` ` `` key.
     Backquote,
     Comma,
     Period,
@@ -319,29 +452,66 @@ pub enum InputKey {
     Numpad9,
     Numpad0,
     NumpadDecimal,
+    /// ISO 配列の、左 Shift の右のキー。
+    ///
+    /// The key to the right of the left Shift on ISO layouts.
     IntlBackslash,
+    /// コンテキストメニューのキー。
+    ///
+    /// The context menu key.
     ContextMenu,
+    /// 日本語配列の「ろ」(\_) のキー。
+    ///
+    /// The "ro" (\_) key on Japanese layouts.
     IntlRo,
+    /// 日本語配列の「カタカナ/ひらがな」のキー。
+    ///
+    /// The Katakana/Hiragana key on Japanese layouts.
     KanaMode,
+    /// 日本語配列の「¥」のキー。
+    ///
+    /// The "¥" key on Japanese layouts.
     IntlYen,
+    /// 日本語配列の「変換」のキー。
+    ///
+    /// The Henkan (convert) key on Japanese layouts.
     Convert,
+    /// 日本語配列の「無変換」のキー。
+    ///
+    /// The Muhenkan (non-convert) key on Japanese layouts.
     NonConvert,
+    /// 韓国語配列の「한/영」・Mac の「かな」のキー。
+    ///
+    /// The Han/Yeong key on Korean layouts, or the Kana key on Macs.
     Lang1,
+    /// 韓国語配列の「한자」・Mac の「英数」のキー。
+    ///
+    /// The Hanja key on Korean layouts, or the Eisu key on Macs.
     Lang2,
     ControlLeft,
     ShiftLeft,
     AltLeft,
+    /// 左の Meta キー (Windows キー・Command キー)。
+    ///
+    /// The left Meta key (the Windows key, the Command key).
     MetaLeft,
     ControlRight,
     ShiftRight,
     AltRight,
+    /// 右の Meta キー (Windows キー・Command キー)。
+    ///
+    /// The right Meta key (the Windows key, the Command key).
     MetaRight,
-    // 一覧に無いキー (HID の番号)。
+    /// 一覧に無いキー (HID の番号)。
+    ///
+    /// A key not in the list (its HID number).
     Other(Uint),
 }
 
 impl InputKey {
-    // USB HID の Usage ID。
+    /// USB HID の Usage ID。
+    ///
+    /// Returns the USB HID Usage ID.
     pub fn hid(self) -> Uint {
         match self {
             InputKey::A => 4,
@@ -460,7 +630,9 @@ impl InputKey {
         }
     }
 
-    // USB HID の Usage ID から。一覧に無ければ `Other`。
+    /// USB HID の Usage ID から。一覧に無ければ `Other`。
+    ///
+    /// From a USB HID Usage ID. `Other` if it is not in the list.
     pub fn from_hid(hid: Uint) -> Self {
         let all = InputKey::all();
         let i = 0;
@@ -475,7 +647,7 @@ impl InputKey {
         }
     }
 
-    // 一覧のすべてのキー。
+    /// 一覧のすべてのキー。
     fn all() -> Vec[InputKey] {
         Vec::vec(
             InputKey::A,
@@ -593,5 +765,8 @@ impl InputKey {
         )
     }
 
+    /// `self` と `other` が同じキーなら `TRUE` を返す。
+    ///
+    /// Returns `TRUE` if `self` and `other` are the same key.
     pub fn is(self, other: InputKey) -> Bool { self.hid() == other.hid() }
 }

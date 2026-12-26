@@ -1,7 +1,16 @@
-// std は標準ライブラリ
-// - 言語のコア機能と、
-// - ノベルゲーム実装のためのAPI (game module)
-// の両方を提供する
+//! Biwa の標準ライブラリ。
+//!
+//! 言語のコアになる型と trait (`Option`、`Result`、`String`、`Vec`、イテレータ、
+//! 書式化など) と、ノベルゲームを作るための API (`game` モジュール) の両方を提供する。
+//! どのパッケージも `std` を依存に持ち、`std::option::Option` のように
+//! パスで参照するか、`import` して使う。
+//!
+//! The Biwa standard library.
+//!
+//! It provides both the core types and traits of the language (`Option`, `Result`,
+//! `String`, `Vec`, iterators, formatting and so on) and the APIs for making visual
+//! novel games (the `game` module). Every package depends on `std`; refer to its items
+//! by path, such as `std::option::Option`, or `import` them.
 
 pub(package) mod bytes;
 pub mod collections;

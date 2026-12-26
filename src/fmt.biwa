@@ -1,25 +1,63 @@
-// 書式化 (`Display` / `Formatter` / `format`)。
-//
-// ```biwa
-// import std::fmt::format;
-//
-// format("x = {}, y = {}", 1, 2.5);   // "x = 1, y = 2.5"
-// format("{{}}");                     // "{}"
-// ```
-//
-// 自分の型は `Display` を実装すると `format` に渡せる。
-//
-// ```biwa
-// impl Point: Display {
-//   fn fmt(self, f: Formatter) {
-//     f.write_fmt("({}, {})", self.x, self.y);
-//   }
-// }
-// ```
-//
-// 規則は `docs/std-api.md` の `std::fmt` の節。
-//
-// Formatting: `Display`, `Formatter` and `format`. `{}` takes the next argument, `{{` / `}}` write `{` / `}`.
+//! 書式化: `{}` を含む書式に値を入れて文字列を作る。
+//!
+//! ```biwa
+//! import std::fmt::format;
+//!
+//! format("x = {}, y = {}", 1, 2.5);   // "x = 1, y = 2.5"
+//! format("{{}} {{{}}}", 3);           // "{} {3}"
+//! ```
+//!
+//! - `{}` に引数を前から順に入れる。字下げや桁数の指定はまだ無い。
+//! - `{` / `}` そのものは `{{` / `}}` と書く。
+//! - 引数は `dyn Display` なので、`Display` を実装した型の値を混ぜて渡せる。
+//!   `Int`・`Uint`・`Float`・`Bool`・`String` は実装済みで、表記は `std::string::ToString` と同じ。
+//! - 書式は実行時の `String` なので、コンパイル時には検査しない。誤りは寛容に扱う。
+//!   `{}` が引数より多ければ余りは空にし、引数が余れば捨てる。
+//!   対になっていない `{` / `}` (`{x}` など) はそのまま書く。
+//!
+//! 自分の型は `Display` を実装すると `format` に渡せる。
+//!
+//! ```biwa
+//! import std::fmt::Display;
+//! import std::fmt::Formatter;
+//!
+//! impl Point: Display {
+//!     fn fmt(self, f: Formatter) {
+//!         f.write_fmt("({}, {})", self.x, self.y);
+//!     }
+//! }
+//! ```
+//!
+//! Formatting: makes a string by putting values into a format containing `{}`.
+//!
+//! ```biwa
+//! import std::fmt::format;
+//!
+//! format("x = {}, y = {}", 1, 2.5);   // "x = 1, y = 2.5"
+//! format("{{}} {{{}}}", 3);           // "{} {3}"
+//! ```
+//!
+//! - Each `{}` takes the next argument, in order. There is no padding or precision yet.
+//! - Write `{{` / `}}` for a literal `{` / `}`.
+//! - The arguments are `dyn Display`, so values of different types that implement `Display`
+//!   can be mixed. `Int`, `Uint`, `Float`, `Bool` and `String` implement it, written the same
+//!   way as by `std::string::ToString`.
+//! - The format is a run-time `String` and is not checked at compile time. Mistakes are
+//!   tolerated: extra `{}` become empty, extra arguments are dropped, and an unpaired
+//!   `{` / `}` (such as `{x}`) is written as is.
+//!
+//! Implement `Display` for your own type to pass it to `format`.
+//!
+//! ```biwa
+//! import std::fmt::Display;
+//! import std::fmt::Formatter;
+//!
+//! impl Point: Display {
+//!     fn fmt(self, f: Formatter) {
+//!         f.write_fmt("({}, {})", self.x, self.y);
+//!     }
+//! }
+//! ```
 
 import package::bytes::Bytes;
 import package::bytes::bytes_new;
@@ -32,18 +70,23 @@ import package::string::float_to_string;
 import package::string::bool_to_string;
 import package::string::from_utf8;
 
-// 値を利用者向けの文字列として書く。
-//
-// Writes a value as text for the user.
+/// 値を人が読む文字列として書く。`format` の引数になる型が実装する。
+///
+/// Writes a value as text for people to read. Types passed to `format` implement it.
 pub trait Display {
+    /// `self` を `f` に書く。
+    ///
+    /// Writes `self` to `f`.
     fn fmt(self, f: Formatter);
 }
 
-// `Display::fmt` の書き込み先。伸びる UTF-8 のバッファ。
-//
-// 利用者は作れない (`format` と、その中で呼ばれる `fmt` が受け取るだけ)。
-//
-// The destination of `Display::fmt`: a growing UTF-8 buffer.
+/// `Display::fmt` の書き込み先。書いた分だけ伸びる文字列のバッファ。
+///
+/// 利用者は作れない。`format` の中で作られ、`Display::fmt` に渡される。
+///
+/// The destination of `Display::fmt`: a string buffer that grows as it is written to.
+///
+/// It cannot be created by users. `format` creates it and passes it to `Display::fmt`.
 pub struct Formatter {
     buf: Bytes,
     len: Uint,
@@ -54,15 +97,23 @@ impl Formatter {
         Self { buf = bytes_new(16), len = 0 }
     }
 
-    // 文字列をそのまま書く。
+    /// 文字列をそのまま書く。
+    ///
+    /// Writes a string as is.
     pub fn write_str(self, s: String) {
         self.write_range(s, 0, s.byte_len());
     }
 
-    // `format` と同じ規則で書く。`{}` に `args` を順に入れ、`{{` / `}}` は `{` / `}` にする。
-    //
-    // 書式は寛容に扱う: `{}` が引数より多ければ余りは空、引数が余れば捨てる。
-    // 対になっていない `{` / `}` (`{x}` など) はそのまま書く。
+    /// `format` と同じ規則で書く。`{}` に `args` を順に入れ、`{{` / `}}` は `{` / `}` にする。
+    ///
+    /// 書式は寛容に扱う: `{}` が引数より多ければ余りは空、引数が余れば捨てる。
+    /// 対になっていない `{` / `}` (`{x}` など) はそのまま書く。
+    ///
+    /// Writes with the same rules as `format`: each `{}` takes the next of `args`, and
+    /// `{{` / `}}` become `{` / `}`.
+    ///
+    /// The format is read leniently: extra `{}` become empty and extra arguments are dropped.
+    /// An unpaired `{` / `}` (such as `{x}`) is written as is.
     pub fn write_fmt(self, fmt: String, args: dyn Display...) {
         let n = fmt.byte_len();
         let i: Uint = 0;
@@ -98,7 +149,7 @@ impl Formatter {
         self.write_range(fmt, start, n - start);
     }
 
-    // `s` の `start` バイト目から `len` バイトを書く。
+    /// `s` の `start` バイト目から `len` バイトを書く。
     fn write_range(self, s: String, start: Uint, len: Uint) {
         if len > 0 {
             self.reserve(len);
@@ -107,7 +158,7 @@ impl Formatter {
         }
     }
 
-    // 末尾に `extra` バイト書ける場所を用意する (倍々で伸ばす)。
+    /// 末尾に `extra` バイト書ける場所を用意する (倍々で伸ばす)。
     fn reserve(self, extra: Uint) {
         let need = self.len + extra;
         let cap = bytes_len(self.buf);
@@ -122,15 +173,16 @@ impl Formatter {
         }
     }
 
-    // 書いた中身の文字列。
+    /// 書いた中身の文字列。
     pub(package) fn finish(self) -> String {
         from_utf8(self.buf, 0, self.len)
     }
 }
 
-// `fmt` の `{}` に `args` を順に入れた文字列 (規則は `Formatter::write_fmt`)。
-//
-// Formats `args` into the `{}` of `fmt`.
+/// `fmt` の `{}` に `args` を順に入れた文字列を返す。規則はモジュールの説明のとおり。
+///
+/// Returns `fmt` with each `{}` replaced by the next of `args`. The rules are described
+/// in the module documentation.
 pub fn format(fmt: String, args: dyn Display...) -> String {
     let f = Formatter::new();
     f.write_fmt(fmt, args...);
