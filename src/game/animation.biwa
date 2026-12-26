@@ -1,15 +1,20 @@
-//! アニメーションの式: パラメータを時間でどう動かすかを数式で書く。
+//! 式: パラメータを時間でどう動かすか、ピクセルの色をどう決めるかを数式で書く。
 //!
-//! 式は値としてエンジンに渡り、エンジンが毎フレーム計算する。使う場所は Canvas のアニメーション (`canvas::CanvasAnimation`)。
+//! 式は値として runtime に渡り、runtime が毎フレーム評価する (wasm は毎フレーム呼ばれない)。
+//! 式は使う所 (文脈) で型が分かれる。文脈は印の型 (`Anim`・`Pixel`) で、`Scalar[C]` の `C` に入る。
 //!
-//! 変数は 3 つある。
+//! - `Expr` (`Scalar[Anim]`): canvas のアニメーション (`CanvasAnimation`) の値。変数は `time`・`progress`・`start_value`。
+//! - `PixelExpr` (`Scalar[Pixel]`): ピクセルの効果 (`Effect::Shader`) の中の値。変数は `time`・`u`・`v`・`param`。
+//!   `PixelVec2` (位置) と `PixelColor` (色) を組み、`PixelColor::sample` で物体の絵を読む。
 //!
-//! - `Expr::time()`: アニメーションが始まってからの時間 (ミリ秒)。
-//! - `Expr::progress()`: 進み具合 (0〜1)。時間を決めたアニメーションでは `time / 時間`、ずっと続くものでは 0。
-//! - `Expr::start_value()`: 始まった瞬間のそのパラメータの値 (`Replace` では下の値、`Add` / `Multiply` では `Replace` の結果)。
+//! 文脈で使えない変数は型で弾かれる (`Expr` に `u` は無い)。どの文脈でも使える関数 (`sin`・`mix`・`hash`・`noise` など)
+//! は `Scalar[C]` の関連関数で、別名から `Expr::sin(..)` / `PixelExpr::sin(..)` と呼ぶ。
+//!
+//! 組んでいる間の式は木である。runtime の取り決め (命令の番号や積み方) は `game::runtime::animation` だけが知っていて、
+//! 渡すときに初めて木をほどく。
 //!
 //! 演算子にあたるもの (`add` `sub` `mul` `div` `rem` `neg`) はメソッド、それ以外の関数 (`sin` `ease_out` など) は
-//! 数式と同じく関数の形で書く。
+//! 数式と同じく関数の形で書く:
 //!
 //! ```biwa
 //! // 2 sin(2π t / 2000)
@@ -18,20 +23,30 @@
 //! Expr::mix(Expr::start_value(), Expr::num(20.0), Expr::ease_out(Expr::progress()))
 //! ```
 //!
-//! Animation expressions: formulas describing how a parameter moves over time.
+//! TODO: `std::ops` に `Add` などの演算子の trait が揃ったら、メソッドの代わりに `+` `*` で書けるようにする
+//! (`Expr::num(2.0) * Expr::sin(Expr::tau() * Expr::time() / Expr::num(2000.0))`)。
 //!
-//! An expression is passed to the engine as a value, and the engine evaluates it every frame. It is used by Canvas animations
-//! (`canvas::CanvasAnimation`).
+//! Expressions: write as formulas how parameters move over time and how the colors of pixels are decided.
 //!
-//! There are three variables.
+//! An expression travels to the runtime as a value, and the runtime evaluates it every frame (wasm is not called every
+//! frame). Expressions have types by where they are used (their context). A context is a marker type (`Anim`, `Pixel`) that
+//! goes in the `C` of `Scalar[C]`.
 //!
-//! - `Expr::time()`: the time since the animation started (in milliseconds).
-//! - `Expr::progress()`: the progress (0 to 1): `time / duration` for animations with a duration, 0 for those lasting forever.
-//! - `Expr::start_value()`: the value of the parameter at the moment it started (the value below for `Replace`, the result of
-//!   `Replace` for `Add` / `Multiply`).
+//! - `Expr` (`Scalar[Anim]`): the value of a canvas animation (`CanvasAnimation`). Its variables are `time`, `progress` and
+//!   `start_value`.
+//! - `PixelExpr` (`Scalar[Pixel]`): a value inside a pixel effect (`Effect::Shader`). Its variables are `time`, `u`, `v` and
+//!   `param`. Build `PixelVec2` (positions) and `PixelColor` (colors) from them, and read the object's picture with
+//!   `PixelColor::sample`.
 //!
-//! Operators (`add` `sub` `mul` `div` `rem` `neg`) are methods; other functions (`sin`, `ease_out`, ..) are written in function
-//! form, as in mathematical notation.
+//! Variables that a context lacks are rejected by the types (`Expr` has no `u`). Functions usable in every context (`sin`,
+//! `mix`, `hash`, `noise`, ..) are associated functions of `Scalar[C]`, called through the aliases as `Expr::sin(..)` /
+//! `PixelExpr::sin(..)`.
+//!
+//! While being built, an expression is a tree. Only `game::runtime::animation` knows the runtime's conventions (the
+//! numbers of the instructions and how they are pushed), and it unfolds the tree only when handing it over.
+//!
+//! Operator-like functions (`add` `sub` `mul` `div` `rem` `neg`) are methods; other functions (`sin`, `ease_out`, ..)
+//! are written in function form as in math:
 //!
 //! ```biwa
 //! // 2 sin(2π t / 2000)
@@ -40,32 +55,53 @@
 //! Expr::mix(Expr::start_value(), Expr::num(20.0), Expr::ease_out(Expr::progress()))
 //! ```
 
-// 組んでいる間の式は木である。runtime の取り決め (命令の番号や積み方) は `game::runtime::animation` だけが知っていて、
-// 渡すときに初めて木をほどく。
-//
-// TODO: `std::ops` に `Add` などの演算子の trait が揃ったら、メソッドの代わりに `+` `*` で書けるようにする
-// (`Expr::num(2.0) * Expr::sin(Expr::tau() * Expr::time() / Expr::num(2000.0))`)。
-
-/// アニメーションの式。`Expr::num`・`Expr::time` などから組み立てる。
+/// アニメーションの式の文脈の印 (`Expr`)。
 ///
-/// An animation expression, built up from `Expr::num`, `Expr::time` and the like.
-pub struct Expr {
+/// The marker of the context of animation expressions (`Expr`).
+pub struct Anim {}
+
+/// ピクセルの式の文脈の印 (`PixelExpr`)。
+///
+/// The marker of the context of pixel expressions (`PixelExpr`).
+pub struct Pixel {}
+
+/// 文脈 `C` の中の数の式。ふつうは別名 (`Expr`・`PixelExpr`) で使う。
+///
+/// A numeric expression in the context `C`. It is usually used through an alias (`Expr`, `PixelExpr`).
+pub struct Scalar[C] {
     node: ExprNode,
 }
+
+/// アニメーションの式。canvas のアニメーション (`CanvasAnimation`) の値で、変数は `time`・`progress`・`start_value`。
+///
+/// An animation expression: the value of a canvas animation (`CanvasAnimation`), with the variables `time`, `progress` and
+/// `start_value`.
+pub type Expr = Scalar[Anim];
+
+/// ピクセルの式。ピクセルの効果 (`Effect::Shader`) の中の数で、変数は `time`・`u`・`v`・`param`。
+///
+/// A pixel expression: a number inside a pixel effect (`Effect::Shader`), with the variables `time`, `u`, `v` and `param`.
+pub type PixelExpr = Scalar[Pixel];
 
 /// 式の木の節。中身は `game::runtime::animation` が読む。
 pub(package) enum ExprNode {
     Const(Float),
     Var(ExprVar),
-    Unary(UnaryOp, Expr),
-    Binary(BinaryOp, Expr, Expr),
-    Ternary(TernaryOp, Expr, Expr, Expr),
+    Unary(UnaryOp, ExprNode),
+    Binary(BinaryOp, ExprNode, ExprNode),
+    Ternary(TernaryOp, ExprNode, ExprNode, ExprNode),
+    /// 物体の絵の、位置 (x, y) の成分 (0 r・1 g・2 b・3 a)。ピクセルの式だけ。
+    Sample(Uint, ExprNode, ExprNode),
 }
 
 pub(package) enum ExprVar {
     Time,
     Progress,
     StartValue,
+    U,
+    V,
+    /// 効果のパラメータ (0〜15)。
+    Param(Uint),
 }
 
 pub(package) enum UnaryOp {
@@ -100,172 +136,385 @@ pub(package) enum BinaryOp {
 pub(package) enum TernaryOp {
     Clamp,
     Mix,
+    Hash,
+    Noise,
 }
 
-impl Expr {
-    fn unary(op: UnaryOp, x: Expr) -> Expr { Expr { node = ExprNode::Unary(op, x) } }
+impl[C] Scalar[C] {
+    fn of(node: ExprNode) -> Self { Self { node = node } }
 
-    fn binary(op: BinaryOp, a: Expr, b: Expr) -> Expr { Expr { node = ExprNode::Binary(op, a, b) } }
+    fn unary(op: UnaryOp, x: Self) -> Self { Self { node = ExprNode::Unary(op, x.node) } }
 
-    fn ternary(op: TernaryOp, a: Expr, b: Expr, c: Expr) -> Expr { Expr { node = ExprNode::Ternary(op, a, b, c) } }
+    fn binary(op: BinaryOp, a: Self, b: Self) -> Self { Self { node = ExprNode::Binary(op, a.node, b.node) } }
 
-    fn var(v: ExprVar) -> Expr { Expr { node = ExprNode::Var(v) } }
+    fn ternary(op: TernaryOp, a: Self, b: Self, c: Self) -> Self {
+        Self { node = ExprNode::Ternary(op, a.node, b.node, c.node) }
+    }
 
     pub(package) fn node(self) -> ExprNode { self.node }
 
     // ---- 値と変数 ----
 
-    /// 定数 `value`。
+    /// 定数。
     ///
-    /// The constant `value`.
-    pub fn num(value: Float) -> Expr { Expr { node = ExprNode::Const(value) } }
+    /// A constant.
+    pub fn num(value: Float) -> Self { Self { node = ExprNode::Const(value) } }
 
     /// 円周率の 2 倍 (1 周の角度 [rad])。
     ///
-    /// Two times pi (one full turn, in radians).
-    pub fn tau() -> Expr { Expr::num(6.283185307179586) }
+    /// Twice pi (the angle of one turn, in radians).
+    pub fn tau() -> Self { Scalar::num(6.283185307179586) }
 
-    /// アニメーションが始まってからの時間 [ms]。
+    /// 始まってからの時間 [ms] (アニメーションならアニメーションが、効果なら効果が始まってから)。
     ///
-    /// The time since the animation started (in milliseconds).
-    pub fn time() -> Expr { Expr::var(ExprVar::Time) }
-
-    /// 進み具合 (0〜1)。ずっと続くアニメーションでは 0。
-    ///
-    /// The progress (0 to 1). 0 for animations lasting forever.
-    pub fn progress() -> Expr { Expr::var(ExprVar::Progress) }
-
-    /// 始まった瞬間のそのパラメータの値。
-    ///
-    /// The value of the parameter at the moment the animation started.
-    pub fn start_value() -> Expr { Expr::var(ExprVar::StartValue) }
+    /// The time since it started, in ms (since the animation started, or since the effect was added).
+    pub fn time() -> Self { Scalar::of(ExprNode::Var(ExprVar::Time)) }
 
     // ---- 演算子 (いずれ `+` `-` `*` `/` `%` と単項の `-` にする) ----
 
-    /// `self` と `rhs` の和 (`self + rhs`)。
+    /// `self + rhs`。
     ///
-    /// The sum of `self` and `rhs` (`self + rhs`).
-    pub fn add(self, rhs: Expr) -> Expr { Expr::binary(BinaryOp::Add, self, rhs) }
+    /// `self + rhs`.
+    pub fn add(self, rhs: Self) -> Self { Scalar::binary(BinaryOp::Add, self, rhs) }
 
-    /// `self` から `rhs` を引いた差 (`self - rhs`)。
+    /// `self - rhs`。
     ///
-    /// The difference of `self` minus `rhs` (`self - rhs`).
-    pub fn sub(self, rhs: Expr) -> Expr { Expr::binary(BinaryOp::Sub, self, rhs) }
+    /// `self - rhs`.
+    pub fn sub(self, rhs: Self) -> Self { Scalar::binary(BinaryOp::Sub, self, rhs) }
 
-    /// `self` と `rhs` の積 (`self × rhs`)。
+    /// `self × rhs`。
     ///
-    /// The product of `self` and `rhs` (`self × rhs`).
-    pub fn mul(self, rhs: Expr) -> Expr { Expr::binary(BinaryOp::Mul, self, rhs) }
+    /// `self × rhs`.
+    pub fn mul(self, rhs: Self) -> Self { Scalar::binary(BinaryOp::Mul, self, rhs) }
 
-    /// `self` を `rhs` で割った商 (`self ÷ rhs`)。
+    /// `self ÷ rhs` (0 での割り算などの数でない結果は 0 になる)。
     ///
-    /// The quotient of `self` divided by `rhs` (`self ÷ rhs`).
-    pub fn div(self, rhs: Expr) -> Expr { Expr::binary(BinaryOp::Div, self, rhs) }
+    /// `self ÷ rhs` (results that are not numbers, such as division by 0, become 0).
+    pub fn div(self, rhs: Self) -> Self { Scalar::binary(BinaryOp::Div, self, rhs) }
 
-    /// `self` を `rhs` で割った余り。床除算の余りなので、`rhs` が正なら結果は負にならない (周期の中の位置に使える)。
+    /// 余り。床除算の余りなので、`rhs` が正なら結果は負にならない (周期の中の位置に使える)。
     ///
-    /// The remainder of `self` divided by `rhs`. It is the remainder of floored division, so it is never negative when `rhs` is positive (useful for the position within a period).
-    pub fn rem(self, rhs: Expr) -> Expr { Expr::binary(BinaryOp::Rem, self, rhs) }
+    /// The remainder of floored division: with a positive `rhs` the result is never negative (useful for a position
+    /// within a period).
+    pub fn rem(self, rhs: Self) -> Self { Scalar::binary(BinaryOp::Rem, self, rhs) }
 
-    /// 符号を反転した値 (`-self`)。
+    /// `-self`。
     ///
-    /// The negation (`-self`).
-    pub fn neg(self) -> Expr { Expr::unary(UnaryOp::Neg, self) }
+    /// `-self`.
+    pub fn neg(self) -> Self { Scalar::unary(UnaryOp::Neg, self) }
 
     // ---- 関数 ----
 
     /// `base` の `exponent` 乗。
     ///
     /// `base` to the power `exponent`.
-    pub fn pow(base: Expr, exponent: Expr) -> Expr { Expr::binary(BinaryOp::Pow, base, exponent) }
+    pub fn pow(base: Self, exponent: Self) -> Self { Scalar::binary(BinaryOp::Pow, base, exponent) }
 
-    /// `a` と `b` の小さいほう。
+    /// 小さい方。
     ///
-    /// The smaller of `a` and `b`.
-    pub fn min(a: Expr, b: Expr) -> Expr { Expr::binary(BinaryOp::Min, a, b) }
+    /// The smaller one.
+    pub fn min(a: Self, b: Self) -> Self { Scalar::binary(BinaryOp::Min, a, b) }
 
-    /// `a` と `b` の大きいほう。
+    /// 大きい方。
     ///
-    /// The larger of `a` and `b`.
-    pub fn max(a: Expr, b: Expr) -> Expr { Expr::binary(BinaryOp::Max, a, b) }
+    /// The larger one.
+    pub fn max(a: Self, b: Self) -> Self { Scalar::binary(BinaryOp::Max, a, b) }
 
-    /// `x` を `lo` 以上 `hi` 以下に収める。
+    /// `lo` 以上 `hi` 以下に収める。
     ///
-    /// Clamps `x` to between `lo` and `hi`.
-    pub fn clamp(x: Expr, lo: Expr, hi: Expr) -> Expr { Expr::ternary(TernaryOp::Clamp, x, lo, hi) }
+    /// Clamps it to `lo`..`hi`.
+    pub fn clamp(x: Self, lo: Self, hi: Self) -> Self { Scalar::ternary(TernaryOp::Clamp, x, lo, hi) }
 
-    /// `a` と `b` を `t` で混ぜる: `a + (b - a) t`。
+    /// `a + (b - a) t`。
     ///
-    /// Mixes `a` and `b` by `t`: `a + (b - a) t`.
-    pub fn mix(a: Expr, b: Expr, t: Expr) -> Expr { Expr::ternary(TernaryOp::Mix, a, b, t) }
+    /// `a + (b - a) t`.
+    pub fn mix(a: Self, b: Self, t: Self) -> Self { Scalar::ternary(TernaryOp::Mix, a, b, t) }
 
-    /// `x` の絶対値。
+    /// 絶対値。
     ///
-    /// The absolute value of `x`.
-    pub fn abs(x: Expr) -> Expr { Expr::unary(UnaryOp::Abs, x) }
+    /// The absolute value.
+    pub fn abs(x: Self) -> Self { Scalar::unary(UnaryOp::Abs, x) }
 
-    /// `x` (ラジアン) の正弦。
+    /// 正弦 (引数は rad)。
     ///
-    /// The sine of `x` (in radians).
-    pub fn sin(x: Expr) -> Expr { Expr::unary(UnaryOp::Sin, x) }
+    /// The sine (the argument is in radians).
+    pub fn sin(x: Self) -> Self { Scalar::unary(UnaryOp::Sin, x) }
 
-    /// `x` (ラジアン) の余弦。
+    /// 余弦 (引数は rad)。
     ///
-    /// The cosine of `x` (in radians).
-    pub fn cos(x: Expr) -> Expr { Expr::unary(UnaryOp::Cos, x) }
+    /// The cosine (the argument is in radians).
+    pub fn cos(x: Self) -> Self { Scalar::unary(UnaryOp::Cos, x) }
 
     /// e の `x` 乗。
     ///
     /// e to the power `x`.
-    pub fn exp(x: Expr) -> Expr { Expr::unary(UnaryOp::Exp, x) }
+    pub fn exp(x: Self) -> Self { Scalar::unary(UnaryOp::Exp, x) }
 
-    /// `x` の自然対数。
+    /// 自然対数。
     ///
-    /// The natural logarithm of `x`.
-    pub fn ln(x: Expr) -> Expr { Expr::unary(UnaryOp::Ln, x) }
+    /// The natural logarithm.
+    pub fn ln(x: Self) -> Self { Scalar::unary(UnaryOp::Ln, x) }
 
-    /// `x` の平方根。
+    /// 平方根。
     ///
-    /// The square root of `x`.
-    pub fn sqrt(x: Expr) -> Expr { Expr::unary(UnaryOp::Sqrt, x) }
+    /// The square root.
+    pub fn sqrt(x: Self) -> Self { Scalar::unary(UnaryOp::Sqrt, x) }
 
-    /// `x` 以下の最大の整数。
+    /// 小数点以下を切り捨てる (負の数は小さい方へ)。
     ///
-    /// The largest integer not greater than `x`.
-    pub fn floor(x: Expr) -> Expr { Expr::unary(UnaryOp::Floor, x) }
+    /// Rounds down (negative numbers toward the smaller side).
+    pub fn floor(x: Self) -> Self { Scalar::unary(UnaryOp::Floor, x) }
 
-    /// 進み具合 `t` (0〜1) を、ゆっくり始まるように曲げる (CSS の ease-in と同じ意味)。
+    /// 0〜1 の進み具合を、ゆっくり始まるように曲げる (CSS の ease-in)。
     ///
-    /// Bends the progress `t` (0 to 1) to start slowly (as CSS ease-in).
-    pub fn ease_in(t: Expr) -> Expr { Expr::unary(UnaryOp::EaseIn, t) }
+    /// Bends a progress of 0 to 1 so that it starts slowly (CSS ease-in).
+    pub fn ease_in(t: Self) -> Self { Scalar::unary(UnaryOp::EaseIn, t) }
 
-    /// 進み具合 `t` (0〜1) を、ゆっくり終わるように曲げる。
+    /// 0〜1 の進み具合を、ゆっくり終わるように曲げる (CSS の ease-out)。
     ///
-    /// Bends the progress `t` (0 to 1) to end slowly.
-    pub fn ease_out(t: Expr) -> Expr { Expr::unary(UnaryOp::EaseOut, t) }
+    /// Bends a progress of 0 to 1 so that it ends slowly (CSS ease-out).
+    pub fn ease_out(t: Self) -> Self { Scalar::unary(UnaryOp::EaseOut, t) }
 
-    /// 進み具合 `t` (0〜1) を、ゆっくり始まりゆっくり終わるように曲げる。
+    /// 0〜1 の進み具合を、ゆっくり始まりゆっくり終わるように曲げる。
     ///
-    /// Bends the progress `t` (0 to 1) to start and end slowly.
-    pub fn ease_in_out(t: Expr) -> Expr { Expr::unary(UnaryOp::EaseInOut, t) }
+    /// Bends a progress of 0 to 1 so that it starts and ends slowly.
+    pub fn ease_in_out(t: Self) -> Self { Scalar::unary(UnaryOp::EaseInOut, t) }
 
-    /// 進み具合 `t` (0〜1) を、速く始まり、途中でゆっくりになり、速く終わるように曲げる。
+    /// 0〜1 の進み具合を、速く始まり途中でゆっくりになってからまた速くなるように曲げる。
     ///
-    /// Bends the progress `t` (0 to 1) to start fast, slow down in the middle and end fast.
-    pub fn ease_out_in(t: Expr) -> Expr { Expr::unary(UnaryOp::EaseOutIn, t) }
+    /// Bends a progress of 0 to 1 so that it is fast at both ends and slow in the middle.
+    pub fn ease_out_in(t: Self) -> Self { Scalar::unary(UnaryOp::EaseOutIn, t) }
 
-    /// 周期 1 の三角波 (-1〜1。0 で 0)。引数は周期の何回分か。
+    /// 周期 1 の三角波 (引数は周期の何回分か)。0 で 0、-1〜1。
     ///
-    /// A triangle wave of period 1 (-1 to 1; 0 at 0). The argument is the number of periods.
-    pub fn triangle_wave(x: Expr) -> Expr { Expr::unary(UnaryOp::TriangleWave, x) }
+    /// A triangle wave of period 1 (the argument counts periods): 0 at 0, from -1 to 1.
+    pub fn triangle_wave(x: Self) -> Self { Scalar::unary(UnaryOp::TriangleWave, x) }
 
-    /// 周期 1 の矩形波 (1 と -1)。引数は周期の何回分か。
+    /// 周期 1 の矩形波。1 と -1 (0 で 0)。
     ///
-    /// A square wave of period 1 (1 and -1). The argument is the number of periods.
-    pub fn square_wave(x: Expr) -> Expr { Expr::unary(UnaryOp::SquareWave, x) }
+    /// A square wave of period 1: 1 and -1 (0 at 0).
+    pub fn square_wave(x: Self) -> Self { Scalar::unary(UnaryOp::SquareWave, x) }
 
-    /// 周期 1 ののこぎり波 (0〜1)。引数は周期の何回分か。
+    /// 周期 1 ののこぎり波。0〜1 (0 で 0)。
     ///
-    /// A sawtooth wave of period 1 (0 to 1). The argument is the number of periods.
-    pub fn saw_wave(x: Expr) -> Expr { Expr::unary(UnaryOp::SawWave, x) }
+    /// A sawtooth wave of period 1: from 0 to 1 (0 at 0).
+    pub fn saw_wave(x: Self) -> Self { Scalar::unary(UnaryOp::SawWave, x) }
+
+    /// 格子の点 (`floor(x)`, `floor(y)`) と種 `seed` から決まる、0 以上 1 未満の乱数。同じ引数なら必ず同じ値になる
+    /// (セーブ・ロード・再生で同じに見える)。種は `Random::next_seed` などで作る。
+    ///
+    /// A random number in 0 (inclusive) to 1 (exclusive) decided by the grid point (`floor(x)`, `floor(y)`) and the seed
+    /// `seed`. The same arguments always give the same value (it looks the same across saves, loads and replays). Make seeds
+    /// with `Random::next_seed` and the like.
+    pub fn hash(x: Self, y: Self, seed: Self) -> Self { Scalar::ternary(TernaryOp::Hash, x, y, seed) }
+
+    /// なめらかに変わる 0〜1 の値のノイズ (格子の点の `hash` を補間する。格子の間隔は 1)。
+    ///
+    /// Value noise from 0 to 1 that changes smoothly (it interpolates the `hash` of grid points; the grid spacing is 1).
+    pub fn noise(x: Self, y: Self, seed: Self) -> Self { Scalar::ternary(TernaryOp::Noise, x, y, seed) }
+}
+
+impl Expr {
+    /// 進み具合 (0〜1)。時間を決めたアニメーションでは `time / 時間`、ずっと続くものでは 0。
+    ///
+    /// The progress (0 to 1): `time / duration` for an animation with a duration, 0 for one that lasts forever.
+    pub fn progress() -> Self { Scalar::of(ExprNode::Var(ExprVar::Progress)) }
+
+    /// 始まった瞬間のそのパラメータの値 (replace では下の値、add / multiply では replace の結果)。
+    ///
+    /// The value of the parameter at the moment it started (for replace the value below, for add / multiply the result
+    /// of replace).
+    pub fn start_value() -> Self { Scalar::of(ExprNode::Var(ExprVar::StartValue)) }
+}
+
+/// 物体の中の位置 (`u` / `v`) を変数に持つ文脈。
+///
+/// A context that has the position within the object (`u` / `v`) as variables.
+pub trait PositionContext {}
+
+/// 効果のパラメータ (`param`) を変数に持つ文脈。
+///
+/// A context that has the effect parameters (`param`) as variables.
+pub trait ParamContext {}
+
+impl Pixel: PositionContext {}
+
+impl Pixel: ParamContext {}
+
+impl[C: PositionContext] Scalar[C] {
+    /// 今のピクセルの物体の中の x 座標 (`Ox` と同じ単位: 物体の中央が 0、左端が -50、右端が 50)。
+    ///
+    /// The x coordinate of the current pixel within the object (the same unit as `Ox`: 0 at the center, -50 at the left
+    /// edge and 50 at the right edge).
+    pub fn u() -> Self { Scalar::of(ExprNode::Var(ExprVar::U)) }
+
+    /// 今のピクセルの物体の中の y 座標 (`Oy` と同じ単位: 下端が -50、上端が 50)。
+    ///
+    /// The y coordinate of the current pixel within the object (the same unit as `Oy`: -50 at the bottom edge and 50 at the
+    /// top edge).
+    pub fn v() -> Self { Scalar::of(ExprNode::Var(ExprVar::V)) }
+}
+
+impl[C: ParamContext] Scalar[C] {
+    /// 効果のパラメータ `index` (0〜15)。`CanvasEffect::set` や `EffectAnimation` (`EffectParam::Entry(index)`) で
+    /// 外から変え、動かせる (効果の強さなど)。
+    ///
+    /// The effect parameter `index` (0 to 15). Change and animate it from outside with `CanvasEffect::set` or
+    /// `EffectAnimation` (`EffectParam::Entry(index)`), for the strength of the effect and the like.
+    pub fn param(index: Uint) -> Self { Scalar::of(ExprNode::Var(ExprVar::Param(index))) }
+}
+
+/// 文脈 `C` の中の 2 次元のベクトルの式 (位置・ずれ)。ふつうは別名 `PixelVec2` で使う。
+///
+/// A 2D vector expression (a position or an offset) in the context `C`. It is usually used through the alias `PixelVec2`.
+pub struct Vec2[C] {
+    x: Scalar[C],
+    y: Scalar[C],
+}
+
+/// ピクセルの式の位置 (`u` / `v` と同じ単位)。
+///
+/// A position in pixel expressions (the same unit as `u` / `v`).
+pub type PixelVec2 = Vec2[Pixel];
+
+impl[C] Vec2[C] {
+    /// 成分から作る。
+    ///
+    /// Makes one from its components.
+    pub fn new(x: Scalar[C], y: Scalar[C]) -> Self { Self { x = x, y = y } }
+
+    /// x 成分。
+    ///
+    /// The x component.
+    pub fn x(self) -> Scalar[C] { self.x }
+
+    /// y 成分。
+    ///
+    /// The y component.
+    pub fn y(self) -> Scalar[C] { self.y }
+
+    /// 成分ごとの和。
+    ///
+    /// The sum, component by component.
+    pub fn add(self, rhs: Self) -> Self { Self { x = self.x.add(rhs.x), y = self.y.add(rhs.y) } }
+
+    /// 成分ごとの差。
+    ///
+    /// The difference, component by component.
+    pub fn sub(self, rhs: Self) -> Self { Self { x = self.x.sub(rhs.x), y = self.y.sub(rhs.y) } }
+
+    /// 数 `k` 倍。
+    ///
+    /// Multiplies it by the number `k`.
+    pub fn scale(self, k: Scalar[C]) -> Self { Self { x = self.x.mul(k), y = self.y.mul(k) } }
+
+    /// 長さ。
+    ///
+    /// The length.
+    pub fn length(self) -> Scalar[C] { Scalar::sqrt(self.x.mul(self.x).add(self.y.mul(self.y))) }
+
+    /// 原点のまわりに `angle` [rad] 回す (反時計回りが正)。
+    ///
+    /// Rotates it by `angle` radians around the origin (counterclockwise is positive).
+    pub fn rotate(self, angle: Scalar[C]) -> Self {
+        let c = Scalar::cos(angle);
+        let s = Scalar::sin(angle);
+        Self { x = self.x.mul(c).sub(self.y.mul(s)), y = self.x.mul(s).add(self.y.mul(c)) }
+    }
+}
+
+impl[C: PositionContext] Vec2[C] {
+    /// 今のピクセル (または頂点) の位置 (`u`, `v`)。
+    ///
+    /// The position of the current pixel (or vertex) (`u`, `v`).
+    pub fn uv() -> Self { Vec2 { x = Scalar::u(), y = Scalar::v() } }
+}
+
+/// 文脈 `C` の中の色の式 (sRGB の値で、どれも 0〜1。乗算済みアルファではない)。ふつうは別名 `PixelColor` で使う。
+///
+/// A color expression in the context `C` (sRGB values, each 0 to 1, without premultiplied alpha). It is usually used
+/// through the alias `PixelColor`.
+pub struct Color4[C] {
+    r: Scalar[C],
+    g: Scalar[C],
+    b: Scalar[C],
+    a: Scalar[C],
+}
+
+/// ピクセルの式の色。ピクセルの効果 (`Effect::Shader`) はこれを返す。
+///
+/// A color in pixel expressions. A pixel effect (`Effect::Shader`) returns one.
+pub type PixelColor = Color4[Pixel];
+
+impl[C] Color4[C] {
+    /// 成分 (赤・緑・青・不透明度。どれも 0〜1) から作る。
+    ///
+    /// Makes one from its components (red, green, blue and opacity, each 0 to 1).
+    pub fn new(r: Scalar[C], g: Scalar[C], b: Scalar[C], a: Scalar[C]) -> Self { Self { r = r, g = g, b = b, a = a } }
+
+    /// 赤。
+    ///
+    /// The red component.
+    pub fn r(self) -> Scalar[C] { self.r }
+
+    /// 緑。
+    ///
+    /// The green component.
+    pub fn g(self) -> Scalar[C] { self.g }
+
+    /// 青。
+    ///
+    /// The blue component.
+    pub fn b(self) -> Scalar[C] { self.b }
+
+    /// 不透明度。
+    ///
+    /// The opacity.
+    pub fn a(self) -> Scalar[C] { self.a }
+
+    /// 不透明度だけを `a` にしたもの。
+    ///
+    /// The same color with the opacity replaced by `a`.
+    pub fn with_alpha(self, a: Scalar[C]) -> Self { Self { r = self.r, g = self.g, b = self.b, a = a } }
+
+    /// 成分ごとに `a + (b - a) t` で混ぜる。
+    ///
+    /// Mixes them component by component as `a + (b - a) t`.
+    pub fn mix(a: Self, b: Self, t: Scalar[C]) -> Self {
+        Self {
+            r = Scalar::mix(a.r, b.r, t),
+            g = Scalar::mix(a.g, b.g, t),
+            b = Scalar::mix(a.b, b.b, t),
+            a = Scalar::mix(a.a, b.a, t),
+        }
+    }
+
+    /// 輝度 (Rec. 709 の係数。sRGB の値の上で)。
+    ///
+    /// The luminance (Rec. 709 coefficients, on sRGB values).
+    pub fn luminance(self) -> Scalar[C] {
+        self.r.mul(Scalar::num(0.2126)).add(self.g.mul(Scalar::num(0.7152))).add(self.b.mul(Scalar::num(0.0722)))
+    }
+}
+
+impl PixelColor {
+    /// 物体の絵の、位置 `at` (`u` / `v` と同じ単位) の色を読む。物体を描いた範囲の外は透明。
+    ///
+    /// 出すピクセルごとに「元の絵のどこを読むか」を書く (逆写像)。たとえば右へ 10 ずらすには `u - 10` を読む。
+    ///
+    /// Reads the color of the object's picture at the position `at` (the same unit as `u` / `v`). Outside the area where
+    /// the object is drawn it is transparent.
+    ///
+    /// Write, for each output pixel, where in the original picture to read (inverse mapping). For example, to shift it 10
+    /// to the right, read `u - 10`.
+    pub fn sample(at: PixelVec2) -> Self {
+        let x = at.x.node;
+        let y = at.y.node;
+        Color4 {
+            r = Scalar::of(ExprNode::Sample(0, x, y)),
+            g = Scalar::of(ExprNode::Sample(1, x, y)),
+            b = Scalar::of(ExprNode::Sample(2, x, y)),
+            a = Scalar::of(ExprNode::Sample(3, x, y)),
+        }
+    }
 }

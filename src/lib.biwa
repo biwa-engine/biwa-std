@@ -21,6 +21,7 @@ pub mod game;
 pub mod iter;
 pub mod ops;
 pub mod option;
+pub mod random;
 pub(package) mod panic;
 pub mod result;
 pub mod serialize;

@@ -1,0 +1,201 @@
+//! 乱数。
+//!
+//! `Random` は ChaCha20 (RFC 8439) の鍵流から乱数を作る。同じ種 (`from_seed`) からは、どの runtime でも同じ列が出る。
+//! `from_os` は OS の乱数で種を決める。
+//!
+//! ゲームの中で使う乱数は `Game::random` から取る。その状態は scene の始まりの状態と一緒にセーブに入り、
+//! ロードの早送りでは同じ列が出直すので、乱数で分かれた流れも同じに戻る。
+//!
+//! ```biwa
+//! #let dice = g.random().range(1, 7)
+//! 出た目は $(dice) です。>>
+//! ```
+//!
+//! Random numbers.
+//!
+//! `Random` makes random numbers from the ChaCha20 (RFC 8439) keystream. The same seed (`from_seed`) gives the same
+//! sequence on every runtime. `from_os` takes the seed from the OS.
+//!
+//! Take the random numbers used in a game from `Game::random`. Its state is saved together with the state at the start of
+//! the scene, and fast-forwarding on load yields the same sequence again, so flows that branch on random numbers come
+//! back the same.
+//!
+//! ```biwa
+//! #let dice = g.random().range(1, 7)
+//! You rolled $(dice). >>
+//! ```
+
+import package::collections::Vec;
+import package::game::runtime;
+
+/// 乱数の作り手 (ChaCha20)。値は今の位置を持ち、使うと進む。
+///
+/// A random number generator (ChaCha20). It holds its current position, which advances as it is used.
+[[serialize]]
+pub struct Random {
+    /// 鍵 (8 語)。
+    key: Vec[Uint],
+    /// 次に作るブロックの番号。
+    counter: Uint,
+    /// 今のブロック (16 語) と、その中の次に使う位置。
+    block: Vec[Uint],
+    index: Uint,
+}
+
+impl Random {
+    /// 種 `seed` から作る。同じ種からは同じ列が出る (テストや、決まった並びが欲しいときに)。
+    ///
+    /// Makes one from the seed `seed`. The same seed gives the same sequence (for tests, or when you want a fixed order).
+    pub fn from_seed(seed: Uint) -> Self {
+        // 32 bit の種を 8 語の鍵に広げる (SplitMix32 の撹拌。鍵の語どうしが似ないように)。
+        let key: Vec[Uint] = Vec::new();
+        let x = seed;
+        let i: Uint = 0;
+        while i < 8 {
+            x = x + 2654435769;
+            key.push(mix32(x));
+            i = i + 1;
+        }
+        Random::from_key(key)
+    }
+
+    /// OS の乱数で種を決めて作る。
+    ///
+    /// Makes one seeded from the OS's random numbers.
+    pub fn from_os() -> Self {
+        let key: Vec[Uint] = Vec::new();
+        let i: Uint = 0;
+        while i < 8 {
+            key.push(runtime::random::os_seed());
+            i = i + 1;
+        }
+        Random::from_key(key)
+    }
+
+    pub(package) fn from_key(key: Vec[Uint]) -> Self {
+        Random { key = key, counter = 0, block = Vec::new(), index = 16 }
+    }
+
+    /// 0 以上 2^32 未満の乱数。
+    ///
+    /// A random number from 0 to 2^32 - 1.
+    pub fn next_uint(self) -> Uint {
+        if self.index >= 16 {
+            self.block = chacha20_block(self.key, self.counter);
+            self.counter = self.counter + 1;
+            self.index = 0;
+        }
+        let v = self.block.get(self.index).unwrap();
+        self.index = self.index + 1;
+        v
+    }
+
+    /// 0 以上 1 未満の乱数。
+    ///
+    /// A random number from 0 (inclusive) to 1 (exclusive).
+    pub fn next_float(self) -> Float {
+        // 上位 24 bit を使う (Float の仮数に収まり、1 にならない)。
+        let bits = self.next_uint() >> 8;
+        (bits as Float) / 16777216.0
+    }
+
+    /// `lo` 以上 `hi` 未満の整数の乱数。`hi <= lo` なら `lo`。
+    ///
+    /// A random integer from `lo` (inclusive) to `hi` (exclusive). `lo` if `hi <= lo`.
+    pub fn range(self, lo: Int, hi: Int) -> Int {
+        if hi <= lo {
+            lo
+        } else {
+            let span = (hi - lo) as Uint;
+            // 偏りを出さないよう、span で割り切れる範囲だけを使う (2^32 を span で割った余りの分を捨てる)。
+            let zero: Uint = 0;
+            let limit = zero - (zero - span) % span;
+            let v = self.next_uint();
+            while limit != 0 && v >= limit {
+                v = self.next_uint();
+            }
+            lo + (v % span) as Int
+        }
+    }
+
+    /// 確率 `p` (0〜1) で `TRUE`。
+    ///
+    /// `TRUE` with the probability `p` (0 to 1).
+    pub fn chance(self, p: Float) -> Bool {
+        self.next_float() < p
+    }
+
+    /// 式の乱数 (`Expr::hash` / `noise`) に渡す種。0〜2^24 の整数の値 (Float で正確に表せる範囲)。
+    ///
+    /// A seed for random numbers in expressions (`Expr::hash` / `noise`): an integer value from 0 to 2^24 (exactly
+    /// representable as a Float).
+    pub fn next_seed(self) -> Float {
+        (self.next_uint() >> 8) as Float
+    }
+}
+
+/// 32 bit の撹拌 (SplitMix32 / lowbias32 の終わりの段)。
+fn mix32(x: Uint) -> Uint {
+    let z = x;
+    z = (z ^ (z >> 16)) * 569420461;
+    z = (z ^ (z >> 15)) * 1935289751;
+    z ^ (z >> 15)
+}
+
+fn rotl(x: Uint, n: Uint) -> Uint {
+    (x << n) | (x >> (32 - n))
+}
+
+fn quarter_round(s: Vec[Uint], a: Uint, b: Uint, c: Uint, d: Uint) {
+    let va = s.get(a).unwrap();
+    let vb = s.get(b).unwrap();
+    let vc = s.get(c).unwrap();
+    let vd = s.get(d).unwrap();
+    va = va + vb;
+    vd = rotl(vd ^ va, 16);
+    vc = vc + vd;
+    vb = rotl(vb ^ vc, 12);
+    va = va + vb;
+    vd = rotl(vd ^ va, 8);
+    vc = vc + vd;
+    vb = rotl(vb ^ vc, 7);
+    s.set(a, va);
+    s.set(b, vb);
+    s.set(c, vc);
+    s.set(d, vd);
+}
+
+/// ChaCha20 のブロック関数 (RFC 8439 §2.3)。nonce は 0。
+pub(package) fn chacha20_block(key: Vec[Uint], counter: Uint) -> Vec[Uint] {
+    let init: Vec[Uint] = Vec::vec(1634760805, 857760878, 2036477234, 1797285236);
+    for k in key {
+        init.push(k);
+    }
+    init.push(counter);
+    init.push(0);
+    init.push(0);
+    init.push(0);
+    let s: Vec[Uint] = Vec::new();
+    for v in init {
+        s.push(v);
+    }
+    let round: Uint = 0;
+    while round < 10 {
+        quarter_round(s, 0, 4, 8, 12);
+        quarter_round(s, 1, 5, 9, 13);
+        quarter_round(s, 2, 6, 10, 14);
+        quarter_round(s, 3, 7, 11, 15);
+        quarter_round(s, 0, 5, 10, 15);
+        quarter_round(s, 1, 6, 11, 12);
+        quarter_round(s, 2, 7, 8, 13);
+        quarter_round(s, 3, 4, 9, 14);
+        round = round + 1;
+    }
+    let out: Vec[Uint] = Vec::new();
+    let i: Uint = 0;
+    while i < 16 {
+        out.push(s.get(i).unwrap() + init.get(i).unwrap());
+        i = i + 1;
+    }
+    out
+}

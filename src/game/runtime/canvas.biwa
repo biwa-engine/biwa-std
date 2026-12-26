@@ -51,6 +51,7 @@ import package::game::canvas::ZIndex;
 import package::game::canvas::WipeDirection;
 import package::game::animation::Expr;
 import package::game::runtime::animation::submit_expression;
+import package::game::runtime::animation::submit_pixel_color;
 import package::game::color::Alpha;
 import package::game::color::Color;
 import package::game::timeline::Transition;
@@ -472,6 +473,15 @@ fn sys_canvas_effect_create(object: Uint, kind: Uint, p0: Float, p1: Float, p2: 
     call $sys_canvas_effect_create
 }}
 
+/// ピクセルの式の効果を足し、その id を返す。`expr` は色の式 (根が色にまとめる命令) で、ここで使い切る。
+/// パラメータ 0..15 は式の `param` が読み、初めは 0。
+[[native(arch="wasm")]]
+fn sys_canvas_effect_shader_create(object: Uint, expr: Uint) -> Uint {{
+    local.get 0
+    local.get 1
+    call $sys_canvas_effect_shader_create
+}}
+
 /// 効果を外す。
 [[native(arch="wasm")]]
 fn sys_canvas_effect_delete(effect: Uint) {{
@@ -502,6 +512,7 @@ pub(package) fn canvas_effect_create(object: CanvasObjectId, effect: Effect) -> 
         Effect::Contrast(a) => sys_canvas_effect_create(o, 7, a, 0.0, 0.0, 0.0),
         Effect::Blur(x, y) => sys_canvas_effect_create(o, 10, x.into(), y.into(), 0.0, 0.0),
         Effect::Mosaic(x, y) => sys_canvas_effect_create(o, 11, x.into(), y.into(), 0.0, 0.0),
+        Effect::Shader(color) => sys_canvas_effect_shader_create(o, submit_pixel_color(color)),
     };
     CanvasEffectId::new(id)
 }
