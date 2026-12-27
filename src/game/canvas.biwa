@@ -106,7 +106,18 @@ import package::game::animation::ShardVec2;
 import package::game::animation::ParticleExpr;
 import package::game::animation::ParticleVec2;
 import package::game::ui::CanvasHandle;
+import package::game::ui::TextAlign;
+import package::game::font::Font;
+import package::game::font::TextWeight;
+import package::string::String;
 import package::game::image::Image;
+import package::game::sound::Bus;
+import package::game::sound::Volume;
+import package::game::sound::SoundObjectId;
+import package::game::sound::SoundPosition;
+import package::game::sound::SoundLoopRange;
+import package::game::sound::SoundRepetition;
+import package::game::sound::Loudness;
 import package::game::timeline::TimelineSync;
 import package::game::timeline::Transition;
 import package::game::timeline::TransitionOnce;
@@ -1555,6 +1566,432 @@ impl CanvasParticles {
     pub fn alpha_then(self) -> ObjectParamAlphaChain { self.object.alpha_then() }
 }
 
+// --- 文字 ---------------------------------------------------------------------------
+
+/// canvas に置く文字の書式。`CanvasHandle::text` に渡す。
+///
+/// The style of text put on a Canvas. Pass it to `CanvasHandle::text`.
+pub struct CanvasTextStyle {
+    size: Ch,
+    color: Color,
+    weight: TextWeight,
+    font: Option[Font],
+    max_width: Option[Cw],
+    align: TextAlign,
+}
+
+impl CanvasTextStyle {
+    /// 大きさ `size` の文字 (白・ふつうの太さ・既定のフォント・折り返さない・左揃え)。
+    ///
+    /// ```biwa
+    /// #let title = g.canvas().text("第一章", z_index(5), cx(0.0), cy(10.0),
+    ///     CanvasTextStyle::new(ch(9.0)).weight(TextWeight::bold()).align(TextAlign::Center))
+    /// #title.add_effect(Effect::Blur(cw(0.3), ch(0.3)))
+    /// ```
+    ///
+    /// Text of size `size` (white, normal weight, the default font, no wrapping, aligned left).
+    ///
+    /// ```biwa
+    /// #let title = g.canvas().text("Chapter 1", z_index(5), cx(0.0), cy(10.0),
+    ///     CanvasTextStyle::new(ch(9.0)).weight(TextWeight::bold()).align(TextAlign::Center))
+    /// #title.add_effect(Effect::Blur(cw(0.3), ch(0.3)))
+    /// ```
+    pub fn new(size: Ch) -> Self {
+        Self { size = size, color = Color::white(), weight = TextWeight::normal(), font = None, max_width = None, align = TextAlign::Left }
+    }
+
+    /// 色を `color` にした版。色の不透明度は物体の不透明度になる。
+    ///
+    /// A version with the color `color`. The color's opacity becomes the object's opacity.
+    pub fn color(self, color: Color) -> Self {
+        Self { size = self.size, color = color, weight = self.weight, font = self.font, max_width = self.max_width, align = self.align }
+    }
+
+    /// 太さを `weight` にした版。
+    ///
+    /// A version with the weight `weight`.
+    pub fn weight(self, weight: TextWeight) -> Self {
+        Self { size = self.size, color = self.color, weight = weight, font = self.font, max_width = self.max_width, align = self.align }
+    }
+
+    /// フォントを `font` にした版。
+    ///
+    /// A version with the font `font`.
+    pub fn font(self, font: Font) -> Self {
+        Self { size = self.size, color = self.color, weight = self.weight, font = Some(font), max_width = self.max_width, align = self.align }
+    }
+
+    /// 幅 `width` で折り返す版。
+    ///
+    /// A version that wraps at the width `width`.
+    pub fn max_width(self, width: Cw) -> Self {
+        Self { size = self.size, color = self.color, weight = self.weight, font = self.font, max_width = Some(width), align = self.align }
+    }
+
+    /// 行の揃えを `align` にした版 (折り返した行どうし、改行した行どうしの揃え)。
+    ///
+    /// A version with the line alignment `align` (how wrapped or broken lines line up with each other).
+    pub fn align(self, align: TextAlign) -> Self {
+        Self { size = self.size, color = self.color, weight = self.weight, font = self.font, max_width = self.max_width, align = align }
+    }
+
+    pub(super) fn size_raw(self) -> Ch { self.size }
+
+    pub(super) fn color_raw(self) -> Color { self.color }
+
+    pub(super) fn weight_raw(self) -> TextWeight { self.weight }
+
+    pub(super) fn font_raw(self) -> Option[Font] { self.font }
+
+    pub(super) fn max_width_raw(self) -> Option[Cw] { self.max_width }
+
+    pub(super) fn align_raw(self) -> TextAlign { self.align }
+}
+
+/// 置いた文字へのハンドル。文字の外は透明な画像と同じで、効果・マスク・合成・アニメーションを画像と同じに掛けられる。
+/// 箱は整形した文字の大きさで、位置は軸 (既定は中央) を指す。
+///
+/// A handle to text that was put. It acts like an image that is transparent outside the glyphs: effects, masks, blend
+/// modes and animations apply as to images. Its box is the size of the shaped text, and its position refers to the anchor
+/// (the center by default).
+pub struct CanvasText {
+    object: CanvasObject,
+}
+
+impl CanvasText {
+    pub(super) fn create(
+        text: String, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY,
+        style: CanvasTextStyle,
+    ) -> Self {
+        let id = runtime::canvas::canvas_text_create(canvas, parent, text, z_index, x, y, style);
+        Self { object = CanvasObject::made(id, canvas) }
+    }
+
+    /// 文字列を `text` に変える (書式はそのまま。箱は新しい文字列の大きさになる)。
+    ///
+    /// Changes the string to `text` (the style stays; the box becomes the size of the new string).
+    pub fn set_text(self, text: String) -> Self {
+        runtime::canvas::canvas_text_set(self.object.id, text);
+        self
+    }
+
+    /// 効果を足す (`CanvasObject::add_effect` と同じ)。
+    ///
+    /// Adds an effect (as `CanvasObject::add_effect`).
+    pub fn add_effect(self, effect: Effect) -> CanvasEffect { self.object.add_effect(effect) }
+
+    /// マスクを置く (`CanvasObject::mask_with` と同じ)。
+    ///
+    /// Puts a mask (as `CanvasObject::mask_with`).
+    pub fn mask_with[X: Into[PosX], Y: Into[PosY]](self, mask: Mask, x: X, y: Y, size: CanvasSize) -> CanvasMask {
+        self.object.mask_with(mask, x, y, size)
+    }
+
+    /// 箱いっぱいのマスクを置く (`CanvasObject::mask_fill` と同じ)。
+    ///
+    /// Puts a mask that fills the box (as `CanvasObject::mask_fill`).
+    pub fn mask_fill(self, mask: Mask) -> CanvasMask { self.object.mask_fill(mask) }
+
+    /// 合わせ方を変える (`CanvasObject::set_blend` と同じ)。
+    ///
+    /// Changes the blend mode (as `CanvasObject::set_blend`).
+    pub fn set_blend(self, blend: Blend) -> Self {
+        self.object.set_blend(blend);
+        self
+    }
+
+    /// 軸をすぐ変える (`CanvasObject::set_anchor` と同じ)。
+    ///
+    /// Changes the anchor at once (as `CanvasObject::set_anchor`).
+    pub fn set_anchor(self, x: Ox, y: Oy) -> Self {
+        self.object.set_anchor(x, y);
+        self
+    }
+
+    /// 横の軸のまわりの回転をすぐ変える (`CanvasObject::set_phi` と同じ)。
+    ///
+    /// Changes the rotation around the horizontal axis at once (as `CanvasObject::set_phi`).
+    pub fn set_phi(self, phi: Theta) -> Self {
+        self.object.set_phi(phi);
+        self
+    }
+
+    /// 縦の軸のまわりの回転をすぐ変える (`CanvasObject::set_psi` と同じ)。
+    ///
+    /// Changes the rotation around the vertical axis at once (as `CanvasObject::set_psi`).
+    pub fn set_psi(self, psi: Theta) -> Self {
+        self.object.set_psi(psi);
+        self
+    }
+
+    /// せん断をすぐ変える (`CanvasObject::set_shear` と同じ)。
+    ///
+    /// Changes the shear at once (as `CanvasObject::set_shear`).
+    pub fn set_shear(self, x: Theta, y: Theta) -> Self {
+        self.object.set_shear(x, y);
+        self
+    }
+
+    /// アニメーションを一斉に始める (`CanvasObject::animate_with` と同じ)。
+    ///
+    /// Starts animations together (as `CanvasObject::animate_with`).
+    pub fn animate_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
+        let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
+        runtime::timeline::timeline_fire(TimelineSync::Sync);
+        handle
+    }
+
+    /// 物語の進行とは無関係にアニメーションを始める (`CanvasObject::animate_free_with` と同じ)。
+    ///
+    /// Starts animations independently of the story (as `CanvasObject::animate_free_with`).
+    pub fn animate_free_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
+        let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
+        runtime::timeline::timeline_fire(TimelineSync::Free);
+        handle
+    }
+
+    /// 消す。
+    ///
+    /// Removes it.
+    pub fn delete(self, after: Duration) {
+        self.object.delete(after);
+    }
+
+    /// 複数のパラメータを一斉に動かすチェーン (`CanvasObject::and` と同じ)。
+    ///
+    /// A chain that animates several parameters together (as `CanvasObject::and`).
+    pub fn and(self) -> ObjectBatchChain { self.object.and() }
+
+    /// x 座標のチェーン (`CanvasObject::x_then` と同じ)。
+    ///
+    /// The chain for the x coordinate (as `CanvasObject::x_then`).
+    pub fn x_then(self) -> ObjectParamXChain { self.object.x_then() }
+
+    /// y 座標のチェーン (`CanvasObject::y_then` と同じ)。
+    ///
+    /// The chain for the y coordinate (as `CanvasObject::y_then`).
+    pub fn y_then(self) -> ObjectParamYChain { self.object.y_then() }
+
+    /// 不透明度のチェーン (`CanvasObject::alpha_then` と同じ)。
+    ///
+    /// The chain for the opacity (as `CanvasObject::alpha_then`).
+    pub fn alpha_then(self) -> ObjectParamAlphaChain { self.object.alpha_then() }
+
+    /// 回転の角度のチェーン (`CanvasObject::theta_then` と同じ)。
+    ///
+    /// The chain for the angle of rotation (as `CanvasObject::theta_then`).
+    pub fn theta_then(self) -> ObjectParamThetaChain { self.object.theta_then() }
+}
+
+// --- 動画 ---------------------------------------------------------------------------
+
+/// canvas に置く動画 (WebM。ネイティブは AV1、Web は AV1 か VP9。音は Opus)。値で、置くまで何も起きない。
+///
+/// 音は同じファイルを音としてバス `bus` で鳴らす (絵と同じ時に始まり、同じ時に止まる)。
+///
+/// A video put on a Canvas (WebM: AV1 natively, AV1 or VP9 on the web; the audio is Opus). It is a value; nothing happens
+/// until it is put.
+///
+/// The audio plays from the same file as a sound on the bus `bus` (it starts and stops together with the picture).
+pub struct Video {
+    path: String,
+    bus: Option[Bus],
+    volume: Volume,
+}
+
+impl Video {
+    /// ファイル `path` の動画。音はバス `bus` で鳴らす (ふつうは `g.sound().buses().video()`)。
+    ///
+    /// ```biwa
+    /// #let movie = g.canvas().video(Video::new("movies/op.webm", g.sound().buses().video()), z_index(10),
+    ///     cx(0.0), cy(0.0), CanvasSize::exact(cw(100.0), ch(100.0)))
+    /// #movie.play(VideoPlayback::once())
+    /// #g.pause_story_until_presentations_end()
+    /// ```
+    ///
+    /// The video in the file `path`. Its audio plays on the bus `bus` (usually `g.sound().buses().video()`).
+    ///
+    /// ```biwa
+    /// #let movie = g.canvas().video(Video::new("movies/op.webm", g.sound().buses().video()), z_index(10),
+    ///     cx(0.0), cy(0.0), CanvasSize::exact(cw(100.0), ch(100.0)))
+    /// #movie.play(VideoPlayback::once())
+    /// #g.pause_story_until_presentations_end()
+    /// ```
+    pub fn new(path: String, bus: Bus) -> Self { Self { path = path, bus = Some(bus), volume = Volume::db(0.0) } }
+
+    /// 音を鳴らさない動画 (音の無いファイルにも使う)。
+    ///
+    /// A video whose audio is not played (also for files without audio).
+    pub fn silent(path: String) -> Self { Self { path = path, bus = None, volume = Volume::db(0.0) } }
+
+    /// 音の音量を `volume` にした版。
+    ///
+    /// A version with the audio volume `volume`.
+    pub fn volume(self, volume: Volume) -> Self { Self { path = self.path, bus = self.bus, volume = volume } }
+}
+
+/// 動画の流し方。
+///
+/// How a video plays.
+pub struct VideoPlayback {
+    repetition: SoundRepetition,
+    offset: Duration,
+}
+
+impl VideoPlayback {
+    /// 回数 `repetition` で、ファイルの `offset` の位置から流す。
+    ///
+    /// Plays `repetition` times, starting at `offset` in the file.
+    pub fn new(repetition: SoundRepetition, offset: Duration) -> Self { Self { repetition = repetition, offset = offset } }
+
+    /// 頭から 1 回流す (終わると最後の絵で止まる)。
+    ///
+    /// Plays once from the start (it stops on the last picture at the end).
+    pub fn once() -> Self { Self { repetition = SoundRepetition::Count(1), offset = Duration::ms(0) } }
+
+    /// 止めるまで繰り返す。
+    ///
+    /// Repeats until stopped.
+    pub fn forever() -> Self { Self { repetition = SoundRepetition::Infinite, offset = Duration::ms(0) } }
+}
+
+/// 置いた動画へのハンドル。画像と同じく効果・マスク・合成・アニメーションを掛けられる。流すまでは 1 枚目を見せる。
+///
+/// A handle to a video that was put. Effects, masks, blend modes and animations apply as to images. It shows the first
+/// picture until it plays.
+pub struct CanvasVideo {
+    object: CanvasObject,
+    audio: Option[SoundObjectId],
+}
+
+impl CanvasVideo {
+    pub(super) fn create(
+        video: Video, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY,
+        size: CanvasSize,
+    ) -> Self {
+        let id = runtime::canvas::canvas_video_create(canvas, parent, video.path, z_index, x, y, size, Alpha::opaque());
+        let audio = match video.bus {
+            Some(bus) => Some(runtime::sound::sound_object_create(
+                video.path, bus.id(), video.volume, SoundPosition::center(), SoundLoopRange::whole(), Loudness::AsIs)),
+            None => None,
+        };
+        Self { object = CanvasObject::made(id, canvas), audio = audio }
+    }
+
+    fn queue_start(self, playback: VideoPlayback) {
+        runtime::canvas::canvas_video_add_start(self.object.id, Duration::ms(0), playback.offset, playback.repetition);
+        match self.audio {
+            Some(a) => { runtime::sound::sound_object_add_start(a, Duration::ms(0), playback.offset, playback.repetition); },
+            None => {},
+        }
+    }
+
+    /// 流し始める (絵と音を一緒に)。物語の進行に結びつけるので、有限の再生は `Game::pause_story_until_presentations_end`
+    /// に待たれ、プレイヤーの「進む」操作で終わりへ飛ぶ。
+    ///
+    /// Starts playing (the picture and the audio together). It is tied to the story: a finite playback is waited for by
+    /// `Game::pause_story_until_presentations_end`, and the player's "advance" action skips it to the end.
+    pub fn play(self, playback: VideoPlayback) -> Self {
+        self.queue_start(playback);
+        runtime::timeline::timeline_fire(TimelineSync::Sync);
+        self
+    }
+
+    /// 物語の進行とは無関係に流し始める (待たれず、「進む」操作で飛ばない)。
+    ///
+    /// Starts playing independently of the story (nothing waits for it and the "advance" action does not skip it).
+    pub fn play_free(self, playback: VideoPlayback) -> Self {
+        self.queue_start(playback);
+        runtime::timeline::timeline_fire(TimelineSync::Free);
+        self
+    }
+
+    /// `after` 経ってから止める (その絵で止まる。音も止まる)。
+    ///
+    /// Stops it after `after` (it stays on that picture; the audio stops too).
+    pub fn stop_after(self, after: Duration) -> Self {
+        runtime::canvas::canvas_video_add_stop(self.object.id, after);
+        match self.audio {
+            Some(a) => { runtime::sound::sound_object_add_stop(a, after); },
+            None => {},
+        }
+        runtime::timeline::timeline_fire(TimelineSync::Free);
+        self
+    }
+
+    /// すぐに止める。
+    ///
+    /// Stops it at once.
+    pub fn stop(self) -> Self { self.stop_after(Duration::ms(0)) }
+
+    /// 効果を足す (`CanvasObject::add_effect` と同じ)。
+    ///
+    /// Adds an effect (as `CanvasObject::add_effect`).
+    pub fn add_effect(self, effect: Effect) -> CanvasEffect { self.object.add_effect(effect) }
+
+    /// マスクを置く (`CanvasObject::mask_with` と同じ)。
+    ///
+    /// Puts a mask (as `CanvasObject::mask_with`).
+    pub fn mask_with[X: Into[PosX], Y: Into[PosY]](self, mask: Mask, x: X, y: Y, size: CanvasSize) -> CanvasMask {
+        self.object.mask_with(mask, x, y, size)
+    }
+
+    /// 箱いっぱいのマスクを置く (`CanvasObject::mask_fill` と同じ)。
+    ///
+    /// Puts a mask that fills the box (as `CanvasObject::mask_fill`).
+    pub fn mask_fill(self, mask: Mask) -> CanvasMask { self.object.mask_fill(mask) }
+
+    /// 合わせ方を変える (`CanvasObject::set_blend` と同じ)。
+    ///
+    /// Changes the blend mode (as `CanvasObject::set_blend`).
+    pub fn set_blend(self, blend: Blend) -> Self {
+        self.object.set_blend(blend);
+        self
+    }
+
+    /// アニメーションを一斉に始める (`CanvasObject::animate_with` と同じ)。
+    ///
+    /// Starts animations together (as `CanvasObject::animate_with`).
+    pub fn animate_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
+        let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
+        runtime::timeline::timeline_fire(TimelineSync::Sync);
+        handle
+    }
+
+    /// 物語の進行とは無関係にアニメーションを始める (`CanvasObject::animate_free_with` と同じ)。
+    ///
+    /// Starts animations independently of the story (as `CanvasObject::animate_free_with`).
+    pub fn animate_free_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
+        let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
+        runtime::timeline::timeline_fire(TimelineSync::Free);
+        handle
+    }
+
+    /// 消す (音も止める)。
+    ///
+    /// Removes it (and stops the audio).
+    pub fn delete(self, after: Duration) {
+        match self.audio {
+            Some(a) => {
+                runtime::sound::sound_object_add_stop(a, after);
+                runtime::timeline::timeline_fire(TimelineSync::Free);
+            },
+            None => {},
+        }
+        self.object.delete(after);
+    }
+
+    /// 複数のパラメータを一斉に動かすチェーン (`CanvasObject::and` と同じ)。
+    ///
+    /// A chain that animates several parameters together (as `CanvasObject::and`).
+    pub fn and(self) -> ObjectBatchChain { self.object.and() }
+
+    /// 不透明度のチェーン (`CanvasObject::alpha_then` と同じ)。
+    ///
+    /// The chain for the opacity (as `CanvasObject::alpha_then`).
+    pub fn alpha_then(self) -> ObjectParamAlphaChain { self.object.alpha_then() }
+}
+
 /// 足した効果 1 つの番号 (vm が採番。物体と同じ空間)。中身を取り出すのは `mod runtime` だけである。
 pub(package) struct CanvasEffectId {
     value: Uint,
@@ -2171,6 +2608,24 @@ impl[A] CanvasGroup[A] {
         self, image: Image, z_index: ZIndex, x: X, y: Y, emitter: ParticleEmitter,
     ) -> CanvasParticles {
         CanvasParticles::create(image, self.object.canvas, Some(self.object.id), z_index, x.into(), y.into(), emitter)
+    }
+
+    /// 動画を中身として置く (`CanvasHandle::video` と同じ)。
+    ///
+    /// Puts a video as content (as `CanvasHandle::video`).
+    pub fn video[X: Into[PosX], Y: Into[PosY]](
+        self, video: Video, z_index: ZIndex, x: X, y: Y, size: CanvasSize,
+    ) -> CanvasVideo {
+        CanvasVideo::create(video, self.object.canvas, Some(self.object.id), z_index, x.into(), y.into(), size)
+    }
+
+    /// 文字を中身として置く (`CanvasHandle::text` と同じ)。
+    ///
+    /// Puts text as content (as `CanvasHandle::text`).
+    pub fn text[X: Into[PosX], Y: Into[PosY]](
+        self, text: String, z_index: ZIndex, x: X, y: Y, style: CanvasTextStyle,
+    ) -> CanvasText {
+        CanvasText::create(text, self.object.canvas, Some(self.object.id), z_index, x.into(), y.into(), style)
     }
 
     // ---- グループそのもの ----
