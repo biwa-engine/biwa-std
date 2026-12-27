@@ -67,6 +67,11 @@ pub(package) mod random;
     ;; parent はグループの id (0 は無し)。
     (import "biwa:engine" "sys_canvas_object_create" (func $sys_canvas_object_create (param i32 i32 i32 i32 i32 f32 f32 f32 f32 f32 f32 i32 i32) (result i32)))
     (import "biwa:engine" "sys_canvas_color_create" (func $sys_canvas_color_create (param i32 i32 i32 f32 f32 f32 f32 f32 f32 i32 i32) (result i32)))
+    (import "biwa:engine" "sys_canvas_text_create" (func $sys_canvas_text_create (param i32 i32 i32 i32 i32 f32 f32 i32 f32 i32 i32 i32 i32 f32 i32) (result i32)))
+    (import "biwa:engine" "sys_canvas_text_set" (func $sys_canvas_text_set (param i32 i32 i32)))
+    (import "biwa:engine" "sys_canvas_video_create" (func $sys_canvas_video_create (param i32 i32 i32 i32 i32 f32 f32 f32 f32 f32 i32 i32) (result i32)))
+    (import "biwa:engine" "sys_canvas_video_add_start" (func $sys_canvas_video_add_start (param i32 i32 i32 i32)))
+    (import "biwa:engine" "sys_canvas_video_add_stop" (func $sys_canvas_video_add_stop (param i32 i32)))
     (import "biwa:engine" "sys_canvas_group_create" (func $sys_canvas_group_create (param i32 i32 i32 f32 f32 f32 f32 f32 f32 i32) (result i32)))
     (import "biwa:engine" "sys_canvas_mask_create" (func $sys_canvas_mask_create (param i32 i32 i32 i32 i32 f32 f32 f32 f32 f32 i32 i32) (result i32)))
     (import "biwa:engine" "sys_canvas_object_set_blend" (func $sys_canvas_object_set_blend (param i32 i32)))

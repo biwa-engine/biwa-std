@@ -95,6 +95,10 @@ import package::game::canvas::SizeH;
 import package::game::canvas::CanvasSize;
 import package::game::canvas::CanvasParticles;
 import package::game::canvas::ParticleEmitter;
+import package::game::canvas::CanvasText;
+import package::game::canvas::CanvasVideo;
+import package::game::canvas::Video;
+import package::game::canvas::CanvasTextStyle;
 import package::game::canvas::ZIndex;
 import package::game::canvas::Cx;
 import package::game::canvas::Cy;
@@ -413,6 +417,24 @@ impl CanvasHandle {
         self, image: Image, z_index: ZIndex, x: X, y: Y, emitter: ParticleEmitter,
     ) -> CanvasParticles {
         CanvasParticles::create(image, self, None, z_index, x.into(), y.into(), emitter)
+    }
+
+    /// 動画 `video` を位置 `x` / `y`・大きさ `size` で置く (まだ流れない。`CanvasVideo::play` で流す)。
+    ///
+    /// Puts the video `video` at `x` / `y` with the size `size` (it does not play yet; play it with `CanvasVideo::play`).
+    pub fn video[X: Into[PosX], Y: Into[PosY]](
+        self, video: Video, z_index: ZIndex, x: X, y: Y, size: CanvasSize,
+    ) -> CanvasVideo {
+        CanvasVideo::create(video, self, None, z_index, x.into(), y.into(), size)
+    }
+
+    /// 文字 `text` を位置 `x` / `y` に置く。書式は `style` で決める。効果・マスク・アニメーションは画像と同じに掛けられる。
+    ///
+    /// Puts the text `text` at `x` / `y`, styled by `style`. Effects, masks and animations apply as to images.
+    pub fn text[X: Into[PosX], Y: Into[PosY]](
+        self, text: String, z_index: ZIndex, x: X, y: Y, style: CanvasTextStyle,
+    ) -> CanvasText {
+        CanvasText::create(text, self, None, z_index, x.into(), y.into(), style)
     }
 
     /// 大きさ `w` × `h` のグループを Canvas に置く。中身をグループの単位 (`gx` / `gw` など) で置くと、この箱に合わせて並ぶ。

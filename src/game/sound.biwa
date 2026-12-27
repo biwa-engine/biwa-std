@@ -10,7 +10,7 @@
 //! - `Sound` は音のファイル 1 つと、その鳴らし方の既定 (音量・位置・ループの区間)。鳴らすまで何も起きない値である。
 //! - `SoundObject` は再生 1 回。`bus.play(sound, playback)` で作られたときには鳴り始めている。
 //! - 音はバス (`Bus`) を通る。バスは木で、音量と effect の列を持つ。根 (master) だけが出力に繋がる。
-//!   既定の木 (`SoundBuses::standard()`) は master の下に voice・bgm・ambient・se・system を持ち、`g.sound().buses()` で取れる。
+//!   既定の木 (`SoundBuses::standard()`) は master の下に voice・bgm・ambient・se・video・system を持ち、`g.sound().buses()` で取れる。
 //! - 音量はすべて dB (`Volume`) で、経路に沿って足し算になる。-60 dB 以下は無音。
 //! - 位置 (`SoundPosition`) は x (左右) と y (前後) の 2 軸で、どちらも -1.0〜1.0。ステレオでは y は使わない。
 //! - 開始・停止・変化は、物語の進行に結びつけるかを選べる (`std::game::timeline`)。
@@ -30,7 +30,7 @@
 //! - `Sound` is one sound file and its default playback settings (volume, position, loop range). Nothing happens until it is played.
 //! - `SoundObject` is one playback. When `bus.play(sound, playback)` returns it, it has already started.
 //! - Sounds pass through buses (`Bus`). Buses form a tree, each with a volume and a list of effects. Only the root (master) is
-//!   connected to the output. The default tree (`SoundBuses::standard()`) has voice, bgm, ambient, se and system under master,
+//!   connected to the output. The default tree (`SoundBuses::standard()`) has voice, bgm, ambient, se, video and system under master,
 //!   available as `g.sound().buses()`.
 //! - All volumes are in dB (`Volume`) and add up along the path. -60 dB or less is silent.
 //! - A position (`SoundPosition`) has two axes, x (left-right) and y (back-front), each -1.0 to 1.0. In stereo, y is not used.
@@ -791,6 +791,7 @@ pub struct VolumeConfig {
     se: Volume,
     voice: Volume,
     system: Volume,
+    video: Volume,
 }
 
 impl VolumeConfig {
@@ -807,14 +808,14 @@ impl VolumeConfig {
     ///
     /// Returns a copy with the master volume set to `v` (pass it to `GameSound::set_volumes` from a settings screen).
     pub fn with_master(self, v: Volume) -> Self {
-        VolumeConfig { master = v, bgm = self.bgm, ambient = self.ambient, se = self.se, voice = self.voice, system = self.system }
+        VolumeConfig { master = v, bgm = self.bgm, ambient = self.ambient, se = self.se, voice = self.voice, system = self.system, video = self.video }
     }
 
     /// BGM の音量を `v` にしたものを返す。
     ///
     /// Returns a copy with the BGM volume set to `v`.
     pub fn with_bgm(self, v: Volume) -> Self {
-        VolumeConfig { master = self.master, bgm = v, ambient = self.ambient, se = self.se, voice = self.voice, system = self.system }
+        VolumeConfig { master = self.master, bgm = v, ambient = self.ambient, se = self.se, voice = self.voice, system = self.system, video = self.video }
     }
 
     /// master を -3 dB にして、音が重なったときの余裕を残す。他は 0 dB。
@@ -849,7 +850,20 @@ impl VolumeConfig {
             se = se,
             voice = voice,
             system = system,
+            video = Volume::db(0.0),
         }
+    }
+
+    /// 動画の音の音量を返す。
+    ///
+    /// Returns the volume of the audio of videos.
+    pub fn video(self) -> Volume { self.video }
+
+    /// 動画の音の音量を `v` にしたものを返す。
+    ///
+    /// Returns a copy with the volume of the audio of videos set to `v`.
+    pub fn with_video(self, v: Volume) -> Self {
+        VolumeConfig { master = self.master, bgm = self.bgm, ambient = self.ambient, se = self.se, voice = self.voice, system = self.system, video = v }
     }
 }
 
@@ -862,6 +876,7 @@ impl VolumeConfig {
 /// ├─ bgm   (ボイスや SE が鳴る間だけ下がる)
 /// ├─ ambient
 /// ├─ se
+/// ├─ video (動画の音)
 /// └─ system (UI の音)
 /// ```
 ///
@@ -874,6 +889,7 @@ impl VolumeConfig {
 /// ├─ bgm   (lowered only while voices and SEs play)
 /// ├─ ambient
 /// ├─ se
+/// ├─ video (the audio of videos)
 /// └─ system (UI sounds)
 /// ```
 pub struct SoundBuses {
@@ -883,6 +899,7 @@ pub struct SoundBuses {
     se: Bus,
     voice: Bus,
     system: Bus,
+    video: Bus,
     bgm_duck: Duck,
 }
 
@@ -912,6 +929,7 @@ impl SoundBuses {
             se = se,
             voice = voice,
             system = Bus::under(master),
+            video = Bus::under(master),
             bgm_duck = bgm_duck,
         }
     }
@@ -940,6 +958,10 @@ impl SoundBuses {
     ///
     /// The bus for UI sounds. It is not stopped when a scene ends.
     pub fn system(self) -> Bus { self.system }
+    /// 動画の音のバス (`Video::new` に渡す)。
+    ///
+    /// The bus for the audio of videos (pass it to `Video::new`).
+    pub fn video(self) -> Bus { self.video }
 
     /// 音量の設定を各バスに反映する。鳴っている音にも効く。
     pub(package) fn apply_volumes(self, v: VolumeConfig) {
@@ -949,6 +971,7 @@ impl SoundBuses {
         self.se.set_volume(v.se);
         self.voice.set_volume(v.voice);
         self.system.set_volume(v.system);
+        self.video.set_volume(v.video);
     }
 
     /// `None` ならダッキングしない。
