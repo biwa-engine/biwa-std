@@ -7,6 +7,7 @@
 
 import package::game::animation::Expr;
 import package::game::animation::PixelColor;
+import package::collections::Vec;
 import package::game::animation::ExprNode;
 import package::game::animation::ExprVar;
 import package::game::animation::UnaryOp;
@@ -37,6 +38,11 @@ impl ExprVar {
             ExprVar::U => 4,
             ExprVar::V => 5,
             ExprVar::Param(_) => 6,
+            ExprVar::Index => 80,
+            ExprVar::CenterX => 81,
+            ExprVar::CenterY => 82,
+            ExprVar::Age => 83,
+            ExprVar::Life => 84,
         }
     }
 
@@ -100,8 +106,8 @@ impl TernaryOp {
 /// 物体の絵を読む命令 (x, y を取り出し、`value` の成分を積む)。
 fn op_sample() -> Uint { 60 }
 
-/// ピクセルの式の根: 色 (r, g, b, a) を取り出す。
-fn op_pack4() -> Uint { 70 }
+/// 出すものをまとめる根 (`value` が出す数。ピクセルの式の色なら 4)。
+fn op_pack() -> Uint { 70 }
 
 /// 木を帰りがけ順にたどり、後置記法の命令として積む (引数を左から積み、最後に演算)。
 fn push_tree(e: Uint, node: ExprNode) {
@@ -149,6 +155,16 @@ pub(package) fn submit_pixel_color(color: PixelColor) -> Uint {
     push_tree(e, color.g().node());
     push_tree(e, color.b().node());
     push_tree(e, color.a().node());
-    sys_canvas_animation_push_expression(e, op_pack4(), 0.0);
+    sys_canvas_animation_push_expression(e, op_pack(), 4.0);
+    e
+}
+
+/// 出すものの式 (メッシュ・破片・パーティクル) を順に積み、最後にまとめて、その番号を返す。
+pub(package) fn submit_outputs(outputs: Vec[ExprNode]) -> Uint {
+    let e = sys_canvas_animation_create_expression();
+    for node in outputs {
+        push_tree(e, node);
+    }
+    sys_canvas_animation_push_expression(e, op_pack(), outputs.len() as Float);
     e
 }

@@ -65,6 +65,21 @@ pub struct Anim {}
 /// The marker of the context of pixel expressions (`PixelExpr`).
 pub struct Pixel {}
 
+/// メッシュの頂点の式の文脈の印 (`MeshExpr`)。
+///
+/// The marker of the context of mesh vertex expressions (`MeshExpr`).
+pub struct Mesh {}
+
+/// 破片の式の文脈の印 (`ShardExpr`)。
+///
+/// The marker of the context of shard expressions (`ShardExpr`).
+pub struct Shard {}
+
+/// パーティクルの式の文脈の印 (`ParticleExpr`)。
+///
+/// The marker of the context of particle expressions (`ParticleExpr`).
+pub struct Particle {}
+
 /// 文脈 `C` の中の数の式。ふつうは別名 (`Expr`・`PixelExpr`) で使う。
 ///
 /// A numeric expression in the context `C`. It is usually used through an alias (`Expr`, `PixelExpr`).
@@ -82,6 +97,25 @@ pub type Expr = Scalar[Anim];
 ///
 /// A pixel expression: a number inside a pixel effect (`Effect::Shader`), with the variables `time`, `u`, `v` and `param`.
 pub type PixelExpr = Scalar[Pixel];
+
+/// メッシュの頂点の式 (`Effect::Mesh`)。変数は `time`・`u`・`v` (頂点の静止した位置)・`param`。
+///
+/// A mesh vertex expression (`Effect::Mesh`), with the variables `time`, `u`, `v` (the vertex's rest position) and `param`.
+pub type MeshExpr = Scalar[Mesh];
+
+/// 破片の式 (`Effect::Shatter`)。変数は `time`・`index` (破片の番号)・`center_x` / `center_y` (破片の中心)・
+/// `u` / `v` (頂点の静止した位置)・`param`。
+///
+/// A shard expression (`Effect::Shatter`), with the variables `time`, `index` (the shard's number), `center_x` /
+/// `center_y` (the shard's center), `u` / `v` (the vertex's rest position) and `param`.
+pub type ShardExpr = Scalar[Shard];
+
+/// パーティクルの式 (`CanvasParticles`)。変数は `time`・`index` (粒の番号)・`age` (生まれてからの ms)・
+/// `life` (寿命の中の進み具合 0〜1)・`param`。
+///
+/// A particle expression (`CanvasParticles`), with the variables `time`, `index` (the particle's number), `age` (ms since
+/// it was born), `life` (its progress through its lifetime, 0 to 1) and `param`.
+pub type ParticleExpr = Scalar[Particle];
 
 /// 式の木の節。中身は `game::runtime::animation` が読む。
 pub(package) enum ExprNode {
@@ -102,6 +136,11 @@ pub(package) enum ExprVar {
     V,
     /// 効果のパラメータ (0〜15)。
     Param(Uint),
+    Index,
+    CenterX,
+    CenterY,
+    Age,
+    Life,
 }
 
 pub(package) enum UnaryOp {
@@ -337,9 +376,80 @@ pub trait PositionContext {}
 /// A context that has the effect parameters (`param`) as variables.
 pub trait ParamContext {}
 
+/// 番号 (`index`) を変数に持つ文脈 (破片・パーティクル)。
+///
+/// A context that has a number (`index`) as a variable (shards, particles).
+pub trait IndexContext {}
+
+/// 破片の中心 (`center_x` / `center_y`) を変数に持つ文脈。
+///
+/// A context that has the shard's center (`center_x` / `center_y`) as variables.
+pub trait ShardContext {}
+
+/// 粒の年齢 (`age` / `life`) を変数に持つ文脈。
+///
+/// A context that has the particle's age (`age` / `life`) as variables.
+pub trait ParticleContext {}
+
 impl Pixel: PositionContext {}
 
 impl Pixel: ParamContext {}
+
+impl Mesh: PositionContext {}
+
+impl Mesh: ParamContext {}
+
+impl Shard: PositionContext {}
+
+impl Shard: ParamContext {}
+
+impl Shard: IndexContext {}
+
+impl Shard: ShardContext {}
+
+impl Particle: ParamContext {}
+
+impl Particle: IndexContext {}
+
+impl Particle: ParticleContext {}
+
+impl[C: IndexContext] Scalar[C] {
+    /// 番号 (破片なら 0 からの通し番号、パーティクルなら生まれた順の通し番号)。
+    ///
+    /// The number (consecutive from 0 for shards; in order of birth for particles).
+    pub fn index() -> Self { Scalar::of(ExprNode::Var(ExprVar::Index)) }
+
+    /// 番号ごとに決まる 0 以上 1 未満の乱数 (`hash(index, k, seed)`)。`k` を変えると別の乱数になる。
+    ///
+    /// A random number from 0 to 1 decided per number (`hash(index, k, seed)`). Another `k` gives another random number.
+    pub fn rand(k: Float, seed: Float) -> Self {
+        Scalar::hash(Scalar::of(ExprNode::Var(ExprVar::Index)), Scalar::num(k), Scalar::num(seed))
+    }
+}
+
+impl[C: ShardContext] Scalar[C] {
+    /// 破片の中心の x (`Ox` と同じ単位)。
+    ///
+    /// The x of the shard's center (the same unit as `Ox`).
+    pub fn center_x() -> Self { Scalar::of(ExprNode::Var(ExprVar::CenterX)) }
+
+    /// 破片の中心の y (`Oy` と同じ単位)。
+    ///
+    /// The y of the shard's center (the same unit as `Oy`).
+    pub fn center_y() -> Self { Scalar::of(ExprNode::Var(ExprVar::CenterY)) }
+}
+
+impl[C: ParticleContext] Scalar[C] {
+    /// 粒が生まれてからの時間 [ms]。
+    ///
+    /// The time since the particle was born, in ms.
+    pub fn age() -> Self { Scalar::of(ExprNode::Var(ExprVar::Age)) }
+
+    /// 粒の寿命の中の進み具合 (0〜1。生まれたとき 0、消えるとき 1)。
+    ///
+    /// The particle's progress through its lifetime (0 to 1: 0 when born, 1 when it disappears).
+    pub fn life() -> Self { Scalar::of(ExprNode::Var(ExprVar::Life)) }
+}
 
 impl[C: PositionContext] Scalar[C] {
     /// 今のピクセルの物体の中の x 座標 (`Ox` と同じ単位: 物体の中央が 0、左端が -50、右端が 50)。
@@ -376,6 +486,21 @@ pub struct Vec2[C] {
 ///
 /// A position in pixel expressions (the same unit as `u` / `v`).
 pub type PixelVec2 = Vec2[Pixel];
+
+/// メッシュの頂点の式の位置 (`u` / `v` と同じ単位)。
+///
+/// A position in mesh vertex expressions (the same unit as `u` / `v`).
+pub type MeshVec2 = Vec2[Mesh];
+
+/// 破片の式のずれ (`u` / `v` と同じ単位)。
+///
+/// An offset in shard expressions (the same unit as `u` / `v`).
+pub type ShardVec2 = Vec2[Shard];
+
+/// パーティクルの式の位置 (canvas の単位。発生源の位置から)。
+///
+/// A position in particle expressions (canvas units, from the emitter's position).
+pub type ParticleVec2 = Vec2[Particle];
 
 impl[C] Vec2[C] {
     /// 成分から作る。
