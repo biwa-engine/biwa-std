@@ -75,6 +75,7 @@ import package::option::Option;
 import package::option::Option::Some;
 import package::option::Option::None;
 import image::Image;
+import package::random::Random;
 import canvas::CanvasObject;
 import character::CharacterSprite;
 import ui::WindowHandle;
@@ -116,6 +117,8 @@ pub struct Game[S] {
     bgm: BgmState,
     /// 実行の記録 (セーブ・ロード・バックログ)。std だけが触る。
     journal: Journal,
+    /// ゲームの乱数 (`random`)。状態は scene の始まりの値と一緒にセーブに入る。
+    random: Random,
 }
 
 /// scene の値。説明は `driver::Scene` にある。
@@ -143,7 +146,18 @@ impl[S] Game[S] {
             window = window,
             bgm = BgmState::new(),
             journal = Journal::new(),
+            random = Random::from_os(),
         }
+    }
+
+    /// ゲームの乱数。状態は scene の始まりの値と一緒にセーブに入り、ロードの早送りでは同じ列が出直すので、
+    /// 乱数で分かれた流れもセーブしたときと同じに戻る。ゲームの流れに関わる乱数はここから取る。
+    ///
+    /// The game's random numbers. Their state is saved with the state at the start of the scene, and fast-forwarding on load
+    /// yields the same sequence again, so flows that branch on random numbers come back as they were when saved. Take random
+    /// numbers that affect the game's flow from here.
+    pub fn random(self) -> Random {
+        self.random
     }
 
     /// 入力 (キーやクリック) と操作の対応を返す。プレイヤーの設定の 1 つ。
