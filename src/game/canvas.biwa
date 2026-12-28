@@ -189,10 +189,13 @@ pub struct Gh {
     value: Float,
 }
 
-/// 回転の角度。単位は度で、正が反時計回り。`theta(15.0)` で作る。
+/// 角度。度で `angle(15.0)` のように作る。回転 (θ・φ・ψ)・せん断・色相の回転など、角度を取る所はすべてこの型を受け取る。
+/// 正の向きは使う所で決まる (θ なら反時計回り)。canvas の幅や高さに依らない絶対的な値なので、単位は 1 つだけである。
 ///
-/// An angle of rotation, in degrees; positive is counterclockwise. Make one with `theta(15.0)`.
-pub struct Theta {
+/// An angle. Make one in degrees, as in `angle(15.0)`. Everything that takes an angle (the rotations θ, φ and ψ, shears,
+/// hue rotation, ..) takes this type. The positive direction depends on where it is used (counterclockwise for θ). It is
+/// an absolute value that does not depend on the width or height of the Canvas, so it has only one unit.
+pub struct Angle {
     value: Float,
 }
 
@@ -330,25 +333,25 @@ impl Gh: Into[Float] {
     }
 }
 
-impl Theta {
+impl Angle {
     /// 角度 (度) を作る。
     ///
     /// Makes an angle, in degrees.
-    pub fn theta(value: Float) -> Self { Self { value = value } }
+    pub fn angle(value: Float) -> Self { Self { value = value } }
 
     pub(package) fn add(self, rhs: Self) -> Self { Self { value = self.value + rhs.value } }
 
     pub(package) fn sub(self, rhs: Self) -> Self { Self { value = self.value - rhs.value } }
 }
 
-impl Theta: Into[Float] {
+impl Angle: Into[Float] {
     fn into(self) -> Float {
         self.value
     }
 }
 
-impl Theta: Into[Theta] {
-    fn into(self) -> Theta {
+impl Angle: Into[Angle] {
+    fn into(self) -> Angle {
         self
     }
 }
@@ -1092,7 +1095,7 @@ pub enum Effect {
     /// 色相を回す。パラメータは `EffectParam::Amount` (度)。
     ///
     /// Rotates the hue. Its parameter is `EffectParam::Amount` (degrees).
-    HueRotate(Theta),
+    HueRotate(Angle),
     /// 色を反転する (0〜1)。パラメータは `EffectParam::Amount`。
     ///
     /// Inverts the colors (0 to 1). Its parameter is `EffectParam::Amount`.
@@ -1711,7 +1714,7 @@ impl CanvasText {
     /// 横の軸のまわりの回転をすぐ変える (`CanvasObject::set_phi` と同じ)。
     ///
     /// Changes the rotation around the horizontal axis at once (as `CanvasObject::set_phi`).
-    pub fn set_phi(self, phi: Theta) -> Self {
+    pub fn set_phi(self, phi: Angle) -> Self {
         self.object.set_phi(phi);
         self
     }
@@ -1719,7 +1722,7 @@ impl CanvasText {
     /// 縦の軸のまわりの回転をすぐ変える (`CanvasObject::set_psi` と同じ)。
     ///
     /// Changes the rotation around the vertical axis at once (as `CanvasObject::set_psi`).
-    pub fn set_psi(self, psi: Theta) -> Self {
+    pub fn set_psi(self, psi: Angle) -> Self {
         self.object.set_psi(psi);
         self
     }
@@ -1727,7 +1730,7 @@ impl CanvasText {
     /// せん断をすぐ変える (`CanvasObject::set_shear` と同じ)。
     ///
     /// Changes the shear at once (as `CanvasObject::set_shear`).
-    pub fn set_shear(self, x: Theta, y: Theta) -> Self {
+    pub fn set_shear(self, x: Angle, y: Angle) -> Self {
         self.object.set_shear(x, y);
         self
     }
@@ -2208,7 +2211,7 @@ pub(super) type CanvasObjectYTransition = Transition[PosY, SizeH];
 pub(super) type CanvasObjectWTransition = Transition[SizeW, SizeW];
 pub(super) type CanvasObjectHTransition = Transition[SizeH, SizeH];
 pub(super) type CanvasObjectAlphaTransition = Transition[Alpha, Alpha];
-pub(super) type CanvasObjectThetaTransition = Transition[Theta, Theta];
+pub(super) type CanvasObjectThetaTransition = Transition[Angle, Angle];
 
 // --- canvas 上のオブジェクト -----------------------------------------------
 
@@ -2372,7 +2375,7 @@ impl CanvasObject {
     /// #card.animate_with(CanvasAnimation::new(CanvasParam::Psi, Composite::Replace,
     ///     Expr::mix(Expr::start_value(), Expr::num(180.0), Expr::ease_in_out(Expr::progress())), Lasting::For(ms(800))))
     /// ```
-    pub fn set_phi(self, phi: Theta) -> Self {
+    pub fn set_phi(self, phi: Angle) -> Self {
         runtime::canvas::canvas_object_set_param(self.id, CanvasParam::Phi, phi.into());
         self
     }
@@ -2380,7 +2383,7 @@ impl CanvasObject {
     /// 縦の軸のまわりの回転 (`CanvasParam::Psi`) をすぐ変える。正で右端が奥へ行く。
     ///
     /// Changes the rotation around the vertical axis (`CanvasParam::Psi`) at once: positive turns the right edge away.
-    pub fn set_psi(self, psi: Theta) -> Self {
+    pub fn set_psi(self, psi: Angle) -> Self {
         runtime::canvas::canvas_object_set_param(self.id, CanvasParam::Psi, psi.into());
         self
     }
@@ -2389,7 +2392,7 @@ impl CanvasObject {
     ///
     /// Changes the shear (`CanvasParam::ShearX` / `ShearY`) at once: a positive `x` leans the top to the right and a
     /// positive `y` raises the right side, around the anchor.
-    pub fn set_shear(self, x: Theta, y: Theta) -> Self {
+    pub fn set_shear(self, x: Angle, y: Angle) -> Self {
         runtime::canvas::canvas_object_set_param(self.id, CanvasParam::ShearX, x.into());
         runtime::canvas::canvas_object_set_param(self.id, CanvasParam::ShearY, y.into());
         self
@@ -2651,7 +2654,7 @@ impl[A] CanvasGroup[A] {
     ///
     /// Changes the rotation around the horizontal axis at once (as `CanvasObject::set_phi`). The contents stay flat and turn
     /// with the group's plane.
-    pub fn set_phi(self, phi: Theta) -> Self {
+    pub fn set_phi(self, phi: Angle) -> Self {
         self.object.set_phi(phi);
         self
     }
@@ -2659,7 +2662,7 @@ impl[A] CanvasGroup[A] {
     /// 縦の軸のまわりの回転をすぐ変える (`CanvasObject::set_psi` と同じ)。
     ///
     /// Changes the rotation around the vertical axis at once (as `CanvasObject::set_psi`).
-    pub fn set_psi(self, psi: Theta) -> Self {
+    pub fn set_psi(self, psi: Angle) -> Self {
         self.object.set_psi(psi);
         self
     }
@@ -2667,7 +2670,7 @@ impl[A] CanvasGroup[A] {
     /// せん断をすぐ変える (`CanvasObject::set_shear` と同じ)。
     ///
     /// Changes the shear at once (as `CanvasObject::set_shear`).
-    pub fn set_shear(self, x: Theta, y: Theta) -> Self {
+    pub fn set_shear(self, x: Angle, y: Angle) -> Self {
         self.object.set_shear(x, y);
         self
     }
@@ -2857,7 +2860,7 @@ pub type ObjectParamAlphaChain = ObjectParamChain[Alpha, Alpha];
 /// 回転の角度のチェーン。`CanvasObject::theta_then` が返す。
 ///
 /// The chain for the angle of rotation, returned by `CanvasObject::theta_then`.
-pub type ObjectParamThetaChain = ObjectParamChain[Theta, Theta];
+pub type ObjectParamThetaChain = ObjectParamChain[Angle, Angle];
 
 impl[V, D] ObjectParamChain[V, D] {
     fn new(obj: CanvasObject) -> Self {
@@ -3214,7 +3217,7 @@ type CanvasObjectYBatchTransition = CanvasObjectBatchTransition[PosY, SizeH];
 type CanvasObjectWBatchTransition = CanvasObjectBatchTransition[SizeW, SizeW];
 type CanvasObjectHBatchTransition = CanvasObjectBatchTransition[SizeH, SizeH];
 type CanvasObjectAlphaBatchTransition = CanvasObjectBatchTransition[Alpha, Alpha];
-type CanvasObjectThetaBatchTransition = CanvasObjectBatchTransition[Theta, Theta];
+type CanvasObjectThetaBatchTransition = CanvasObjectBatchTransition[Angle, Angle];
 
 impl[V, D] CanvasObjectBatchTransition[V, D] {
     fn as_transition(self, duration: Duration) -> Transition[V, D] {
@@ -3348,7 +3351,7 @@ impl ObjectBatchChain {
     /// 回転の角度を一定の速さで `theta` にする。
     ///
     /// Changes the angle of rotation to `theta` at a constant speed.
-    pub fn rotate_and(self, theta: Theta) -> Self {
+    pub fn rotate_and(self, theta: Angle) -> Self {
         self.theta = Some(CanvasObjectThetaBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = theta }));
         self
     }
@@ -3378,7 +3381,7 @@ impl ObjectBatchChain {
     /// 回転の角度を、今の値を中心に振幅 `amplitude`・周期 `period` の正弦波で揺らす。
     ///
     /// Oscillates the angle of rotation around its current value as a sine wave with amplitude `amplitude` and period `period`.
-    pub fn theta_sin_and(self, amplitude: Theta, period: Duration) -> Self {
+    pub fn theta_sin_and(self, amplitude: Angle, period: Duration) -> Self {
         self.theta = Some(CanvasObjectThetaBatchTransition::Sin(CanvasObjectBatchTransitionLoop {
             diff = amplitude,
             period = period,

@@ -30,7 +30,7 @@ import package::game::canvas::SizeW;
 import package::game::canvas::SizeH;
 import package::game::canvas::CanvasSize;
 import package::game::canvas::CanvasOverflow;
-import package::game::canvas::Theta;
+import package::game::canvas::Angle;
 import package::game::canvas::CanvasParam;
 import package::game::canvas::MaskParam;
 import package::game::canvas::EffectParam;
@@ -1059,8 +1059,8 @@ pub(package) fn canvas_object_add_alpha_transition(id: CanvasObjectId, transitio
 }
 
 pub(package) fn canvas_object_add_theta_transition(id: CanvasObjectId, transition: CanvasObjectThetaTransition, after: Duration, first: Bool) {
-    add_transition_as(id, CanvasParam::Theta, transition, after, first, fn(v: Theta) -> Float { v.into() }, fn(d: Theta) -> Float { d.into() },
-        fn(v: Theta) -> Bool { FALSE }, fn(v: Theta) -> Bool { FALSE });
+    add_transition_as(id, CanvasParam::Theta, transition, after, first, fn(v: Angle) -> Float { v.into() }, fn(d: Angle) -> Float { d.into() },
+        fn(v: Angle) -> Bool { FALSE }, fn(v: Angle) -> Bool { FALSE });
 }
 
 // ---- 転換 ----

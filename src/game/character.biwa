@@ -51,7 +51,7 @@ import package::game::canvas::PosY;
 import package::game::canvas::SizeW;
 import package::game::canvas::SizeH;
 import package::game::canvas::CanvasSize;
-import package::game::canvas::Theta;
+import package::game::canvas::Angle;
 import package::game::color::Alpha;
 import package::game::sound::Bus;
 import package::game::sound::Sound;
@@ -472,7 +472,7 @@ impl[P] CharacterBatchChain[P] {
     /// `ObjectBatchChain::rotate_and` と同じ。
     ///
     /// Same as `ObjectBatchChain::rotate_and`.
-    pub fn rotate_and(self, theta: Theta) -> Self {
+    pub fn rotate_and(self, theta: Angle) -> Self {
         match self.inner {
             Some(inner) => { inner.rotate_and(theta); },
             None => {},
@@ -505,7 +505,7 @@ impl[P] CharacterBatchChain[P] {
     /// `ObjectBatchChain::theta_sin_and` と同じ。
     ///
     /// Same as `ObjectBatchChain::theta_sin_and`.
-    pub fn theta_sin_and(self, amplitude: Theta, period: Duration) -> Self {
+    pub fn theta_sin_and(self, amplitude: Angle, period: Duration) -> Self {
         match self.inner {
             Some(inner) => { inner.theta_sin_and(amplitude, period); },
             None => {},
@@ -579,7 +579,7 @@ pub type CharacterParamAlphaChain[P] = CharacterParamChain[P, Alpha, Alpha];
 /// 立ち絵の回転の角度のチェーン。`Character::theta_then` が返す。
 ///
 /// The chain for the sprite's angle of rotation, returned by `Character::theta_then`.
-pub type CharacterParamThetaChain[P] = CharacterParamChain[P, Theta, Theta];
+pub type CharacterParamThetaChain[P] = CharacterParamChain[P, Angle, Angle];
 
 impl[P, V, D] CharacterParamChain[P, V, D] {
     fn new(chara: Character[P], inner: Option[ObjectParamChain[V, D]]) -> Self {
