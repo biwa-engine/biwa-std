@@ -681,18 +681,25 @@ pub enum CanvasParam {
     ///
     /// The vertical shear, in degrees: positive raises the right side and lowers the left.
     ShearY,
-    /// 視点の距離 (canvas の高さの 1/100 が 1。既定は 200)。グループだけが持ち、中身の `Phi` / `Psi` に奥行きを付ける。
+}
+
+/// グループだけが持つパラメータ。`GroupAnimation` で動かす (`CanvasGroup::animate_group_with`)。
+///
+/// The parameters only groups have. Drive them with a `GroupAnimation` (`CanvasGroup::animate_group_with`).
+pub enum GroupParam {
+    /// 視点の距離 (canvas の高さの 1/100 が 1。既定は 200)。中身の `Phi` / `Psi` に奥行きを付ける。
     /// 小さいほど遠近が強い。0 以下なら奥行きを付けない。
     ///
-    /// The viewing distance (1 is 1/100 of the Canvas height; 200 by default). Only groups have it; it gives depth to the
-    /// `Phi` / `Psi` of their contents. Smaller values give stronger perspective. 0 or less gives no depth.
+    /// The viewing distance (1 is 1/100 of the Canvas height; 200 by default). It gives depth to the `Phi` / `Psi` of the
+    /// contents. Smaller values give stronger perspective. 0 or less gives no depth.
     Perspective,
 }
 
-/// マスク (`CanvasMask`) だけが持つパラメータ。`MaskAnimation` で動かす。
+/// 現していくマスク (`RevealMask` の rule / wipe。`CanvasRevealMask`) だけが持つパラメータ。`RevealAnimation` で動かす。
 ///
-/// The parameters only masks (`CanvasMask`) have. Drive them with a `MaskAnimation`.
-pub enum MaskParam {
+/// The parameters only revealing masks (the rule / wipe of `RevealMask`; `CanvasRevealMask`) have. Drive them with a
+/// `RevealAnimation`.
+pub enum RevealParam {
     /// rule / wipe の進み具合 (0〜1)。0 で全部隠れ、1 で全部見える。
     ///
     /// The progress of a rule / wipe mask (0 to 1): everything is hidden at 0 and shown at 1.
@@ -741,7 +748,7 @@ pub enum Lasting {
 }
 
 /// 1 つのパラメータを時刻の式で動かすアニメーション。`P` はパラメータの種類で、ふつうは別名
-/// (`CanvasAnimation`・`MaskAnimation`・`EffectAnimation[P]`) で使う。
+/// (`CanvasAnimation`・`RevealAnimation`・`GroupAnimation`・`EffectAnimation[P]`) で使う。
 ///
 /// ```biwa
 /// // 拡大率に 1 + 0.005 sin(2π t / 4000) を掛け続ける (呼吸)。
@@ -750,7 +757,7 @@ pub enum Lasting {
 /// ```
 ///
 /// An animation that drives one parameter with an expression of time. `P` is the kind of parameter; it is usually
-/// used through an alias (`CanvasAnimation`, `MaskAnimation`, `EffectAnimation[P]`).
+/// used through an alias (`CanvasAnimation`, `RevealAnimation`, `GroupAnimation`, `EffectAnimation[P]`).
 ///
 /// ```biwa
 /// // Keep multiplying the scale by 1 + 0.005 sin(2π t / 4000) (breathing).
@@ -770,10 +777,15 @@ pub struct Animation[P] {
 /// An animation of an object's parameter (`CanvasParam`). Start it with `CanvasImage::animate_with`.
 pub type CanvasAnimation = Animation[CanvasParam];
 
-/// マスクのパラメータ (`MaskParam`) のアニメーション。`CanvasMask::animate_mask_with` で始める。
+/// 現していくマスクのパラメータ (`RevealParam`) のアニメーション。`CanvasRevealMask::animate_reveal_with` で始める。
 ///
-/// An animation of a mask's parameter (`MaskParam`). Start it with `CanvasMask::animate_mask_with`.
-pub type MaskAnimation = Animation[MaskParam];
+/// An animation of a revealing mask's parameter (`RevealParam`). Start it with `CanvasRevealMask::animate_reveal_with`.
+pub type RevealAnimation = Animation[RevealParam];
+
+/// グループのパラメータ (`GroupParam`) のアニメーション。`CanvasGroup::animate_group_with` で始める。
+///
+/// An animation of a group's parameter (`GroupParam`). Start it with `CanvasGroup::animate_group_with`.
+pub type GroupAnimation = Animation[GroupParam];
 
 impl[P] Animation[P] {
     /// パラメータ `param` を、式 `expr` の値で `composite` のとおりに動かし、`lasting` の間続くアニメーションを作る。
@@ -2247,62 +2259,130 @@ impl[P: EffectParamKind] CanvasEffect[P] {
 }
 
 // --- マスク ---------------------------------------------------------------------------
+//
+// マスクは 2 種類ある。画像でそのまま切る `Mask` (alpha / luminance) と、進み具合を動かして現していく `RevealMask`
+// (rule / wipe)。付けたマスクのハンドルも別の型 (`CanvasMask` / `CanvasRevealMask`) で、進み具合を動かせるのは後者だけ。
 
-/// マスクの種類。`Mask::luminance(image)` のように作る。
+/// マスクの種類が実装する (`Mask` / `RevealMask`)。`mask_with` / `mask_fill` が受け取り、付けたマスクのハンドルの型
+/// (`Handle`) を決める。
 ///
-/// A kind of mask. Make one as in `Mask::luminance(image)`.
-pub struct Mask {
-    kind: MaskKind,
+/// Implemented by the kinds of masks (`Mask` / `RevealMask`). `mask_with` / `mask_fill` take it, and it decides the type
+/// of the handle to the attached mask (`Handle`).
+pub trait CanvasMaskKind {
+    /// 付けたマスクのハンドルの型。
+    ///
+    /// The type of the handle to the attached mask.
+    type Handle;
+
+    /// マスクの中身 (std が使う)。
+    ///
+    /// The contents of the mask (used by std).
+    fn mask_spec(self) -> MaskSpec;
+
+    /// 付けたマスクのハンドルを作る (std が使う)。
+    ///
+    /// Makes the handle to the attached mask (used by std).
+    fn mask_handle(self, node: CanvasNodeRef) -> Self::Handle;
+}
+
+/// マスクの中身。中身は見えない。
+///
+/// The contents of a mask. They are opaque.
+pub struct MaskSpec {
+    kind: MaskSpecKind,
     invert: Bool,
 }
 
+impl MaskSpec {
+    pub(super) fn kind(self) -> MaskSpecKind { self.kind }
+
+    pub(super) fn invert(self) -> Bool { self.invert }
+}
+
 /// マスクの値の取り方。
-pub(package) enum MaskKind {
+pub(package) enum MaskSpecKind {
     Alpha(Image),
     Luminance(Image),
     Rule(Image, Float),
     Wipe(Float),
 }
 
+/// 画像でそのまま切るマスク。`Mask::luminance(image)` のように作る。付けると `CanvasMask` が返る。
+///
+/// A mask that cuts with an image as it is. Make one as in `Mask::luminance(image)`. Attaching it returns a `CanvasMask`.
+pub struct Mask {
+    kind: MaskSpecKind,
+    invert: Bool,
+}
+
 impl Mask {
     /// 画像の不透明度で切る (不透明な所が見える)。
     ///
     /// Masks by the image's opacity (opaque parts are shown).
-    pub fn alpha(image: Image) -> Self { Self { kind = MaskKind::Alpha(image), invert = FALSE } }
+    pub fn alpha(image: Image) -> Self { Self { kind = MaskSpecKind::Alpha(image), invert = FALSE } }
 
     /// 画像の明るさで切る (白い所が見え、黒い所が隠れ、灰色は半透明。吉里吉里やティラノのマスク画像と同じ)。
     ///
     /// Masks by the image's brightness (white is shown, black is hidden, gray is translucent; as the mask images of
     /// Kirikiri and TyranoScript).
-    pub fn luminance(image: Image) -> Self { Self { kind = MaskKind::Luminance(image), invert = FALSE } }
-
-    /// ルール画像のマスク。進み具合 (`MaskParam::Progress`) を 0 から 1 へ動かすと、画像の暗い所から先に見えていく。
-    /// `vague` は境目のぼかし (0〜1)。
-    ///
-    /// A rule-image mask. Moving the progress (`MaskParam::Progress`) from 0 to 1 reveals the darker parts of the image
-    /// first. `vague` is the softness of the boundary (0 to 1).
-    pub fn rule(image: Image, vague: Float) -> Self { Self { kind = MaskKind::Rule(image, vague), invert = FALSE } }
-
-    /// ワイプのマスク。進み具合を 0 から 1 へ動かすと、マスクの物体の左から右へ見えていく (回せば向きが変わる)。
-    ///
-    /// A wipe mask. Moving the progress from 0 to 1 reveals from the left of the mask object to its right (rotate it
-    /// to change the direction).
-    pub fn wipe(vague: Float) -> Self { Self { kind = MaskKind::Wipe(vague), invert = FALSE } }
+    pub fn luminance(image: Image) -> Self { Self { kind = MaskSpecKind::Luminance(image), invert = FALSE } }
 
     /// 見える所と隠れる所を入れ替えた版を返す。
     ///
     /// Returns a version with the shown and hidden parts swapped.
     pub fn inverted(self) -> Self { Self { kind = self.kind, invert = !self.invert } }
-
-    pub(super) fn kind(self) -> MaskKind { self.kind }
-
-    pub(super) fn invert(self) -> Bool { self.invert }
 }
 
-/// 物体に付けたマスクへのハンドル。マスクは物体の中の座標に置かれる物体で、それ自体は描かれない。
+impl Mask: CanvasMaskKind {
+    type Handle = CanvasMask;
+
+    fn mask_spec(self) -> MaskSpec { MaskSpec { kind = self.kind, invert = self.invert } }
+
+    fn mask_handle(self, node: CanvasNodeRef) -> CanvasMask { CanvasMask::new(node) }
+}
+
+/// 進み具合 (`RevealParam::Progress`) を 0 から 1 へ動かして現していくマスク。`RevealMask::rule(image, 0.1)` のように作る。
+/// 付けると `CanvasRevealMask` が返る。
 ///
-/// A handle to a mask attached to an object. A mask is an object placed in the object's own coordinates; it is not drawn
-/// itself.
+/// A mask that reveals as its progress (`RevealParam::Progress`) moves from 0 to 1. Make one as in
+/// `RevealMask::rule(image, 0.1)`. Attaching it returns a `CanvasRevealMask`.
+pub struct RevealMask {
+    kind: MaskSpecKind,
+    invert: Bool,
+}
+
+impl RevealMask {
+    /// ルール画像のマスク。進み具合を 0 から 1 へ動かすと、画像の暗い所から先に見えていく。
+    /// `vague` は境目のぼかし (0〜1)。
+    ///
+    /// A rule-image mask. Moving the progress from 0 to 1 reveals the darker parts of the image first. `vague` is the
+    /// softness of the boundary (0 to 1).
+    pub fn rule(image: Image, vague: Float) -> Self { Self { kind = MaskSpecKind::Rule(image, vague), invert = FALSE } }
+
+    /// ワイプのマスク。進み具合を 0 から 1 へ動かすと、マスクの物体の左から右へ見えていく (回せば向きが変わる)。
+    ///
+    /// A wipe mask. Moving the progress from 0 to 1 reveals from the left of the mask object to its right (rotate it
+    /// to change the direction).
+    pub fn wipe(vague: Float) -> Self { Self { kind = MaskSpecKind::Wipe(vague), invert = FALSE } }
+
+    /// 見える所と隠れる所を入れ替えた版を返す。
+    ///
+    /// Returns a version with the shown and hidden parts swapped.
+    pub fn inverted(self) -> Self { Self { kind = self.kind, invert = !self.invert } }
+}
+
+impl RevealMask: CanvasMaskKind {
+    type Handle = CanvasRevealMask;
+
+    fn mask_spec(self) -> MaskSpec { MaskSpec { kind = self.kind, invert = self.invert } }
+
+    fn mask_handle(self, node: CanvasNodeRef) -> CanvasRevealMask { CanvasRevealMask::new(node) }
+}
+
+/// 物体に付けたマスク (`Mask`) へのハンドル。マスクは物体の中の座標に置かれる物体で、それ自体は描かれない。
+///
+/// A handle to a mask (`Mask`) attached to an object. A mask is an object placed in the object's own coordinates; it is
+/// not drawn itself.
 pub struct CanvasMask {
     node: CanvasNodeRef,
 }
@@ -2324,47 +2404,77 @@ impl CanvasMask {
         self.node.animate(Vec::vec(animations...), TimelineSync::Free)
     }
 
+    /// マスクを `after` 経ってから外す (物体は全部見えるようになる)。
+    ///
+    /// Removes the mask after `after` (the object becomes fully visible).
+    pub fn delete(self, after: Duration) {
+        self.node.delete(after);
+    }
+}
+
+/// 物体に付けた、現していくマスク (`RevealMask`) へのハンドル。`CanvasMask` の操作に加えて、進み具合とぼかしを動かせる。
+///
+/// A handle to a revealing mask (`RevealMask`) attached to an object. Besides the operations of `CanvasMask`, its progress
+/// and softness can be animated.
+pub struct CanvasRevealMask {
+    node: CanvasNodeRef,
+}
+
+impl CanvasRevealMask {
+    pub(super) fn new(node: CanvasNodeRef) -> Self { Self { node = node } }
+
+    /// マスクの位置・大きさ・回転などのアニメーションを一斉に始める (`CanvasImage::animate_with` と同じ)。
+    ///
+    /// Starts animations of the mask's position, size, rotation and so on together (as `CanvasImage::animate_with`).
+    pub fn animate_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
+        self.node.animate(Vec::vec(animations...), TimelineSync::Sync)
+    }
+
+    /// `animate_with` と同じだが、物語の進行とは無関係に始める。
+    ///
+    /// Like `animate_with`, but independent of the story.
+    pub fn animate_free_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
+        self.node.animate(Vec::vec(animations...), TimelineSync::Free)
+    }
+
     /// 進み具合・ぼかしのアニメーションを一斉に始める (物語の進行に結びつける)。
     ///
     /// Starts animations of the progress and softness together, tied to the story.
-    pub fn animate_mask_with(self, animations: MaskAnimation...) -> CanvasAnimationHandle {
-        let handle = CanvasMask::attach_all(self.node.id(), Vec::vec(animations...));
-        runtime::timeline::timeline_fire(TimelineSync::Sync);
-        handle
+    pub fn animate_reveal_with(self, animations: RevealAnimation...) -> CanvasAnimationHandle {
+        self.attach_all(Vec::vec(animations...), TimelineSync::Sync)
     }
 
-    /// `animate_mask_with` と同じだが、物語の進行とは無関係に始める。
+    /// `animate_reveal_with` と同じだが、物語の進行とは無関係に始める。
     ///
-    /// Like `animate_mask_with`, but independent of the story.
-    pub fn animate_mask_free_with(self, animations: MaskAnimation...) -> CanvasAnimationHandle {
-        let handle = CanvasMask::attach_all(self.node.id(), Vec::vec(animations...));
-        runtime::timeline::timeline_fire(TimelineSync::Free);
-        handle
+    /// Like `animate_reveal_with`, but independent of the story.
+    pub fn animate_reveal_free_with(self, animations: RevealAnimation...) -> CanvasAnimationHandle {
+        self.attach_all(Vec::vec(animations...), TimelineSync::Free)
     }
 
-    fn attach_all(id: CanvasObjectId, animations: Vec[MaskAnimation]) -> CanvasAnimationHandle {
+    fn attach_all(self, animations: Vec[RevealAnimation], sync: TimelineSync) -> CanvasAnimationHandle {
         let ids: Vec[CanvasAnimationId] = Vec::new();
         for a in animations {
-            ids.push(runtime::canvas::canvas_mask_animation_attach(id, a));
+            ids.push(runtime::canvas::canvas_reveal_animation_attach(self.node.id(), a));
         }
+        runtime::timeline::timeline_fire(sync);
         CanvasAnimationHandle::new(ids)
     }
 
-    /// rule / wipe のマスクを、`duration` かけて一定の速さで全部見えるまで進める (物語の進行に結びつける)。
+    /// `duration` かけて一定の速さで全部見えるまで進める (物語の進行に結びつける)。
     ///
-    /// Advances a rule / wipe mask at a constant speed until everything is shown, over `duration` (tied to the story).
+    /// Advances it at a constant speed until everything is shown, over `duration` (tied to the story).
     pub fn reveal(self, duration: Duration) -> CanvasAnimationHandle {
-        self.animate_mask_with(MaskAnimation::new(
-            MaskParam::Progress, Composite::Replace,
+        self.animate_reveal_with(RevealAnimation::new(
+            RevealParam::Progress, Composite::Replace,
             Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(duration)))
     }
 
-    /// rule / wipe のマスクを、`duration` かけて一定の速さで全部隠れるまで戻す (物語の進行に結びつける)。
+    /// `duration` かけて一定の速さで全部隠れるまで戻す (物語の進行に結びつける)。
     ///
-    /// Moves a rule / wipe mask back at a constant speed until everything is hidden, over `duration` (tied to the story).
+    /// Moves it back at a constant speed until everything is hidden, over `duration` (tied to the story).
     pub fn conceal(self, duration: Duration) -> CanvasAnimationHandle {
-        self.animate_mask_with(MaskAnimation::new(
-            MaskParam::Progress, Composite::Replace,
+        self.animate_reveal_with(RevealAnimation::new(
+            RevealParam::Progress, Composite::Replace,
             Expr::mix(Expr::start_value(), Expr::num(0.0), Expr::progress()), Lasting::For(duration)))
     }
 
@@ -2372,7 +2482,7 @@ impl CanvasMask {
     ///
     /// Sets the progress to `progress` (0 to 1) at once.
     pub fn set_progress(self, progress: Float) -> Self {
-        runtime::canvas::canvas_mask_set(self.node.id(), MaskParam::Progress, progress);
+        runtime::canvas::canvas_reveal_set(self.node.id(), RevealParam::Progress, progress);
         self
     }
 
@@ -2445,12 +2555,12 @@ impl CanvasNodeRef {
         CanvasEffect::new(runtime::canvas::canvas_effect_create(self.id, spec, vars), vars)
     }
 
-    pub(package) fn mask_with(self, mask: Mask, x: PosX, y: PosY, size: CanvasSize) -> CanvasMask {
-        let id = runtime::canvas::canvas_mask_create(self.id, mask, x, y, size);
-        CanvasMask::new(CanvasNodeRef::new(id, self.canvas))
+    pub(package) fn mask_with[M: CanvasMaskKind](self, mask: M, x: PosX, y: PosY, size: CanvasSize) -> M::Handle {
+        let id = runtime::canvas::canvas_mask_create(self.id, mask.mask_spec(), x, y, size);
+        mask.mask_handle(CanvasNodeRef::new(id, self.canvas))
     }
 
-    pub(package) fn mask_fill(self, mask: Mask) -> CanvasMask {
+    pub(package) fn mask_fill[M: CanvasMaskKind](self, mask: M) -> M::Handle {
         self.mask_with(mask, Gx::gx(0.0).into(), Gy::gy(0.0).into(), CanvasSize::exact(Gw::gw(100.0), Gh::gh(100.0)))
     }
 
@@ -2730,7 +2840,7 @@ impl[K: CanvasSurfaceKind] CanvasLeaf[K] {
     ///
     /// Attaches the mask `mask` at `x` / `y` within the object, with the size `size` (a previous mask is removed).
     /// Group units (`gx`, `gw`, ..) are relative to this object's rectangle.
-    pub fn mask_with[X: Into[PosX], Y: Into[PosY]](self, mask: Mask, x: X, y: Y, size: CanvasSize) -> CanvasMask {
+    pub fn mask_with[M: CanvasMaskKind, X: Into[PosX], Y: Into[PosY]](self, mask: M, x: X, y: Y, size: CanvasSize) -> M::Handle {
         self.node.mask_with(mask, x.into(), y.into(), size)
     }
 
@@ -2738,7 +2848,7 @@ impl[K: CanvasSurfaceKind] CanvasLeaf[K] {
     ///
     /// Attaches the mask `mask` over the whole rectangle of the object
     /// (`mask_with(mask, gx(0.0), gy(0.0), CanvasSize::exact(gw(100.0), gh(100.0)))`).
-    pub fn mask_fill(self, mask: Mask) -> CanvasMask { self.node.mask_fill(mask) }
+    pub fn mask_fill[M: CanvasMaskKind](self, mask: M) -> M::Handle { self.node.mask_fill(mask) }
 
     /// 軸 (位置・回転・拡大の基準になる点) をすぐ変える。物体の中央が 0、端が ±50。
     ///
@@ -3054,13 +3164,48 @@ impl[A] CanvasGroup[A] {
     }
 
     /// 中身の `Phi` / `Psi` の奥行きの付け方 (視点の距離) をすぐ変える。既定は `Perspective::Distance(ch(200.0))`。
-    /// 動かすなら `animate_with(CanvasAnimation::new(CanvasParam::Perspective, ..))`。
+    /// 動かすなら `animate_group_with(GroupAnimation::new(GroupParam::Perspective, ..))`。
     ///
     /// Changes how depth is given to the `Phi` / `Psi` of the contents (the viewing distance) at once. The default is
-    /// `Perspective::Distance(ch(200.0))`. To animate it, use `animate_with(CanvasAnimation::new(CanvasParam::Perspective, ..))`.
+    /// `Perspective::Distance(ch(200.0))`. To animate it, use `animate_group_with(GroupAnimation::new(GroupParam::Perspective, ..))`.
     pub fn set_perspective(self, perspective: Perspective) -> Self {
-        runtime::canvas::canvas_object_set_param(self.node.id(), CanvasParam::Perspective, perspective.as_raw());
+        runtime::canvas::canvas_group_set_param(self.node.id(), GroupParam::Perspective, perspective.as_raw());
         self
+    }
+
+    /// グループだけが持つパラメータ (`GroupParam`) のアニメーションを一斉に始める (物語の進行に結びつける)。
+    ///
+    /// ```biwa
+    /// // 視点を近づけて、遠近を強めていく。
+    /// #card.animate_group_with(GroupAnimation::new(GroupParam::Perspective, Composite::Replace,
+    ///     Expr::mix(Expr::start_value(), Expr::num(80.0), Expr::progress()), Lasting::For(ms(1000))))
+    /// ```
+    ///
+    /// Starts animations of the parameters only groups have (`GroupParam`) together, tied to the story.
+    ///
+    /// ```biwa
+    /// // Bring the viewpoint closer to strengthen the perspective.
+    /// #card.animate_group_with(GroupAnimation::new(GroupParam::Perspective, Composite::Replace,
+    ///     Expr::mix(Expr::start_value(), Expr::num(80.0), Expr::progress()), Lasting::For(ms(1000))))
+    /// ```
+    pub fn animate_group_with(self, animations: GroupAnimation...) -> CanvasAnimationHandle {
+        self.attach_group(Vec::vec(animations...), TimelineSync::Sync)
+    }
+
+    /// `animate_group_with` と同じだが、物語の進行とは無関係に始める。
+    ///
+    /// Like `animate_group_with`, but independent of the story.
+    pub fn animate_group_free_with(self, animations: GroupAnimation...) -> CanvasAnimationHandle {
+        self.attach_group(Vec::vec(animations...), TimelineSync::Free)
+    }
+
+    fn attach_group(self, animations: Vec[GroupAnimation], sync: TimelineSync) -> CanvasAnimationHandle {
+        let ids: Vec[CanvasAnimationId] = Vec::new();
+        for a in animations {
+            ids.push(runtime::canvas::canvas_group_animation_attach(self.node.id(), a));
+        }
+        runtime::timeline::timeline_fire(sync);
+        CanvasAnimationHandle::new(ids)
     }
 
     /// 中身全体に効果を足す (`CanvasImage::add_effect` と同じ)。
@@ -3071,14 +3216,14 @@ impl[A] CanvasGroup[A] {
     /// 中身全体にマスクを付ける (`CanvasImage::mask_with` と同じ。グループの単位は、このグループの箱が基準)。
     ///
     /// Attaches a mask to the whole contents (as `CanvasImage::mask_with`; group units are relative to this group's box).
-    pub fn mask_with[X: Into[PosX], Y: Into[PosY]](self, mask: Mask, x: X, y: Y, size: CanvasSize) -> CanvasMask {
+    pub fn mask_with[M: CanvasMaskKind, X: Into[PosX], Y: Into[PosY]](self, mask: M, x: X, y: Y, size: CanvasSize) -> M::Handle {
         self.node.mask_with(mask, x.into(), y.into(), size)
     }
 
     /// 中身全体に、箱いっぱいのマスクを付ける (`CanvasImage::mask_fill` と同じ)。
     ///
     /// Attaches a mask covering the whole box to the contents (as `CanvasImage::mask_fill`).
-    pub fn mask_fill(self, mask: Mask) -> CanvasMask { self.node.mask_fill(mask) }
+    pub fn mask_fill[M: CanvasMaskKind](self, mask: M) -> M::Handle { self.node.mask_fill(mask) }
 
     /// アニメーションを一斉に始める (`CanvasImage::animate_with` と同じ)。
     ///

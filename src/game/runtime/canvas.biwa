@@ -32,12 +32,14 @@ import package::game::canvas::CanvasSize;
 import package::game::canvas::CanvasOverflow;
 import package::game::canvas::Angle;
 import package::game::canvas::CanvasParam;
-import package::game::canvas::MaskParam;
+import package::game::canvas::RevealParam;
+import package::game::canvas::GroupParam;
 import package::game::canvas::Composite;
 import package::game::canvas::Lasting;
 import package::game::canvas::Blend;
 import package::game::canvas::CanvasAnimation;
-import package::game::canvas::MaskAnimation;
+import package::game::canvas::RevealAnimation;
+import package::game::canvas::GroupAnimation;
 import package::game::canvas::CanvasTransition;
 import package::game::canvas::CanvasObjectId;
 import package::game::canvas::CanvasAnimationId;
@@ -51,8 +53,8 @@ import package::game::canvas::MatrixOutput;
 import package::game::canvas::MatrixInput;
 import package::game::animation::EffectVar;
 import package::game::runtime::animation::var_index;
-import package::game::canvas::Mask;
-import package::game::canvas::MaskKind;
+import package::game::canvas::MaskSpec;
+import package::game::canvas::MaskSpecKind;
 import package::game::canvas::ZIndex;
 import package::game::canvas::WipeDirection;
 import package::game::animation::Expr;
@@ -485,7 +487,7 @@ fn sys_canvas_mask_create(
     call $sys_canvas_mask_create
 }}
 
-pub(package) fn canvas_mask_create(object: CanvasObjectId, mask: Mask, x: PosX, y: PosY, size: CanvasSize) -> CanvasObjectId {
+pub(package) fn canvas_mask_create(object: CanvasObjectId, mask: MaskSpec, x: PosX, y: PosY, size: CanvasSize) -> CanvasObjectId {
     let invert: Uint = 0;
     if mask.invert() { invert = 1; }
     let units = position_units(x, y) | size_units(size);
@@ -493,17 +495,17 @@ pub(package) fn canvas_mask_create(object: CanvasObjectId, mask: Mask, x: PosX, 
     let path: String = "";
     let vague = 0.0;
     match mask.kind() {
-        MaskKind::Alpha(image) => { path = image.path(); },
-        MaskKind::Luminance(image) => {
+        MaskSpecKind::Alpha(image) => { path = image.path(); },
+        MaskSpecKind::Luminance(image) => {
             kind = 1;
             path = image.path();
         },
-        MaskKind::Rule(image, v) => {
+        MaskSpecKind::Rule(image, v) => {
             kind = 2;
             path = image.path();
             vague = v;
         },
-        MaskKind::Wipe(v) => {
+        MaskSpecKind::Wipe(v) => {
             kind = 3;
             vague = v;
         },
@@ -513,7 +515,7 @@ pub(package) fn canvas_mask_create(object: CanvasObjectId, mask: Mask, x: PosX, 
         pos_x_value(x), pos_y_value(y), size_w(size), size_h(size), 0.0, units, size_fit(size));
     package::string::host_release();
     if vague != 0.0 {
-        sys_canvas_param_set(id, mask_param_raw(MaskParam::Vague), vague);
+        sys_canvas_param_set(id, reveal_param_raw(RevealParam::Vague), vague);
     }
     CanvasObjectId::new(id)
 }
@@ -897,19 +899,19 @@ pub(package) fn canvas_particles_var_animation_attach(
 
 // ---- マスク ----
 
-fn mask_param_raw(param: MaskParam) -> Uint {
+fn reveal_param_raw(param: RevealParam) -> Uint {
     match param {
-        MaskParam::Progress => 10,
-        MaskParam::Vague => 11,
+        RevealParam::Progress => 10,
+        RevealParam::Vague => 11,
     }
 }
 
-pub(package) fn canvas_mask_set(mask: CanvasObjectId, param: MaskParam, value: Float) {
-    sys_canvas_param_set(mask.as_raw(), mask_param_raw(param), value);
+pub(package) fn canvas_reveal_set(mask: CanvasObjectId, param: RevealParam, value: Float) {
+    sys_canvas_param_set(mask.as_raw(), reveal_param_raw(param), value);
 }
 
-pub(package) fn canvas_mask_animation_attach(mask: CanvasObjectId, animation: MaskAnimation) -> CanvasAnimationId {
-    attach_raw(mask.as_raw(), mask_param_raw(animation.param()), animation.composite(), animation.expr(),
+pub(package) fn canvas_reveal_animation_attach(mask: CanvasObjectId, animation: RevealAnimation) -> CanvasAnimationId {
+    attach_raw(mask.as_raw(), reveal_param_raw(animation.param()), animation.composite(), animation.expr(),
         animation.delay(), animation.lasting(), 0)
 }
 
@@ -966,7 +968,6 @@ impl CanvasParam {
             CanvasParam::Psi => 13,
             CanvasParam::ShearX => 14,
             CanvasParam::ShearY => 15,
-            CanvasParam::Perspective => 16,
         }
     }
 
@@ -1211,4 +1212,21 @@ pub(package) fn canvas_group_transition_add(group: CanvasObjectId, transition: C
     let raw = RawTransition::of(transition);
     sys_canvas_group_transition_add(group.as_raw(), raw.kind, raw.rule.host_ptr(), raw.rule.host_len(), raw.param, raw.duration.as_ms());
     package::string::host_release();
+}
+
+// ---- グループだけのパラメータ ----
+
+fn group_param_raw(param: GroupParam) -> Uint {
+    match param {
+        GroupParam::Perspective => 16,
+    }
+}
+
+pub(package) fn canvas_group_set_param(group: CanvasObjectId, param: GroupParam, value: Float) {
+    sys_canvas_param_set(group.as_raw(), group_param_raw(param), value);
+}
+
+pub(package) fn canvas_group_animation_attach(group: CanvasObjectId, animation: GroupAnimation) -> CanvasAnimationId {
+    attach_raw(group.as_raw(), group_param_raw(animation.param()), animation.composite(), animation.expr(),
+        animation.delay(), animation.lasting(), 0)
 }
