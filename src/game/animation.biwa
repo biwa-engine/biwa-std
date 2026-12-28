@@ -4,7 +4,7 @@
 //! 式は使う所 (文脈) で型が分かれる。文脈は印の型 (`Anim`・`Pixel`) で、`Scalar[C]` の `C` に入る。
 //!
 //! - `Expr` (`Scalar[Anim]`): canvas のアニメーション (`CanvasAnimation`) の値。変数は `time`・`progress`・`start_value`。
-//! - `PixelExpr` (`Scalar[Pixel]`): ピクセルの効果 (`Effect::Shader`) の中の値。変数は `time`・`u`・`v`・`param`。
+//! - `PixelExpr` (`Scalar[Pixel]`): ピクセルの効果 (`PixelShader`) の中の値。変数は `time`・`u`・`v`・効果の変数 (`var`)。
 //!   `PixelVec2` (位置) と `PixelColor` (色) を組み、`PixelColor::sample` で物体の絵を読む。
 //!
 //! 文脈で使えない変数は型で弾かれる (`Expr` に `u` は無い)。どの文脈でも使える関数 (`sin`・`mix`・`hash`・`noise` など)
@@ -34,8 +34,8 @@
 //!
 //! - `Expr` (`Scalar[Anim]`): the value of a canvas animation (`CanvasAnimation`). Its variables are `time`, `progress` and
 //!   `start_value`.
-//! - `PixelExpr` (`Scalar[Pixel]`): a value inside a pixel effect (`Effect::Shader`). Its variables are `time`, `u`, `v` and
-//!   `param`. Build `PixelVec2` (positions) and `PixelColor` (colors) from them, and read the object's picture with
+//! - `PixelExpr` (`Scalar[Pixel]`): a value inside a pixel effect (`PixelShader`). Its variables are `time`, `u`, `v` and
+//!   the effect's variables (`var`). Build `PixelVec2` (positions) and `PixelColor` (colors) from them, and read the object's picture with
 //!   `PixelColor::sample`.
 //!
 //! Variables that a context lacks are rejected by the types (`Expr` has no `u`). Functions usable in every context (`sin`,
@@ -54,6 +54,8 @@
 //! // from start_value to 20, easing out
 //! Expr::mix(Expr::start_value(), Expr::num(20.0), Expr::ease_out(Expr::progress()))
 //! ```
+
+import package::string::String;
 
 /// アニメーションの式の文脈の印 (`Expr`)。
 ///
@@ -93,28 +95,28 @@ pub struct Scalar[C] {
 /// `start_value`.
 pub type Expr = Scalar[Anim];
 
-/// ピクセルの式。ピクセルの効果 (`Effect::Shader`) の中の数で、変数は `time`・`u`・`v`・`param`。
+/// ピクセルの式。ピクセルの効果 (`PixelShader`) の中の数で、変数は `time`・`u`・`v`・効果の変数 (`var`)。
 ///
-/// A pixel expression: a number inside a pixel effect (`Effect::Shader`), with the variables `time`, `u`, `v` and `param`.
+/// A pixel expression: a number inside a pixel effect (`PixelShader`), with the variables `time`, `u`, `v` and the effect's variables (`var`).
 pub type PixelExpr = Scalar[Pixel];
 
-/// メッシュの頂点の式 (`Effect::Mesh`)。変数は `time`・`u`・`v` (頂点の静止した位置)・`param`。
+/// メッシュの頂点の式 (`MeshWarp`)。変数は `time`・`u`・`v` (頂点の静止した位置)・効果の変数 (`var`)。
 ///
-/// A mesh vertex expression (`Effect::Mesh`), with the variables `time`, `u`, `v` (the vertex's rest position) and `param`.
+/// A mesh vertex expression (`MeshWarp`), with the variables `time`, `u`, `v` (the vertex's rest position) and the effect's variables (`var`).
 pub type MeshExpr = Scalar[Mesh];
 
-/// 破片の式 (`Effect::Shatter`)。変数は `time`・`index` (破片の番号)・`center_x` / `center_y` (破片の中心)・
-/// `u` / `v` (頂点の静止した位置)・`param`。
+/// 破片の式 (`Shatter`)。変数は `time`・`index` (破片の番号)・`center_x` / `center_y` (破片の中心)・
+/// `u` / `v` (頂点の静止した位置)・効果の変数 (`var`)。
 ///
-/// A shard expression (`Effect::Shatter`), with the variables `time`, `index` (the shard's number), `center_x` /
-/// `center_y` (the shard's center), `u` / `v` (the vertex's rest position) and `param`.
+/// A shard expression (`Shatter`), with the variables `time`, `index` (the shard's number), `center_x` /
+/// `center_y` (the shard's center), `u` / `v` (the vertex's rest position) and the effect's variables (`var`).
 pub type ShardExpr = Scalar[Shard];
 
 /// パーティクルの式 (`CanvasParticles`)。変数は `time`・`index` (粒の番号)・`age` (生まれてからの ms)・
-/// `life` (寿命の中の進み具合 0〜1)・`param`。
+/// `life` (寿命の中の進み具合 0〜1)・式の変数 (`var`)。
 ///
 /// A particle expression (`CanvasParticles`), with the variables `time`, `index` (the particle's number), `age` (ms since
-/// it was born), `life` (its progress through its lifetime, 0 to 1) and `param`.
+/// it was born), `life` (its progress through its lifetime, 0 to 1) and the expression's variables (`var`).
 pub type ParticleExpr = Scalar[Particle];
 
 /// 式の木の節。中身は `game::runtime::animation` が読む。
@@ -134,8 +136,8 @@ pub(package) enum ExprVar {
     StartValue,
     U,
     V,
-    /// 効果のパラメータ (0〜15)。
-    Param(Uint),
+    /// 効果やパーティクルの変数 (式を渡すときに番号を振る)。
+    Var(EffectVar),
     Index,
     CenterX,
     CenterY,
@@ -371,10 +373,10 @@ impl Expr {
 /// A context that has the position within the object (`u` / `v`) as variables.
 pub trait PositionContext {}
 
-/// 効果のパラメータ (`param`) を変数に持つ文脈。
+/// 効果の変数 (`EffectVar`) を使える文脈 (ピクセル・メッシュ・破片・パーティクルの式)。
 ///
-/// A context that has the effect parameters (`param`) as variables.
-pub trait ParamContext {}
+/// A context that can use effect variables (`EffectVar`): pixel, mesh, shard and particle expressions.
+pub trait VarContext {}
 
 /// 番号 (`index`) を変数に持つ文脈 (破片・パーティクル)。
 ///
@@ -393,21 +395,21 @@ pub trait ParticleContext {}
 
 impl Pixel: PositionContext {}
 
-impl Pixel: ParamContext {}
+impl Pixel: VarContext {}
 
 impl Mesh: PositionContext {}
 
-impl Mesh: ParamContext {}
+impl Mesh: VarContext {}
 
 impl Shard: PositionContext {}
 
-impl Shard: ParamContext {}
+impl Shard: VarContext {}
 
 impl Shard: IndexContext {}
 
 impl Shard: ShardContext {}
 
-impl Particle: ParamContext {}
+impl Particle: VarContext {}
 
 impl Particle: IndexContext {}
 
@@ -465,13 +467,56 @@ impl[C: PositionContext] Scalar[C] {
     pub fn v() -> Self { Scalar::of(ExprNode::Var(ExprVar::V)) }
 }
 
-impl[C: ParamContext] Scalar[C] {
-    /// 効果のパラメータ `index` (0〜15)。`CanvasEffect::set` や `EffectAnimation` (`EffectParam::Entry(index)`) で
-    /// 外から変え、動かせる (効果の強さなど)。
+impl[C: VarContext] Scalar[C] {
+    /// 変数 `v` の今の値。効果 (`PixelShader`・`MeshWarp`・`Shatter`) やパーティクルの式の中で使い、外から
+    /// `CanvasEffect::set` / `animate_with` (パーティクルなら `CanvasParticles::set_var` / `animate_vars_with`) で
+    /// 同じ `v` を指して変え、動かす (効果の強さ・進み具合など)。
     ///
-    /// The effect parameter `index` (0 to 15). Change and animate it from outside with `CanvasEffect::set` or
-    /// `EffectAnimation` (`EffectParam::Entry(index)`), for the strength of the effect and the like.
-    pub fn param(index: Uint) -> Self { Scalar::of(ExprNode::Var(ExprVar::Param(index))) }
+    /// ```biwa
+    /// #let t = EffectVar::new("t", 0.0)
+    /// #let fade = ShardExpr::num(1.0).sub(ShardExpr::var(t))
+    /// ```
+    ///
+    /// The current value of the variable `v`. Use it in the expressions of effects (`PixelShader`, `MeshWarp`, `Shatter`)
+    /// or particles, and change or animate it from outside by pointing at the same `v` with `CanvasEffect::set` /
+    /// `animate_with` (`CanvasParticles::set_var` / `animate_vars_with` for particles): the strength of the effect, its
+    /// progress and so on.
+    ///
+    /// ```biwa
+    /// #let t = EffectVar::new("t", 0.0)
+    /// #let fade = ShardExpr::num(1.0).sub(ShardExpr::var(t))
+    /// ```
+    pub fn var(v: EffectVar) -> Self { Scalar::of(ExprNode::Var(ExprVar::Var(v))) }
+}
+
+/// 効果やパーティクルの式の変数。名前と初期値を持つ値で、式に `PixelExpr::var(v)` などで埋め込み、
+/// 外から同じ値を指して変え、動かす。
+///
+/// 番号は std が振る: 効果を足すとき (パーティクルなら置くとき) に式の中の変数を出てきた順に集め、名前で見分ける
+/// (同じ名前は同じ変数。初期値は最初に出てきたもの)。1 つの効果で使える変数は 16 個まで (それより多いと止まる)。
+/// 式で使っていない変数を `set` / `animate_with` で指しても何も起きない。
+///
+/// A variable of the expressions of an effect or of particles. It is a value with a name and an initial value: put it in
+/// expressions with `PixelExpr::var(v)` and the like, and change or animate it from outside by pointing at the same value.
+///
+/// std numbers them: when the effect is added (when the particles are put), it collects the variables in the expressions
+/// in the order they appear and tells them apart by name (the same name is the same variable, with the initial value of
+/// its first appearance). One effect can use up to 16 variables (more stops the game). Pointing at a variable that the
+/// expressions do not use with `set` / `animate_with` does nothing.
+pub struct EffectVar {
+    name: String,
+    initial: Float,
+}
+
+impl EffectVar {
+    /// 名前 `name`・初期値 `initial` の変数を作る。
+    ///
+    /// Makes a variable named `name` with the initial value `initial`.
+    pub fn new(name: String, initial: Float) -> Self { Self { name = name, initial = initial } }
+
+    pub(package) fn name(self) -> String { self.name }
+
+    pub(package) fn initial(self) -> Float { self.initial }
 }
 
 /// 文脈 `C` の中の 2 次元のベクトルの式 (位置・ずれ)。ふつうは別名 `PixelVec2` で使う。
@@ -566,9 +611,9 @@ pub struct Color4[C] {
     a: Scalar[C],
 }
 
-/// ピクセルの式の色。ピクセルの効果 (`Effect::Shader`) はこれを返す。
+/// ピクセルの式の色。ピクセルの効果 (`PixelShader`) はこれを返す。
 ///
-/// A color in pixel expressions. A pixel effect (`Effect::Shader`) returns one.
+/// A color in pixel expressions. A pixel effect (`PixelShader`) returns one.
 pub type PixelColor = Color4[Pixel];
 
 impl[C] Color4[C] {

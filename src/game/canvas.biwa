@@ -102,6 +102,8 @@ import package::game::color::Alpha;
 import package::game::color::Color;
 import package::game::animation::Expr;
 import package::game::animation::PixelColor;
+import package::game::animation::EffectVar;
+import package::game::animation::ExprNode;
 import package::game::animation::Vec2;
 import package::game::animation::MeshVec2;
 import package::game::animation::ShardExpr;
@@ -701,29 +703,6 @@ pub enum MaskParam {
     Vague,
 }
 
-/// 効果 (`CanvasEffect`) のパラメータ。`EffectAnimation` で動かす。どれが使えるかは効果の種類で決まる (`Effect`)。
-///
-/// The parameters of an effect (`CanvasEffect`). Drive them with an `EffectAnimation`. Which ones apply depends on the
-/// kind of effect (`Effect`).
-pub enum EffectParam {
-    /// 強さ (grayscale・sepia・saturate・invert・brightness・contrast)、または角度 [度] (hue_rotate)。
-    ///
-    /// The amount (grayscale, sepia, saturate, invert, brightness, contrast), or the angle in degrees (hue_rotate).
-    Amount,
-    /// 横の大きさ (blur の標準偏差・mosaic のブロックの幅。canvas の単位)。
-    ///
-    /// The horizontal size (the standard deviation of a blur, the block width of a mosaic; in Canvas units).
-    X,
-    /// 縦の大きさ (blur の標準偏差・mosaic のブロックの高さ。canvas の単位)。
-    ///
-    /// The vertical size (the standard deviation of a blur, the block height of a mosaic; in Canvas units).
-    Y,
-    /// 色の行列の要素 (0〜19。行の順で、各行は R・G・B・A の係数と足す値)。
-    ///
-    /// An element of a color matrix (0 to 19, row by row; each row is the coefficients of R, G, B, A and an offset).
-    Entry(Uint),
-}
-
 /// アニメーションの値を、同じパラメータのほかのアニメーションとどう合わせるか。
 ///
 /// パラメータの値は `Replace の結果 × (Multiply の積) + (Add の和)` になる。
@@ -762,7 +741,7 @@ pub enum Lasting {
 }
 
 /// 1 つのパラメータを時刻の式で動かすアニメーション。`P` はパラメータの種類で、ふつうは別名
-/// (`CanvasAnimation`・`MaskAnimation`・`EffectAnimation`) で使う。
+/// (`CanvasAnimation`・`MaskAnimation`・`EffectAnimation[P]`) で使う。
 ///
 /// ```biwa
 /// // 拡大率に 1 + 0.005 sin(2π t / 4000) を掛け続ける (呼吸)。
@@ -771,7 +750,7 @@ pub enum Lasting {
 /// ```
 ///
 /// An animation that drives one parameter with an expression of time. `P` is the kind of parameter; it is usually
-/// used through an alias (`CanvasAnimation`, `MaskAnimation`, `EffectAnimation`).
+/// used through an alias (`CanvasAnimation`, `MaskAnimation`, `EffectAnimation[P]`).
 ///
 /// ```biwa
 /// // Keep multiplying the scale by 1 + 0.005 sin(2π t / 4000) (breathing).
@@ -795,11 +774,6 @@ pub type CanvasAnimation = Animation[CanvasParam];
 ///
 /// An animation of a mask's parameter (`MaskParam`). Start it with `CanvasMask::animate_mask_with`.
 pub type MaskAnimation = Animation[MaskParam];
-
-/// 効果のパラメータ (`EffectParam`) のアニメーション。`CanvasEffect::animate_with` で始める。
-///
-/// An animation of an effect's parameter (`EffectParam`). Start it with `CanvasEffect::animate_with`.
-pub type EffectAnimation = Animation[EffectParam];
 
 impl[P] Animation[P] {
     /// パラメータ `param` を、式 `expr` の値で `composite` のとおりに動かし、`lasting` の間続くアニメーションを作る。
@@ -1074,95 +1048,471 @@ impl ColorMatrix {
     }
 }
 
-/// 物体に掛ける効果。`CanvasImage::add_effect` で足す。効果は足した順に掛かる。
+/// 物体に掛ける効果。`add_effect` で足す (効果は足した順に掛かる)。効果の型 (`ColorFilter`・`Blur` など) が実装する。
+///
+/// 効果ごとに動かせるパラメータの型 (`Param`) が決まっていて、`add_effect` が返す `CanvasEffect[Param]` はその型の
+/// パラメータしか受け取らない (ぼかしにセピアの強さを渡すことはできない)。
 ///
 /// 色の効果は CSS の filter 関数と同じ意味である。大きさ (`Cw` / `Ch`) は物体の中の長さで、物体と一緒に拡大される。
 ///
-/// An effect applied to an object. Add one with `CanvasImage::add_effect`. Effects apply in the order added.
+/// An effect applied to an object. Add one with `add_effect` (effects apply in the order added). The effect types
+/// (`ColorFilter`, `Blur`, ..) implement it.
+///
+/// Each effect has the type of the parameters it can animate (`Param`), and the `CanvasEffect[Param]` that `add_effect`
+/// returns takes only parameters of that type (a blur cannot be given a sepia amount).
 ///
 /// The color effects mean the same as CSS filter functions. Sizes (`Cw` / `Ch`) are lengths within the object and
 /// scale with it.
-pub enum Effect {
-    /// 白黒にする (0〜1。1 で完全に白黒)。パラメータは `EffectParam::Amount`。
+pub trait Effect {
+    /// この効果の動かせるパラメータの型。
     ///
-    /// Makes it grayscale (0 to 1; 1 is fully gray). Its parameter is `EffectParam::Amount`.
-    Grayscale(Float),
-    /// セピアにする (0〜1)。パラメータは `EffectParam::Amount`。
+    /// The type of the parameters this effect can animate.
+    type Param;
+
+    /// 効果の中身 (std が使う)。
     ///
-    /// Makes it sepia (0 to 1). Its parameter is `EffectParam::Amount`.
-    Sepia(Float),
-    /// 彩度 (1 で変わらない、0 で白黒、1 より大きいと鮮やか)。パラメータは `EffectParam::Amount`。
-    ///
-    /// The saturation (1 leaves it unchanged, 0 is gray, above 1 is vivid). Its parameter is `EffectParam::Amount`.
-    Saturate(Float),
-    /// 色相を回す。パラメータは `EffectParam::Amount` (度)。
-    ///
-    /// Rotates the hue. Its parameter is `EffectParam::Amount` (degrees).
+    /// The contents of the effect (used by std).
+    fn effect_spec(self) -> EffectSpec;
+}
+
+/// 効果の中身。中身は見えず、`add_effect` が runtime に渡す。
+///
+/// The contents of an effect. They are opaque; `add_effect` hands them to the runtime.
+pub struct EffectSpec {
+    kind: EffectKind,
+}
+
+impl EffectSpec {
+    pub(super) fn kind(self) -> EffectKind { self.kind }
+
+    /// 式を持つ効果なら、その式の木 (変数を集めるのに使う)。
+    pub(super) fn expressions(self) -> Vec[ExprNode] {
+        let nodes: Vec[ExprNode] = Vec::new();
+        match self.kind {
+            EffectKind::Pixel(color) => {
+                nodes.push(color.r().node());
+                nodes.push(color.g().node());
+                nodes.push(color.b().node());
+                nodes.push(color.a().node());
+            },
+            EffectKind::Mesh(warp) => {
+                nodes.push(warp.position().x().node());
+                nodes.push(warp.position().y().node());
+            },
+            EffectKind::Shatter(shatter) => {
+                for out in shatter.outputs() {
+                    nodes.push(out.node());
+                }
+            },
+            _ => {},
+        }
+        nodes
+    }
+}
+
+/// 効果の種類と初期値 (runtime の番号への対応は `runtime::canvas` が持つ)。
+pub(package) enum EffectKind {
+    Filter(ColorFilterKind, Float),
     HueRotate(Angle),
-    /// 色を反転する (0〜1)。パラメータは `EffectParam::Amount`。
-    ///
-    /// Inverts the colors (0 to 1). Its parameter is `EffectParam::Amount`.
-    Invert(Float),
-    /// 明るさ (1 で変わらない、0 で黒)。パラメータは `EffectParam::Amount`。
-    ///
-    /// The brightness (1 leaves it unchanged, 0 is black). Its parameter is `EffectParam::Amount`.
-    Brightness(Float),
-    /// コントラスト (1 で変わらない、0 で灰色)。パラメータは `EffectParam::Amount`。
-    ///
-    /// The contrast (1 leaves it unchanged, 0 is gray). Its parameter is `EffectParam::Amount`.
-    Contrast(Float),
-    /// ガウスぼかし。横と縦の標準偏差。パラメータは `EffectParam::X` / `Y`。ぼけた分は物体の外へ広がる。
-    ///
-    /// A Gaussian blur, with horizontal and vertical standard deviations. Its parameters are `EffectParam::X` / `Y`.
-    /// The blur spreads outside the object.
     Blur(Cw, Ch),
-    /// モザイク。ブロックの幅と高さ。パラメータは `EffectParam::X` / `Y`。格子は物体の軸の点に揃う。
-    ///
-    /// A mosaic, with the block width and height. Its parameters are `EffectParam::X` / `Y`. The grid is aligned to the
-    /// object's anchor point.
     Mosaic(Cw, Ch),
-    /// 色の行列。パラメータは `EffectParam::Entry`。
-    ///
-    /// A color matrix. Its parameters are `EffectParam::Entry`.
-    ColorMatrix(ColorMatrix),
-    /// ピクセルの式で、出すピクセルごとの色を決める (ゆらぎ・波紋・色の置き換えなど)。式は `PixelColor::sample` で
-    /// 物体の絵を読める。パラメータは `EffectParam::Entry(0..15)` で、式の `PixelExpr::param` が読む (初めは 0)。
-    /// runtime が式から shader を作る (同じ形の式は使い回す)。
-    ///
-    /// ```biwa
-    /// // 横に揺れる波: 元の絵の u を sin でずらして読む。
-    /// #let wave = PixelExpr::num(2.0).mul(PixelExpr::sin(PixelExpr::v().div(PixelExpr::num(6.0)).add(PixelExpr::time().div(PixelExpr::num(300.0)))))
-    /// #bg.add_effect(Effect::Shader(PixelColor::sample(PixelVec2::new(PixelExpr::u().add(wave), PixelExpr::v()))))
-    /// ```
-    ///
-    /// Decides the color of each output pixel with a pixel expression (shimmering, ripples, color replacement, ..). The
-    /// expression can read the object's picture with `PixelColor::sample`. Its parameters are `EffectParam::Entry(0..15)`,
-    /// read by `PixelExpr::param` in the expression (0 at first). The runtime makes a shader from the expression (expressions
-    /// of the same shape share one).
-    ///
-    /// ```biwa
-    /// // A horizontal wave: read the original picture with u shifted by a sine.
-    /// #let wave = PixelExpr::num(2.0).mul(PixelExpr::sin(PixelExpr::v().div(PixelExpr::num(6.0)).add(PixelExpr::time().div(PixelExpr::num(300.0)))))
-    /// #bg.add_effect(Effect::Shader(PixelColor::sample(PixelVec2::new(PixelExpr::u().add(wave), PixelExpr::v()))))
-    /// ```
-    Shader(PixelColor),
-    /// 物体をメッシュ (格子) にして、頂点を式で動かす (旗のはためき・布の揺れ・ふくらみなど)。パラメータは
-    /// `EffectParam::Entry(0..15)` で、式の `MeshExpr::param` が読む。
-    ///
-    /// Makes the object a mesh (a grid) and moves its vertices with an expression (a flag flapping, cloth swaying,
-    /// bulging, ..). Its parameters are `EffectParam::Entry(0..15)`, read by `MeshExpr::param` in the expression.
+    Matrix(ColorMatrix),
+    Pixel(PixelColor),
     Mesh(MeshWarp),
-    /// 物体を破片に分けて、破片ごとに式で動かす (割れて散る・崩れる・組み上がるなど)。パラメータは
-    /// `EffectParam::Entry(0..15)`。
-    ///
-    /// Splits the object into shards and moves each with expressions (shattering and scattering, crumbling, assembling,
-    /// ..). Its parameters are `EffectParam::Entry(0..15)`.
     Shatter(Shatter),
 }
 
-/// メッシュの効果 (`Effect::Mesh`) の中身。頂点 (`u`, `v`) を `position` の位置へ動かす (どちらも `Ox` / `Oy` と同じ単位)。
+/// 効果のパラメータの型が実装する。`CanvasEffect::set` / `animate_with` が、どのパラメータかを runtime に伝えるのに使う。
 ///
-/// The contents of a mesh effect (`Effect::Mesh`): moves the vertex (`u`, `v`) to `position` (both in the same unit as
+/// Implemented by the parameter types of effects. `CanvasEffect::set` / `animate_with` use it to tell the runtime which
+/// parameter is meant.
+pub trait EffectParamKind {
+    /// パラメータの指す先 (std が使う)。
+    ///
+    /// What the parameter points at (used by std).
+    fn effect_slot(self) -> EffectSlot;
+}
+
+/// 効果のパラメータの指す先。中身は見えない。
+///
+/// What an effect parameter points at. It is opaque.
+pub struct EffectSlot {
+    slot: EffectSlotKind,
+}
+
+impl EffectSlot {
+    pub(super) fn kind(self) -> EffectSlotKind { self.slot }
+}
+
+/// パラメータの指す先 (runtime の番号への対応は `runtime::canvas` が持つ)。
+pub(package) enum EffectSlotKind {
+    /// 色の効果の強さ・色相の角度。
+    Amount,
+    /// ぼかし・モザイクの横。
+    Width,
+    /// ぼかし・モザイクの縦。
+    Height,
+    /// 色の行列の要素。
+    Matrix(MatrixOutput, MatrixInput),
+    /// 式の変数。
+    Var(EffectVar),
+}
+
+/// 効果のパラメータ (`Param`) のアニメーション。`CanvasEffect::animate_with` で始める。
+///
+/// An animation of an effect's parameter (`Param`). Start it with `CanvasEffect::animate_with`.
+pub type EffectAnimation[P] = Animation[P];
+
+// ---- 色の効果 ----
+
+/// 色の効果 (CSS の filter 関数と同じ)。`ColorFilter::sepia(1.0)` のように作る。パラメータは `ColorFilterParam`。
+///
+/// ```biwa
+/// #let sepia = bg.add_effect(ColorFilter::sepia(0.0))
+/// #sepia.animate_with(EffectAnimation::new(ColorFilterParam::Amount, Composite::Replace,
+///     Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(800))))
+/// ```
+///
+/// A color effect (as the CSS filter functions). Make one as in `ColorFilter::sepia(1.0)`. Its parameters are
+/// `ColorFilterParam`.
+///
+/// ```biwa
+/// #let sepia = bg.add_effect(ColorFilter::sepia(0.0))
+/// #sepia.animate_with(EffectAnimation::new(ColorFilterParam::Amount, Composite::Replace,
+///     Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(800))))
+/// ```
+pub struct ColorFilter {
+    kind: ColorFilterKind,
+    amount: Float,
+}
+
+/// 色の効果の種類。
+pub(package) enum ColorFilterKind {
+    Grayscale,
+    Sepia,
+    Saturate,
+    Invert,
+    Brightness,
+    Contrast,
+}
+
+/// 色の効果 (`ColorFilter`) のパラメータ。
+///
+/// The parameters of a color effect (`ColorFilter`).
+pub enum ColorFilterParam {
+    /// 強さ (`ColorFilter` を作ったときの値)。
+    ///
+    /// The amount (the value the `ColorFilter` was made with).
+    Amount,
+}
+
+impl ColorFilter {
+    /// 白黒にする (0〜1。1 で完全に白黒)。
+    ///
+    /// Makes it grayscale (0 to 1; 1 is fully gray).
+    pub fn grayscale(amount: Float) -> Self { Self { kind = ColorFilterKind::Grayscale, amount = amount } }
+
+    /// セピアにする (0〜1)。
+    ///
+    /// Makes it sepia (0 to 1).
+    pub fn sepia(amount: Float) -> Self { Self { kind = ColorFilterKind::Sepia, amount = amount } }
+
+    /// 彩度 (1 で変わらない、0 で白黒、1 より大きいと鮮やか)。
+    ///
+    /// The saturation (1 leaves it unchanged, 0 is gray, above 1 is vivid).
+    pub fn saturate(amount: Float) -> Self { Self { kind = ColorFilterKind::Saturate, amount = amount } }
+
+    /// 色を反転する (0〜1)。
+    ///
+    /// Inverts the colors (0 to 1).
+    pub fn invert(amount: Float) -> Self { Self { kind = ColorFilterKind::Invert, amount = amount } }
+
+    /// 明るさ (1 で変わらない、0 で黒)。
+    ///
+    /// The brightness (1 leaves it unchanged, 0 is black).
+    pub fn brightness(amount: Float) -> Self { Self { kind = ColorFilterKind::Brightness, amount = amount } }
+
+    /// コントラスト (1 で変わらない、0 で灰色)。
+    ///
+    /// The contrast (1 leaves it unchanged, 0 is gray).
+    pub fn contrast(amount: Float) -> Self { Self { kind = ColorFilterKind::Contrast, amount = amount } }
+}
+
+impl ColorFilter: Effect {
+    type Param = ColorFilterParam;
+
+    fn effect_spec(self) -> EffectSpec { EffectSpec { kind = EffectKind::Filter(self.kind, self.amount) } }
+}
+
+impl ColorFilterParam: EffectParamKind {
+    fn effect_slot(self) -> EffectSlot { EffectSlot { slot = EffectSlotKind::Amount } }
+}
+
+/// 色相を回す効果。パラメータは `HueRotateParam`。
+///
+/// An effect that rotates the hue. Its parameters are `HueRotateParam`.
+pub struct HueRotate {
+    angle: Angle,
+}
+
+/// 色相を回す効果 (`HueRotate`) のパラメータ。
+///
+/// The parameters of a hue rotation (`HueRotate`).
+pub enum HueRotateParam {
+    /// 回す角度 (度)。
+    ///
+    /// The angle to rotate by, in degrees.
+    Angle,
+}
+
+impl HueRotate {
+    /// 色相を `angle` だけ回す。
+    ///
+    /// Rotates the hue by `angle`.
+    pub fn new(angle: Angle) -> Self { Self { angle = angle } }
+}
+
+impl HueRotate: Effect {
+    type Param = HueRotateParam;
+
+    fn effect_spec(self) -> EffectSpec { EffectSpec { kind = EffectKind::HueRotate(self.angle) } }
+}
+
+impl HueRotateParam: EffectParamKind {
+    fn effect_slot(self) -> EffectSlot { EffectSlot { slot = EffectSlotKind::Amount } }
+}
+
+// ---- ぼかし・モザイク ----
+
+/// ガウスぼかし。横と縦の標準偏差を決める。ぼけた分は物体の外へ広がる。パラメータは `BlurParam`。
+///
+/// A Gaussian blur with horizontal and vertical standard deviations. The blur spreads outside the object. Its
+/// parameters are `BlurParam`.
+pub struct Blur {
+    width: Cw,
+    height: Ch,
+}
+
+/// ぼかし (`Blur`) のパラメータ (canvas の単位)。
+///
+/// The parameters of a blur (`Blur`), in Canvas units.
+pub enum BlurParam {
+    /// 横の標準偏差。
+    ///
+    /// The horizontal standard deviation.
+    Width,
+    /// 縦の標準偏差。
+    ///
+    /// The vertical standard deviation.
+    Height,
+}
+
+impl Blur {
+    /// 横 `width`・縦 `height` の標準偏差でぼかす。
+    ///
+    /// Blurs with the standard deviations `width` horizontally and `height` vertically.
+    pub fn new(width: Cw, height: Ch) -> Self { Self { width = width, height = height } }
+}
+
+impl Blur: Effect {
+    type Param = BlurParam;
+
+    fn effect_spec(self) -> EffectSpec { EffectSpec { kind = EffectKind::Blur(self.width, self.height) } }
+}
+
+impl BlurParam: EffectParamKind {
+    fn effect_slot(self) -> EffectSlot {
+        match self {
+            BlurParam::Width => EffectSlot { slot = EffectSlotKind::Width },
+            BlurParam::Height => EffectSlot { slot = EffectSlotKind::Height },
+        }
+    }
+}
+
+/// モザイク。ブロックの幅と高さを決める。格子は物体の軸の点に揃う。パラメータは `MosaicParam`。
+///
+/// A mosaic with the block width and height. The grid is aligned to the object's anchor point. Its parameters are
+/// `MosaicParam`.
+pub struct Mosaic {
+    width: Cw,
+    height: Ch,
+}
+
+/// モザイク (`Mosaic`) のパラメータ (canvas の単位)。
+///
+/// The parameters of a mosaic (`Mosaic`), in Canvas units.
+pub enum MosaicParam {
+    /// ブロックの幅。
+    ///
+    /// The block width.
+    Width,
+    /// ブロックの高さ。
+    ///
+    /// The block height.
+    Height,
+}
+
+impl Mosaic {
+    /// 幅 `width`・高さ `height` のブロックにする。
+    ///
+    /// Makes blocks of width `width` and height `height`.
+    pub fn new(width: Cw, height: Ch) -> Self { Self { width = width, height = height } }
+}
+
+impl Mosaic: Effect {
+    type Param = MosaicParam;
+
+    fn effect_spec(self) -> EffectSpec { EffectSpec { kind = EffectKind::Mosaic(self.width, self.height) } }
+}
+
+impl MosaicParam: EffectParamKind {
+    fn effect_slot(self) -> EffectSlot {
+        match self {
+            MosaicParam::Width => EffectSlot { slot = EffectSlotKind::Width },
+            MosaicParam::Height => EffectSlot { slot = EffectSlotKind::Height },
+        }
+    }
+}
+
+// ---- 色の行列 ----
+
+/// 色の行列の出す成分 (行)。
+///
+/// The output component of a color matrix (a row).
+pub enum MatrixOutput {
+    /// 赤。
+    ///
+    /// Red.
+    R,
+    /// 緑。
+    ///
+    /// Green.
+    G,
+    /// 青。
+    ///
+    /// Blue.
+    B,
+    /// 不透明度。
+    ///
+    /// Opacity.
+    A,
+}
+
+/// 色の行列の入る成分 (列)。`Offset` は足す値。
+///
+/// The input component of a color matrix (a column). `Offset` is the value added.
+pub enum MatrixInput {
+    /// 赤の係数。
+    ///
+    /// The coefficient of red.
+    R,
+    /// 緑の係数。
+    ///
+    /// The coefficient of green.
+    G,
+    /// 青の係数。
+    ///
+    /// The coefficient of blue.
+    B,
+    /// 不透明度の係数。
+    ///
+    /// The coefficient of opacity.
+    A,
+    /// 足す値 (0〜1)。
+    ///
+    /// The value added (0 to 1).
+    Offset,
+}
+
+/// 色の行列 (`ColorMatrix`) のパラメータ: 行列の要素 1 つ。
+///
+/// The parameter of a color matrix (`ColorMatrix`): one element of the matrix.
+pub struct MatrixEntry {
+    output: MatrixOutput,
+    input: MatrixInput,
+}
+
+impl MatrixEntry {
+    /// 成分 `output` の行の、`input` の列の要素。
+    ///
+    /// The element in the row of `output` and the column of `input`.
+    pub fn new(output: MatrixOutput, input: MatrixInput) -> Self { Self { output = output, input = input } }
+}
+
+impl MatrixEntry: EffectParamKind {
+    fn effect_slot(self) -> EffectSlot { EffectSlot { slot = EffectSlotKind::Matrix(self.output, self.input) } }
+}
+
+impl ColorMatrix: Effect {
+    type Param = MatrixEntry;
+
+    fn effect_spec(self) -> EffectSpec { EffectSpec { kind = EffectKind::Matrix(self) } }
+}
+
+// ---- 式の効果 ----
+
+/// ピクセルの式で、出すピクセルごとの色を決める効果 (ゆらぎ・波紋・色の置き換えなど)。式は `PixelColor::sample` で
+/// 物体の絵を読める。パラメータは式の中の変数 (`EffectVar`)。runtime が式から shader を作る (同じ形の式は使い回す)。
+///
+/// ```biwa
+/// // 横に揺れる波: 元の絵の u を sin でずらして読む。強さは変数 amp で、0 から 1 へ動かす。
+/// #let amp = EffectVar::new("amp", 0.0)
+/// #let wave = PixelExpr::var(amp).mul(PixelExpr::sin(PixelExpr::v().div(PixelExpr::num(6.0)).add(PixelExpr::time().div(PixelExpr::num(300.0)))))
+/// #let haze = bg.add_effect(PixelShader::new(PixelColor::sample(PixelVec2::new(PixelExpr::u().add(wave), PixelExpr::v()))))
+/// #haze.animate_with(EffectAnimation::new(amp, Composite::Replace, Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(800))))
+/// ```
+///
+/// An effect that decides the color of each output pixel with a pixel expression (shimmering, ripples, color
+/// replacement, ..). The expression can read the object's picture with `PixelColor::sample`. Its parameters are the
+/// variables (`EffectVar`) in the expression. The runtime makes a shader from the expression (expressions of the same
+/// shape share one).
+///
+/// ```biwa
+/// // A horizontal wave: read the original picture with u shifted by a sine. The strength is the variable amp, animated
+/// // from 0 to 1.
+/// #let amp = EffectVar::new("amp", 0.0)
+/// #let wave = PixelExpr::var(amp).mul(PixelExpr::sin(PixelExpr::v().div(PixelExpr::num(6.0)).add(PixelExpr::time().div(PixelExpr::num(300.0)))))
+/// #let haze = bg.add_effect(PixelShader::new(PixelColor::sample(PixelVec2::new(PixelExpr::u().add(wave), PixelExpr::v()))))
+/// #haze.animate_with(EffectAnimation::new(amp, Composite::Replace, Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(800))))
+/// ```
+pub struct PixelShader {
+    color: PixelColor,
+}
+
+impl PixelShader {
+    /// 出すピクセルの色を `color` にする。
+    ///
+    /// Makes `color` the color of each output pixel.
+    pub fn new(color: PixelColor) -> Self { Self { color = color } }
+}
+
+impl PixelShader: Effect {
+    type Param = EffectVar;
+
+    fn effect_spec(self) -> EffectSpec { EffectSpec { kind = EffectKind::Pixel(self.color) } }
+}
+
+impl MeshWarp: Effect {
+    type Param = EffectVar;
+
+    fn effect_spec(self) -> EffectSpec { EffectSpec { kind = EffectKind::Mesh(self) } }
+}
+
+impl Shatter: Effect {
+    type Param = EffectVar;
+
+    fn effect_spec(self) -> EffectSpec { EffectSpec { kind = EffectKind::Shatter(self) } }
+}
+
+impl EffectVar: EffectParamKind {
+    fn effect_slot(self) -> EffectSlot { EffectSlot { slot = EffectSlotKind::Var(self) } }
+}
+
+/// メッシュの効果。物体をメッシュ (格子) にして、頂点を式で動かす (旗のはためき・布の揺れ・ふくらみなど)。パラメータは式の中の変数 (`EffectVar`)。
+/// 頂点 (`u`, `v`) を `position` の位置へ動かす (どちらも `Ox` / `Oy` と同じ単位)。
+///
+/// A mesh effect: makes the object a mesh (a grid) and moves its vertices with expressions (a flag flapping, cloth
+/// swaying, bulging, ..). Its parameters are the variables (`EffectVar`) in the expressions. It moves the vertex (`u`, `v`) to `position` (both in the same unit as
 /// `Ox` / `Oy`).
 pub struct MeshWarp {
     position: MeshVec2,
@@ -1178,7 +1528,7 @@ impl MeshWarp {
     /// ```biwa
     /// // 横に波打つ: v に応じて u をずらす。
     /// #let flap = MeshExpr::num(3.0).mul(MeshExpr::sin(MeshExpr::v().div(MeshExpr::num(8.0)).add(MeshExpr::time().div(MeshExpr::num(200.0)))))
-    /// #flag.add_effect(Effect::Mesh(MeshWarp::new(MeshVec2::new(MeshExpr::u().add(flap), MeshExpr::v()))))
+    /// #flag.add_effect(MeshWarp::new(MeshVec2::new(MeshExpr::u().add(flap), MeshExpr::v())))
     /// ```
     ///
     /// Makes a mesh that moves each vertex to `position`. The grid density is automatic (every 16 px, up to 128 × 128).
@@ -1186,7 +1536,7 @@ impl MeshWarp {
     /// ```biwa
     /// // Wave sideways: shift u by v.
     /// #let flap = MeshExpr::num(3.0).mul(MeshExpr::sin(MeshExpr::v().div(MeshExpr::num(8.0)).add(MeshExpr::time().div(MeshExpr::num(200.0)))))
-    /// #flag.add_effect(Effect::Mesh(MeshWarp::new(MeshVec2::new(MeshExpr::u().add(flap), MeshExpr::v()))))
+    /// #flag.add_effect(MeshWarp::new(MeshVec2::new(MeshExpr::u().add(flap), MeshExpr::v())))
     /// ```
     pub fn new(position: MeshVec2) -> Self {
         Self { position = position, cols = 0, rows = 0, margin_w = Cw::cw(0.0), margin_h = Ch::ch(0.0) }
@@ -1275,10 +1625,12 @@ impl ShardPolygon {
     pub(super) fn points(self) -> Vec[ShardPoint] { self.points }
 }
 
-/// 破片の効果 (`Effect::Shatter`) の中身。破片ごとに、ずれ (`offset`)・回転 (`angle`、度、反時計回りが正)・
+/// 破片の効果。物体を破片に分けて、破片ごとに式で動かす (割れて散る・崩れる・組み上がるなど)。パラメータは式の中の変数
+/// (`EffectVar`)。破片ごとに、ずれ (`offset`)・回転 (`angle`、度、反時計回りが正)・
 /// 拡大率 (`scale`)・不透明度 (`alpha`、0〜1) を式で決める。回転と拡大は破片の中心のまわりに掛かる。
 ///
-/// The contents of a shatter effect (`Effect::Shatter`): for each shard, expressions decide the offset (`offset`), the
+/// A shatter effect: splits the object into shards and moves each with expressions (shattering and scattering, crumbling,
+/// assembling, ..). Its parameters are the variables (`EffectVar`) in the expressions. For each shard, expressions decide the offset (`offset`), the
 /// rotation (`angle`, in degrees, counterclockwise positive), the scale (`scale`) and the opacity (`alpha`, 0 to 1).
 /// Rotation and scaling apply around the shard's center.
 pub struct Shatter {
@@ -1295,23 +1647,25 @@ impl Shatter {
     /// 形 `pattern` の破片に分ける。初めは動かない (ずれ 0・回転 0・拡大率 1・不透明度 1)。
     ///
     /// ```biwa
-    /// // 割れて、破片ごとの向きへ散る (param 0 を 0 から 1 へ動かす)。
-    /// #let t = ShardExpr::param(0)
+    /// // 割れて、破片ごとの向きへ散る (変数 t を 0 から 1 へ動かす)。
+    /// #let progress = EffectVar::new("t", 0.0)
+    /// #let t = ShardExpr::var(progress)
     /// #let away = ShardVec2::new(ShardExpr::center_x(), ShardExpr::center_y()).scale(t.mul(ShardExpr::num(2.0)))
     /// #let turn = t.mul(ShardExpr::rand(1.0, 7.0)).mul(ShardExpr::num(180.0))
     /// #let shards = Shatter::new(ShardPattern::Voronoi(40, 7.0)).offset(away).angle(turn).alpha(ShardExpr::num(1.0).sub(t))
-    /// #let glass = bg.add_effect(Effect::Shatter(shards))
+    /// #let glass = bg.add_effect(shards)
     /// ```
     ///
     /// Splits it into shards of the shape `pattern`. At first they do not move (offset 0, rotation 0, scale 1, opacity 1).
     ///
     /// ```biwa
-    /// // Shatter and scatter each shard in its own direction (animate param 0 from 0 to 1).
-    /// #let t = ShardExpr::param(0)
+    /// // Shatter and scatter each shard in its own direction (animate the variable t from 0 to 1).
+    /// #let progress = EffectVar::new("t", 0.0)
+    /// #let t = ShardExpr::var(progress)
     /// #let away = ShardVec2::new(ShardExpr::center_x(), ShardExpr::center_y()).scale(t.mul(ShardExpr::num(2.0)))
     /// #let turn = t.mul(ShardExpr::rand(1.0, 7.0)).mul(ShardExpr::num(180.0))
     /// #let shards = Shatter::new(ShardPattern::Voronoi(40, 7.0)).offset(away).angle(turn).alpha(ShardExpr::num(1.0).sub(t))
-    /// #let glass = bg.add_effect(Effect::Shatter(shards))
+    /// #let glass = bg.add_effect(shards)
     /// ```
     pub fn new(pattern: ShardPattern) -> Self {
         Self {
@@ -1494,28 +1848,60 @@ impl CanvasParticles {
         image: Image, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY,
         emitter: ParticleEmitter,
     ) -> Self {
-        let id = runtime::canvas::canvas_particles_create(canvas, parent, image.path(), z_index, x, y, emitter);
-        CanvasLeaf { node = CanvasNodeRef::new(id, canvas), kind = ParticlesObject {} }
+        let nodes: Vec[ExprNode] = Vec::new();
+        for out in emitter.outputs() {
+            nodes.push(out.node());
+        }
+        let vars = runtime::animation::expr_vars(nodes);
+        let id = runtime::canvas::canvas_particles_create(canvas, parent, image.path(), z_index, x, y, emitter, vars);
+        CanvasLeaf { node = CanvasNodeRef::new(id, canvas), kind = ParticlesObject { vars = vars } }
     }
 
-    /// 式のパラメータ `index` (0〜15) をすぐ `value` にする (式の `ParticleExpr::param` が読む)。
+    /// 式の変数 `var` をすぐ `value` にする (式で使っていない変数なら何もしない)。
     ///
-    /// Sets the expression parameter `index` (0 to 15) to `value` at once (read by `ParticleExpr::param`).
-    pub fn set_param(self, index: Uint, value: Float) -> Self {
-        runtime::canvas::canvas_particles_set_param(self.node.id(), index, value);
+    /// Sets the expression variable `var` to `value` at once (does nothing for a variable the expressions do not use).
+    pub fn set_var(self, var: EffectVar, value: Float) -> Self {
+        runtime::canvas::canvas_particles_set_var(self.node.id(), self.kind.vars, var, value);
         self
     }
 
-    /// 式のパラメータのアニメーションを一斉に始める (`EffectParam::Entry(i)` が式の `param(i)`)。物語の進行に結びつける。
+    /// 式の変数のアニメーションを一斉に始める。物語の進行に結びつける。式で使っていない変数のアニメーションは始まらない。
     ///
-    /// Starts animations of the expression parameters together (`EffectParam::Entry(i)` is `param(i)` in the expressions),
-    /// tied to the story.
-    pub fn animate_params_with(self, animations: EffectAnimation...) -> CanvasAnimationHandle {
+    /// ```biwa
+    /// #let wind = EffectVar::new("wind", 0.0)
+    /// // .. 粒の位置の式に ParticleExpr::var(wind) を使う ..
+    /// #snow.animate_vars_with(EffectAnimation::new(wind, Composite::Replace, Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(2000))))
+    /// ```
+    ///
+    /// Starts animations of the expression variables together, tied to the story. Animations of variables the
+    /// expressions do not use do not start.
+    ///
+    /// ```biwa
+    /// #let wind = EffectVar::new("wind", 0.0)
+    /// // .. use ParticleExpr::var(wind) in the particles' position ..
+    /// #snow.animate_vars_with(EffectAnimation::new(wind, Composite::Replace, Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(2000))))
+    /// ```
+    pub fn animate_vars_with(self, animations: EffectAnimation[EffectVar]...) -> CanvasAnimationHandle {
+        self.attach_vars(Vec::vec(animations...), TimelineSync::Sync)
+    }
+
+    /// `animate_vars_with` と同じだが、物語の進行とは無関係に始める。
+    ///
+    /// Like `animate_vars_with`, but independent of the story.
+    pub fn animate_vars_free_with(self, animations: EffectAnimation[EffectVar]...) -> CanvasAnimationHandle {
+        self.attach_vars(Vec::vec(animations...), TimelineSync::Free)
+    }
+
+    fn attach_vars(self, animations: Vec[EffectAnimation[EffectVar]], sync: TimelineSync) -> CanvasAnimationHandle {
         let ids: Vec[CanvasAnimationId] = Vec::new();
-        for a in Vec::vec(animations...) {
-            ids.push(runtime::canvas::canvas_particles_animation_attach(self.node.id(), a));
+        for a in animations {
+            match runtime::canvas::canvas_particles_var_animation_attach(
+                self.node.id(), self.kind.vars, a.param(), a.composite(), a.expr(), a.delay(), a.lasting()) {
+                Some(id) => { ids.push(id); },
+                None => {},
+            }
         }
-        runtime::timeline::timeline_fire(TimelineSync::Sync);
+        runtime::timeline::timeline_fire(sync);
         CanvasAnimationHandle::new(ids)
     }
 
@@ -1547,7 +1933,7 @@ impl CanvasTextStyle {
     /// ```biwa
     /// #let title = g.canvas().text("第一章", z_index(5), cx(0.0), cy(10.0),
     ///     CanvasTextStyle::new(ch(9.0)).weight(TextWeight::bold()).align(TextAlign::Center))
-    /// #title.add_effect(Effect::Blur(cw(0.3), ch(0.3)))
+    /// #title.add_effect(Blur::new(cw(0.3), ch(0.3)))
     /// ```
     ///
     /// Text of size `size` (white, normal weight, the default font, no wrapping, aligned left).
@@ -1555,7 +1941,7 @@ impl CanvasTextStyle {
     /// ```biwa
     /// #let title = g.canvas().text("Chapter 1", z_index(5), cx(0.0), cy(10.0),
     ///     CanvasTextStyle::new(ch(9.0)).weight(TextWeight::bold()).align(TextAlign::Center))
-    /// #title.add_effect(Effect::Blur(cw(0.3), ch(0.3)))
+    /// #title.add_effect(Blur::new(cw(0.3), ch(0.3)))
     /// ```
     pub fn new(size: Ch) -> Self {
         Self { size = size, color = Color::white(), weight = TextWeight::normal(), font = None, max_width = None, align = TextAlign::Left }
@@ -1792,48 +2178,24 @@ impl CanvasEffectId {
     pub(super) fn as_raw(self) -> Uint { self.value }
 }
 
-/// 物体に足した効果へのハンドル。パラメータを変えたり動かしたり、外したりする。
+/// 物体に足した効果へのハンドル。パラメータを変えたり動かしたり、外したりする。`P` は効果のパラメータの型
+/// (`Effect::Param`) で、その型のパラメータしか受け取らない。
 ///
-/// A handle to an effect added to an object, to change, animate or remove its parameters.
-pub struct CanvasEffect {
+/// A handle to an effect added to an object, to change, animate or remove its parameters. `P` is the type of the
+/// effect's parameters (`Effect::Param`); it takes parameters of that type only.
+pub struct CanvasEffect[P] {
     id: CanvasEffectId,
+    /// 式の変数 (番号の順)。式を持たない効果なら空。
+    vars: Vec[EffectVar],
+    param: ParamMarker[P],
 }
 
-impl CanvasEffect {
-    pub(super) fn new(id: CanvasEffectId) -> Self { Self { id = id } }
+/// パラメータの型の印 (値は持たない)。
+struct ParamMarker[P] {}
 
-    /// パラメータ `param` をすぐ `value` にする。
-    ///
-    /// Sets the parameter `param` to `value` at once.
-    pub fn set(self, param: EffectParam, value: Float) -> Self {
-        runtime::canvas::canvas_effect_set(self.id, param, value);
-        self
-    }
-
-    /// パラメータのアニメーションを一斉に始める (物語の進行に結びつける。`CanvasImage::animate_with` と同じ)。
-    ///
-    /// Starts animations of its parameters together, tied to the story (as `CanvasImage::animate_with`).
-    pub fn animate_with(self, animations: EffectAnimation...) -> CanvasAnimationHandle {
-        let handle = CanvasEffect::attach_all(self.id, Vec::vec(animations...));
-        runtime::timeline::timeline_fire(TimelineSync::Sync);
-        handle
-    }
-
-    /// `animate_with` と同じだが、物語の進行とは無関係に始める。
-    ///
-    /// Like `animate_with`, but independent of the story.
-    pub fn animate_free_with(self, animations: EffectAnimation...) -> CanvasAnimationHandle {
-        let handle = CanvasEffect::attach_all(self.id, Vec::vec(animations...));
-        runtime::timeline::timeline_fire(TimelineSync::Free);
-        handle
-    }
-
-    fn attach_all(id: CanvasEffectId, animations: Vec[EffectAnimation]) -> CanvasAnimationHandle {
-        let ids: Vec[CanvasAnimationId] = Vec::new();
-        for a in animations {
-            ids.push(runtime::canvas::canvas_effect_animation_attach(id, a));
-        }
-        CanvasAnimationHandle::new(ids)
+impl[P] CanvasEffect[P] {
+    pub(super) fn new(id: CanvasEffectId, vars: Vec[EffectVar]) -> Self {
+        Self { id = id, vars = vars, param = ParamMarker {} }
     }
 
     /// 効果を外す。
@@ -1841,6 +2203,46 @@ impl CanvasEffect {
     /// Removes the effect.
     pub fn remove(self) {
         runtime::canvas::canvas_effect_delete(self.id);
+    }
+}
+
+impl[P: EffectParamKind] CanvasEffect[P] {
+    /// パラメータ `param` をすぐ `value` にする (式で使っていない変数なら何もしない)。
+    ///
+    /// Sets the parameter `param` to `value` at once (does nothing for a variable the expressions do not use).
+    pub fn set(self, param: P, value: Float) -> Self {
+        runtime::canvas::canvas_effect_set(self.id, self.vars, param.effect_slot(), value);
+        self
+    }
+
+    /// パラメータのアニメーションを一斉に始める (物語の進行に結びつける。`CanvasImage::animate_with` と同じ)。
+    /// 式で使っていない変数のアニメーションは始まらない。
+    ///
+    /// Starts animations of its parameters together, tied to the story (as `CanvasImage::animate_with`). Animations of
+    /// variables the expressions do not use do not start.
+    pub fn animate_with(self, animations: EffectAnimation[P]...) -> CanvasAnimationHandle {
+        self.attach_all(Vec::vec(animations...), TimelineSync::Sync)
+    }
+
+    /// `animate_with` と同じだが、物語の進行とは無関係に始める。
+    ///
+    /// Like `animate_with`, but independent of the story.
+    pub fn animate_free_with(self, animations: EffectAnimation[P]...) -> CanvasAnimationHandle {
+        self.attach_all(Vec::vec(animations...), TimelineSync::Free)
+    }
+
+    fn attach_all(self, animations: Vec[EffectAnimation[P]], sync: TimelineSync) -> CanvasAnimationHandle {
+        let ids: Vec[CanvasAnimationId] = Vec::new();
+        for a in animations {
+            let slot = a.param().effect_slot();
+            match runtime::canvas::canvas_effect_animation_attach(
+                self.id, self.vars, slot, a.composite(), a.expr(), a.delay(), a.lasting()) {
+                Some(id) => { ids.push(id); },
+                None => {},
+            }
+        }
+        runtime::timeline::timeline_fire(sync);
+        CanvasAnimationHandle::new(ids)
     }
 }
 
@@ -2037,8 +2439,10 @@ impl CanvasNodeRef {
         runtime::canvas::canvas_object_set_blend(self.id, blend);
     }
 
-    pub(package) fn add_effect(self, effect: Effect) -> CanvasEffect {
-        CanvasEffect::new(runtime::canvas::canvas_effect_create(self.id, effect))
+    pub(package) fn add_effect[E: Effect](self, effect: E) -> CanvasEffect[E::Param] {
+        let spec = effect.effect_spec();
+        let vars = runtime::animation::expr_vars(spec.expressions());
+        CanvasEffect::new(runtime::canvas::canvas_effect_create(self.id, spec, vars), vars)
     }
 
     pub(package) fn mask_with(self, mask: Mask, x: PosX, y: PosY, size: CanvasSize) -> CanvasMask {
@@ -2158,7 +2562,10 @@ pub struct VideoObject {
 /// パーティクルの発生源の印 (`CanvasParticles`)。
 ///
 /// The marker of particle emitters (`CanvasParticles`).
-pub struct ParticlesObject {}
+pub struct ParticlesObject {
+    /// 式の変数 (番号の順)。
+    vars: Vec[EffectVar],
+}
 
 impl ImageObject: CanvasSurfaceKind {}
 
@@ -2305,18 +2712,18 @@ impl[K: CanvasSurfaceKind] CanvasLeaf[K] {
     /// 効果 `effect` を、効果の列の最後に足す (足した順に掛かる)。返すハンドルで動かしたり外したりできる。
     ///
     /// ```biwa
-    /// #let sepia = bg.add_effect(Effect::Sepia(0.0))
-    /// #sepia.animate_with(EffectAnimation::new(EffectParam::Amount, Composite::Replace, Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(800))))
+    /// #let sepia = bg.add_effect(ColorFilter::sepia(0.0))
+    /// #sepia.animate_with(EffectAnimation::new(ColorFilterParam::Amount, Composite::Replace, Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(800))))
     /// ```
     ///
     /// Adds the effect `effect` at the end of the list of effects (they apply in the order added). The returned handle
     /// animates or removes it.
     ///
     /// ```biwa
-    /// #let sepia = bg.add_effect(Effect::Sepia(0.0))
-    /// #sepia.animate_with(EffectAnimation::new(EffectParam::Amount, Composite::Replace, Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(800))))
+    /// #let sepia = bg.add_effect(ColorFilter::sepia(0.0))
+    /// #sepia.animate_with(EffectAnimation::new(ColorFilterParam::Amount, Composite::Replace, Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(800))))
     /// ```
-    pub fn add_effect(self, effect: Effect) -> CanvasEffect { self.node.add_effect(effect) }
+    pub fn add_effect[E: Effect](self, effect: E) -> CanvasEffect[E::Param] { self.node.add_effect(effect) }
 
     /// マスク `mask` を、物体の中の位置 `x` / `y` に大きさ `size` で付ける (前のマスクは外れる)。
     /// グループの単位 (`gx` / `gw` など) は、この物体の矩形が基準になる。
@@ -2659,7 +3066,7 @@ impl[A] CanvasGroup[A] {
     /// 中身全体に効果を足す (`CanvasImage::add_effect` と同じ)。
     ///
     /// Adds an effect to the whole contents (as `CanvasImage::add_effect`).
-    pub fn add_effect(self, effect: Effect) -> CanvasEffect { self.node.add_effect(effect) }
+    pub fn add_effect[E: Effect](self, effect: E) -> CanvasEffect[E::Param] { self.node.add_effect(effect) }
 
     /// 中身全体にマスクを付ける (`CanvasImage::mask_with` と同じ。グループの単位は、このグループの箱が基準)。
     ///

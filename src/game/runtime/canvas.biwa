@@ -33,18 +33,24 @@ import package::game::canvas::CanvasOverflow;
 import package::game::canvas::Angle;
 import package::game::canvas::CanvasParam;
 import package::game::canvas::MaskParam;
-import package::game::canvas::EffectParam;
 import package::game::canvas::Composite;
 import package::game::canvas::Lasting;
 import package::game::canvas::Blend;
 import package::game::canvas::CanvasAnimation;
 import package::game::canvas::MaskAnimation;
-import package::game::canvas::EffectAnimation;
 import package::game::canvas::CanvasTransition;
 import package::game::canvas::CanvasObjectId;
 import package::game::canvas::CanvasAnimationId;
 import package::game::canvas::CanvasEffectId;
-import package::game::canvas::Effect;
+import package::game::canvas::EffectSpec;
+import package::game::canvas::EffectKind;
+import package::game::canvas::EffectSlot;
+import package::game::canvas::EffectSlotKind;
+import package::game::canvas::ColorFilterKind;
+import package::game::canvas::MatrixOutput;
+import package::game::canvas::MatrixInput;
+import package::game::animation::EffectVar;
+import package::game::runtime::animation::var_index;
 import package::game::canvas::Mask;
 import package::game::canvas::MaskKind;
 import package::game::canvas::ZIndex;
@@ -674,10 +680,10 @@ fn sys_canvas_effect_delete(effect: Uint) {{
     call $sys_canvas_effect_delete
 }}
 
-pub(package) fn canvas_effect_create(object: CanvasObjectId, effect: Effect) -> CanvasEffectId {
+pub(package) fn canvas_effect_create(object: CanvasObjectId, spec: EffectSpec, vars: Vec[EffectVar]) -> CanvasEffectId {
     let o = object.as_raw();
-    let id = match effect {
-        Effect::ColorMatrix(m) => {
+    let id = match spec.kind() {
+        EffectKind::Matrix(m) => {
             let values = m.values();
             let id = sys_canvas_effect_create(
                 o, 0, values.get(0).unwrap(), values.get(1).unwrap(), values.get(2).unwrap(), values.get(3).unwrap());
@@ -688,27 +694,32 @@ pub(package) fn canvas_effect_create(object: CanvasObjectId, effect: Effect) -> 
             }
             id
         },
-        Effect::Grayscale(a) => sys_canvas_effect_create(o, 1, a, 0.0, 0.0, 0.0),
-        Effect::Sepia(a) => sys_canvas_effect_create(o, 2, a, 0.0, 0.0, 0.0),
-        Effect::Saturate(a) => sys_canvas_effect_create(o, 3, a, 0.0, 0.0, 0.0),
-        Effect::HueRotate(t) => sys_canvas_effect_create(o, 4, t.into(), 0.0, 0.0, 0.0),
-        Effect::Invert(a) => sys_canvas_effect_create(o, 5, a, 0.0, 0.0, 0.0),
-        Effect::Brightness(a) => sys_canvas_effect_create(o, 6, a, 0.0, 0.0, 0.0),
-        Effect::Contrast(a) => sys_canvas_effect_create(o, 7, a, 0.0, 0.0, 0.0),
-        Effect::Blur(x, y) => sys_canvas_effect_create(o, 10, x.into(), y.into(), 0.0, 0.0),
-        Effect::Mosaic(x, y) => sys_canvas_effect_create(o, 11, x.into(), y.into(), 0.0, 0.0),
-        Effect::Shader(color) => sys_canvas_effect_shader_create(o, submit_pixel_color(color)),
-        Effect::Mesh(warp) => {
+        EffectKind::Filter(kind, a) => {
+            let raw: Uint = match kind {
+                ColorFilterKind::Grayscale => 1,
+                ColorFilterKind::Sepia => 2,
+                ColorFilterKind::Saturate => 3,
+                ColorFilterKind::Invert => 5,
+                ColorFilterKind::Brightness => 6,
+                ColorFilterKind::Contrast => 7,
+            };
+            sys_canvas_effect_create(o, raw, a, 0.0, 0.0, 0.0)
+        },
+        EffectKind::HueRotate(t) => sys_canvas_effect_create(o, 4, t.into(), 0.0, 0.0, 0.0),
+        EffectKind::Blur(x, y) => sys_canvas_effect_create(o, 10, x.into(), y.into(), 0.0, 0.0),
+        EffectKind::Mosaic(x, y) => sys_canvas_effect_create(o, 11, x.into(), y.into(), 0.0, 0.0),
+        EffectKind::Pixel(color) => sys_canvas_effect_shader_create(o, submit_pixel_color(color, vars)),
+        EffectKind::Mesh(warp) => {
             let position = warp.position();
-            let e = submit_outputs(Vec::vec(position.x().node(), position.y().node()));
+            let e = submit_outputs(Vec::vec(position.x().node(), position.y().node()), vars);
             sys_canvas_effect_mesh_create(o, e, warp.cols(), warp.rows(), warp.margin_w().into(), warp.margin_h().into())
         },
-        Effect::Shatter(shatter) => {
+        EffectKind::Shatter(shatter) => {
             let nodes: Vec[ExprNode] = Vec::new();
             for out in shatter.outputs() {
                 nodes.push(out.node());
             }
-            let e = submit_outputs(nodes);
+            let e = submit_outputs(nodes, vars);
             let kind: Uint = 0;
             let a: Uint = 1;
             let b: Uint = 1;
@@ -746,29 +757,67 @@ pub(package) fn canvas_effect_create(object: CanvasObjectId, effect: Effect) -> 
             id
         },
     };
+    // 変数の初期値 (式の効果のパラメータは初め 0)。
+    let i: Uint = 0;
+    for v in vars {
+        if v.initial() != 0.0 {
+            sys_canvas_param_set(id, i, v.initial());
+        }
+        i = i + 1;
+    }
     CanvasEffectId::new(id)
 }
 
-fn effect_param_raw(param: EffectParam) -> Uint {
-    match param {
-        EffectParam::Amount => 0,
-        EffectParam::X => 0,
-        EffectParam::Y => 1,
-        EffectParam::Entry(i) => i,
+fn matrix_output_raw(output: MatrixOutput) -> Uint {
+    match output {
+        MatrixOutput::R => 0,
+        MatrixOutput::G => 1,
+        MatrixOutput::B => 2,
+        MatrixOutput::A => 3,
     }
 }
 
-pub(package) fn canvas_effect_set(effect: CanvasEffectId, param: EffectParam, value: Float) {
-    sys_canvas_param_set(effect.as_raw(), effect_param_raw(param), value);
+fn matrix_input_raw(input: MatrixInput) -> Uint {
+    match input {
+        MatrixInput::R => 0,
+        MatrixInput::G => 1,
+        MatrixInput::B => 2,
+        MatrixInput::A => 3,
+        MatrixInput::Offset => 4,
+    }
+}
+
+/// 効果のパラメータの番号 (式で使っていない変数なら `None`)。式の変数は効果のパラメータ 0..15。
+fn effect_slot_raw(vars: Vec[EffectVar], slot: EffectSlot) -> Option[Uint] {
+    match slot.kind() {
+        EffectSlotKind::Amount => Some(0),
+        EffectSlotKind::Width => Some(0),
+        EffectSlotKind::Height => Some(1),
+        EffectSlotKind::Matrix(output, input) => Some(matrix_output_raw(output) * 5 + matrix_input_raw(input)),
+        EffectSlotKind::Var(v) => var_index(vars, v.name()),
+    }
+}
+
+pub(package) fn canvas_effect_set(effect: CanvasEffectId, vars: Vec[EffectVar], slot: EffectSlot, value: Float) {
+    match effect_slot_raw(vars, slot) {
+        Some(raw) => { sys_canvas_param_set(effect.as_raw(), raw, value); },
+        None => {},
+    }
 }
 
 pub(package) fn canvas_effect_delete(effect: CanvasEffectId) {
     sys_canvas_effect_delete(effect.as_raw());
 }
 
-pub(package) fn canvas_effect_animation_attach(effect: CanvasEffectId, animation: EffectAnimation) -> CanvasAnimationId {
-    attach_raw(effect.as_raw(), effect_param_raw(animation.param()), animation.composite(), animation.expr(),
-        animation.delay(), animation.lasting(), 0)
+/// 効果のパラメータのアニメーションを積む (式で使っていない変数なら積まずに `None`)。
+pub(package) fn canvas_effect_animation_attach(
+    effect: CanvasEffectId, vars: Vec[EffectVar], slot: EffectSlot, composite: Composite, expr: Expr, after: Duration,
+    lasting: Lasting,
+) -> Option[CanvasAnimationId] {
+    match effect_slot_raw(vars, slot) {
+        Some(raw) => Some(attach_raw(effect.as_raw(), raw, composite, expr, after, lasting, 0)),
+        None => None,
+    }
 }
 
 // ---- パーティクル ----
@@ -799,13 +848,13 @@ fn sys_canvas_particles_create(
 
 pub(package) fn canvas_particles_create(
     canvas: CanvasHandle, parent: Option[CanvasObjectId], path: String, z_index: ZIndex, x: PosX, y: PosY,
-    emitter: ParticleEmitter,
+    emitter: ParticleEmitter, vars: Vec[EffectVar],
 ) -> CanvasObjectId {
     let nodes: Vec[ExprNode] = Vec::new();
     for out in emitter.outputs() {
         nodes.push(out.node());
     }
-    let e = submit_outputs(nodes);
+    let e = submit_outputs(nodes, vars);
     let emit_for: Int = match emitter.emit_for_raw() {
         Some(d) => d.as_ms() as Int,
         None => -1,
@@ -815,23 +864,35 @@ pub(package) fn canvas_particles_create(
         pos_x_value(x), pos_y_value(y), position_units(x, y), e, emitter.interval().as_ms(), emitter.lifetime().as_ms(),
         emit_for, emitter.height_raw().into());
     package::string::host_release();
+    let i: Uint = 0;
+    for v in vars {
+        if v.initial() != 0.0 {
+            sys_canvas_param_set(id, particle_param_raw(i), v.initial());
+        }
+        i = i + 1;
+    }
     CanvasObjectId::new(id)
 }
 
-/// パーティクルの式のパラメータ `index` は、物体のパラメータ 16 + `index`。
+/// パーティクルの式の変数 `index` は、物体のパラメータ 32 + `index`。
 fn particle_param_raw(index: Uint) -> Uint { 32 + index }
 
-pub(package) fn canvas_particles_set_param(id: CanvasObjectId, index: Uint, value: Float) {
-    sys_canvas_param_set(id.as_raw(), particle_param_raw(index), value);
+pub(package) fn canvas_particles_set_var(id: CanvasObjectId, vars: Vec[EffectVar], var: EffectVar, value: Float) {
+    match var_index(vars, var.name()) {
+        Some(i) => { sys_canvas_param_set(id.as_raw(), particle_param_raw(i), value); },
+        None => {},
+    }
 }
 
-pub(package) fn canvas_particles_animation_attach(id: CanvasObjectId, animation: EffectAnimation) -> CanvasAnimationId {
-    let index = match animation.param() {
-        EffectParam::Entry(i) => i,
-        _ => 0,
-    };
-    attach_raw(id.as_raw(), particle_param_raw(index), animation.composite(), animation.expr(), animation.delay(),
-        animation.lasting(), 0)
+/// パーティクルの式の変数のアニメーションを積む (式で使っていない変数なら積まずに `None`)。
+pub(package) fn canvas_particles_var_animation_attach(
+    id: CanvasObjectId, vars: Vec[EffectVar], var: EffectVar, composite: Composite, expr: Expr, after: Duration,
+    lasting: Lasting,
+) -> Option[CanvasAnimationId] {
+    match var_index(vars, var.name()) {
+        Some(i) => Some(attach_raw(id.as_raw(), particle_param_raw(i), composite, expr, after, lasting, 0)),
+        None => None,
+    }
 }
 
 // ---- マスク ----
