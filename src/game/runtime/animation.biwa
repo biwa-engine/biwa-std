@@ -51,7 +51,6 @@ impl ExprVar {
             ExprVar::Life => 84,
         }
     }
-
 }
 
 impl BinaryOp {
