@@ -86,7 +86,10 @@ import package::game::color::Color;
 import package::game::color::Alpha;
 import package::game::image::Image;
 import package::game::canvas::CanvasImage;
-import package::game::canvas::CanvasFill;
+import package::game::canvas::CanvasFigure;
+import package::game::canvas::Figure;
+import package::game::canvas::FigureStyle;
+import package::game::canvas::CanvasNode;
 import package::game::canvas::AutoCanvasGroup;
 import package::game::canvas::SizedCanvasGroup;
 import package::game::canvas::PosX;
@@ -364,10 +367,15 @@ impl CanvasHandle {
         self.ui_id
     }
 
-    /// 画像 `image` を Canvas に置き、置いた物体を返す。
+    // ---- 中身 ----
+    //
+    // どれも `*_reference` 版を持つ (ただしパーティクルは除く)。参照の物体は描かれず (グループなら中身も)、マスク (`mask_by`) や
+    // パーティクルの元にだけ使う。描く物体と同じく位置・効果・マスク・アニメーションを持ち、元にしたときはその姿が使われる。
+
+    /// 画像 `image` を置き、置いた物体を返す。
     ///
-    /// - `z_index`: 重なりの順。大きいほど手前。
-    /// - `x` / `y`: 位置 (Canvas の中央が 0、端が ±50。`cx` / `gx` どちらでもよい)。物体の軸 (既定は中央) をここに置く。
+    /// - `z_index`: 前後の順。大きいほど手前。
+    /// - `x` / `y`: 位置 (中央が 0、端が ±50。`cx` でも `gx` でもよい)。物体の軸 (既定は中央) がここに来る。
     /// - `size`: 大きさ (`CanvasSize`)。`CanvasSize::height(ch(100.0))` のように片方だけ決めると画像の縦横比を保つ。
     /// - `alpha`: 不透明度。透明で置いておき、後でアニメーションで現すこともできる。
     ///
@@ -375,76 +383,160 @@ impl CanvasHandle {
     /// #let bg = g.canvas().image(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(100.0)), Alpha::opaque())
     /// ```
     ///
-    /// Puts the image `image` on the Canvas and returns the object.
+    /// Puts the image `image` and returns the object.
     ///
     /// - `z_index`: the stacking order; larger is in front.
-    /// - `x` / `y`: the position (0 at the center of the Canvas, ±50 at the edges; `cx` or `gx` alike). The object's
-    ///   anchor (the center by default) is placed here.
-    /// - `size`: the size (`CanvasSize`). Giving only one side, as in `CanvasSize::height(ch(100.0))`, keeps the image's aspect ratio.
+    /// - `x` / `y`: the position (0 at the center, ±50 at the edges; `cx` or `gx` alike). The object's anchor (the center by
+    ///   default) is placed here.
+    /// - `size`: the size (`CanvasSize`). Giving only one side, as in `CanvasSize::height(ch(100.0))`, keeps the image's
+    ///   aspect ratio.
     /// - `alpha`: the opacity. You can put it transparent and reveal it later with an animation.
     ///
     /// ```biwa
     /// #let bg = g.canvas().image(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(100.0)), Alpha::opaque())
     /// ```
     pub fn image[X: Into[PosX], Y: Into[PosY]](self, image: Image, z_index: ZIndex, x: X, y: Y, size: CanvasSize, alpha: Alpha) -> CanvasImage {
-        CanvasImage::create_image(image, self, None, z_index, x.into(), y.into(), size, alpha)
+        CanvasImage::create_image(image, self, None, z_index, x.into(), y.into(), size, alpha, FALSE)
     }
 
-    /// 単色 `color` の面を Canvas に置き、置いた物体を返す (暗転の黒、フラッシュの白など)。`w` / `h` は幅と高さで、
-    /// ほかの引数は `image` と同じ。
+    /// 描かない画像 (参照) を置く。引数は `image` と同じ。マスクやパーティクルの元に使う。
     ///
-    /// Puts a rectangle of the solid color `color` on the Canvas and returns the object (black for a fade-out, white for
-    /// a flash, ..). `w` / `h` are the width and height; the other arguments are the same as for `image`.
-    pub fn fill[X: Into[PosX], Y: Into[PosY], W: Into[SizeW], H: Into[SizeH]](
-        self, color: Color, z_index: ZIndex, x: X, y: Y, w: W, h: H, alpha: Alpha,
-    ) -> CanvasFill {
-        CanvasFill::create_fill(color, self, None, z_index, x.into(), y.into(), w.into(), h.into(), alpha)
+    /// Puts an image that is not drawn (a reference). The arguments are the same as for `image`. Use it as the source of
+    /// masks and particles.
+    pub fn image_reference[X: Into[PosX], Y: Into[PosY]](
+        self, image: Image, z_index: ZIndex, x: X, y: Y, size: CanvasSize, alpha: Alpha,
+    ) -> CanvasImage {
+        CanvasImage::create_image(image, self, None, z_index, x.into(), y.into(), size, alpha, TRUE)
     }
 
-    /// 箱が中身から決まるグループ (物体の入れ物) を Canvas に置く。中身は `CanvasGroup::image` / `fill` / `group` で置き、
+    /// 図形 `figure` を書式 `style` で置く (円・楕円・矩形・多角形・折れ線・扇形・パス)。位置と大きさは `figure` が決め、
+    /// `alpha` は物体の不透明度。
+    ///
+    /// ```biwa
+    /// #let sun = g.canvas().figure(Figure::circle(cx(30.0), cy(30.0), ch(8.0)), z_index(1), FigureStyle::fill(Color::yellow()), Alpha::opaque())
+    /// ```
+    ///
+    /// Puts the figure `figure` with the style `style` (circles, ellipses, rectangles, polygons, polylines, sectors and
+    /// paths). `figure` decides its position and size, and `alpha` is the object's opacity.
+    ///
+    /// ```biwa
+    /// #let sun = g.canvas().figure(Figure::circle(cx(30.0), cy(30.0), ch(8.0)), z_index(1), FigureStyle::fill(Color::yellow()), Alpha::opaque())
+    /// ```
+    pub fn figure(self, figure: Figure, z_index: ZIndex, style: FigureStyle, alpha: Alpha) -> CanvasFigure {
+        CanvasFigure::create_figure(figure, self, None, z_index, style, alpha, FALSE)
+    }
+
+    /// 描かない図形 (参照) を置く。引数は `figure` と同じ。雪の粒 (パーティクルの元) や、図形の形のマスクの元に使う。
+    ///
+    /// Puts a figure that is not drawn (a reference). The arguments are the same as for `figure`. Use it as the source of
+    /// particles (snowflakes) or of masks in the shape of a figure.
+    pub fn figure_reference(self, figure: Figure, z_index: ZIndex, style: FigureStyle, alpha: Alpha) -> CanvasFigure {
+        CanvasFigure::create_figure(figure, self, None, z_index, style, alpha, TRUE)
+    }
+
+    /// 箱が中身から決まるグループ (物体の入れ物) を置く。中身は `CanvasGroup::image` / `figure` / `group` などで置き、
     /// グループの位置・回転・拡大・不透明度が中身にも掛かる (画面全体を揺らす、立ち絵の部品をまとめて動かすなど)。
     ///
-    /// Puts a group (a container of objects) whose box comes from its contents on the Canvas. Put its contents with
-    /// `CanvasGroup::image` / `fill` / `group`; the group's position, rotation, scale and opacity apply to them too (to
-    /// shake the whole screen, move the parts of a sprite together, ..).
+    /// Puts a group (a container of objects) whose box comes from its contents. Put its contents with
+    /// `CanvasGroup::image` / `figure` / `group` and the like; the group's position, rotation, scale and opacity apply to
+    /// them too (to shake the whole screen, move the parts of a sprite together, ..).
     pub fn group[X: Into[PosX], Y: Into[PosY]](self, z_index: ZIndex, x: X, y: Y) -> AutoCanvasGroup {
-        AutoCanvasGroup::create_auto(self, None, z_index, x.into(), y.into())
+        AutoCanvasGroup::create_auto(self, None, z_index, x.into(), y.into(), FALSE)
     }
 
-    /// パーティクル (画像 `image` の粒) の発生源を、位置 `x` / `y` に置く。粒の出し方は `emitter` で決める。
+    /// 描かないグループ (参照) を置く。中身はふつうのメソッドで置き、親が描かれないので中身も描かれない。
+    /// 複数の物体を合わせた形をマスクやパーティクルの元にするのに使う。
     ///
-    /// Puts an emitter of particles (grains of the image `image`) at `x` / `y`. `emitter` decides how they are emitted.
-    pub fn particles[X: Into[PosX], Y: Into[PosY]](
-        self, image: Image, z_index: ZIndex, x: X, y: Y, emitter: ParticleEmitter,
+    /// Puts a group that is not drawn (a reference). Put its contents with the usual methods; as the parent is not drawn,
+    /// neither are they. Use it to make several objects together the source of a mask or of particles.
+    pub fn group_reference[X: Into[PosX], Y: Into[PosY]](self, z_index: ZIndex, x: X, y: Y) -> AutoCanvasGroup {
+        AutoCanvasGroup::create_auto(self, None, z_index, x.into(), y.into(), TRUE)
+    }
+
+    /// 大きさ `w` × `h` のグループを置く。中身をグループの単位 (`gx` / `gw` など) で置くと、この箱に合わせて並ぶ。
+    ///
+    /// Puts a group of size `w` × `h`. Contents put in group units (`gx`, `gw`, ..) are laid out along this box.
+    pub fn sized_group[X: Into[PosX], Y: Into[PosY], W: Into[SizeW], H: Into[SizeH]](
+        self, z_index: ZIndex, x: X, y: Y, w: W, h: H,
+    ) -> SizedCanvasGroup {
+        SizedCanvasGroup::create_sized(self, None, z_index, x.into(), y.into(), w.into(), h.into(), FALSE)
+    }
+
+    /// 描かない、大きさを決めたグループ (参照) を置く。引数は `sized_group` と同じ。
+    ///
+    /// Puts a group with a given size that is not drawn (a reference). The arguments are the same as for `sized_group`.
+    pub fn sized_group_reference[X: Into[PosX], Y: Into[PosY], W: Into[SizeW], H: Into[SizeH]](
+        self, z_index: ZIndex, x: X, y: Y, w: W, h: H,
+    ) -> SizedCanvasGroup {
+        SizedCanvasGroup::create_sized(self, None, z_index, x.into(), y.into(), w.into(), h.into(), TRUE)
+    }
+
+    /// パーティクル (物体 `source` の姿の粒) の発生源を、位置 `x` / `y` に置く。粒の出し方は `emitter` で決める。
+    /// `source` は同じ canvas の物体かグループ (ふつうは参照) で、その自分の位置・回転を外した姿 (効果・マスクは込み) が粒になる。
+    /// 楕円の図形 (塗りだけ) を元にすれば、粒ごとのぼかし (`ParticleEmitter::softness`) も決められる。
+    ///
+    /// ```biwa
+    /// // 雪: 白い円を粒にして、大きさとぼかしを粒ごとの乱数で変える。
+    /// #let flake = g.canvas().figure_reference(Figure::circle(cx(0.0), cy(0.0), ch(1.0)), z_index(0), FigureStyle::fill(Color::white()), Alpha::opaque())
+    /// #let x = ParticleExpr::rand(1.0, 3.0).sub(ParticleExpr::num(0.5)).mul(ParticleExpr::num(110.0))
+    /// #let y = ParticleExpr::num(55.0).sub(ParticleExpr::life().mul(ParticleExpr::num(110.0)))
+    /// #let emitter = ParticleEmitter::new(ms(40), ms(6000)).height(ch(2.0)).position(ParticleVec2::new(x, y)).
+    ///     scale(ParticleExpr::rand(2.0, 3.0).add(ParticleExpr::num(0.3))).softness(ParticleExpr::rand(3.0, 3.0).mul(ParticleExpr::num(0.4)))
+    /// #g.canvas().particles(flake, z_index(8), cx(0.0), cy(0.0), emitter)
+    /// ```
+    ///
+    /// Puts an emitter of particles (grains looking like the object `source`) at `x` / `y`. `emitter` decides how they are
+    /// emitted. `source` is an object or group on the same Canvas (usually a reference), and it looks as it does without its
+    /// own position and rotation (with its effects and mask). With an ellipse figure (fill only) as the source, a soft edge
+    /// per particle (`ParticleEmitter::softness`) can be given too.
+    ///
+    /// ```biwa
+    /// // Snow: white circles as particles, with a random size and softness per particle.
+    /// #let flake = g.canvas().figure_reference(Figure::circle(cx(0.0), cy(0.0), ch(1.0)), z_index(0), FigureStyle::fill(Color::white()), Alpha::opaque())
+    /// #let x = ParticleExpr::rand(1.0, 3.0).sub(ParticleExpr::num(0.5)).mul(ParticleExpr::num(110.0))
+    /// #let y = ParticleExpr::num(55.0).sub(ParticleExpr::life().mul(ParticleExpr::num(110.0)))
+    /// #let emitter = ParticleEmitter::new(ms(40), ms(6000)).height(ch(2.0)).position(ParticleVec2::new(x, y)).
+    ///     scale(ParticleExpr::rand(2.0, 3.0).add(ParticleExpr::num(0.3))).softness(ParticleExpr::rand(3.0, 3.0).mul(ParticleExpr::num(0.4)))
+    /// #g.canvas().particles(flake, z_index(8), cx(0.0), cy(0.0), emitter)
+    /// ```
+    pub fn particles[N: CanvasNode, X: Into[PosX], Y: Into[PosY]](
+        self, source: N, z_index: ZIndex, x: X, y: Y, emitter: ParticleEmitter,
     ) -> CanvasParticles {
-        CanvasParticles::create_particles(image, self, None, z_index, x.into(), y.into(), emitter)
+        CanvasParticles::create_particles(source.canvas_node(), self, None, z_index, x.into(), y.into(), emitter)
     }
 
     /// 動画 `video` を位置 `x` / `y`・大きさ `size` で置く (まだ流れない。`CanvasVideo::play` で流す)。
     ///
     /// Puts the video `video` at `x` / `y` with the size `size` (it does not play yet; play it with `CanvasVideo::play`).
-    pub fn video[X: Into[PosX], Y: Into[PosY]](
-        self, video: Video, z_index: ZIndex, x: X, y: Y, size: CanvasSize,
-    ) -> CanvasVideo {
-        CanvasVideo::create_video(video, self, None, z_index, x.into(), y.into(), size)
+    pub fn video[X: Into[PosX], Y: Into[PosY]](self, video: Video, z_index: ZIndex, x: X, y: Y, size: CanvasSize) -> CanvasVideo {
+        CanvasVideo::create_video(video, self, None, z_index, x.into(), y.into(), size, FALSE)
+    }
+
+    /// 描かない動画 (参照) を置く。引数は `video` と同じ。流せば姿が変わるので、動くマスクの元 (動画のルール画像など) に使う。
+    /// 音は `Video::new` なら鳴るので、要らなければ `Video::silent` にする。
+    ///
+    /// Puts a video that is not drawn (a reference). The arguments are the same as for `video`. Playing it changes its
+    /// picture, so use it as the source of a moving mask (a video rule image and the like). Its audio plays with
+    /// `Video::new`; use `Video::silent` if it is not wanted.
+    pub fn video_reference[X: Into[PosX], Y: Into[PosY]](self, video: Video, z_index: ZIndex, x: X, y: Y, size: CanvasSize) -> CanvasVideo {
+        CanvasVideo::create_video(video, self, None, z_index, x.into(), y.into(), size, TRUE)
     }
 
     /// 文字 `text` を位置 `x` / `y` に置く。書式は `style` で決める。効果・マスク・アニメーションは画像と同じに掛けられる。
     ///
     /// Puts the text `text` at `x` / `y`, styled by `style`. Effects, masks and animations apply as to images.
-    pub fn text[X: Into[PosX], Y: Into[PosY]](
-        self, text: String, z_index: ZIndex, x: X, y: Y, style: CanvasTextStyle,
-    ) -> CanvasText {
-        CanvasText::create_text(text, self, None, z_index, x.into(), y.into(), style)
+    pub fn text[X: Into[PosX], Y: Into[PosY]](self, text: String, z_index: ZIndex, x: X, y: Y, style: CanvasTextStyle) -> CanvasText {
+        CanvasText::create_text(text, self, None, z_index, x.into(), y.into(), style, FALSE)
     }
 
-    /// 大きさ `w` × `h` のグループを Canvas に置く。中身をグループの単位 (`gx` / `gw` など) で置くと、この箱に合わせて並ぶ。
+    /// 描かない文字 (参照) を置く。引数は `text` と同じ。文字の形にくり抜くマスクの元などに使う。
     ///
-    /// Puts a group of size `w` × `h` on the Canvas. Contents put in group units (`gx`, `gw`, ..) are laid out along this box.
-    pub fn sized_group[X: Into[PosX], Y: Into[PosY], W: Into[SizeW], H: Into[SizeH]](
-        self, z_index: ZIndex, x: X, y: Y, w: W, h: H,
-    ) -> SizedCanvasGroup {
-        SizedCanvasGroup::create_sized(self, None, z_index, x.into(), y.into(), w.into(), h.into())
+    /// Puts text that is not drawn (a reference). The arguments are the same as for `text`. Use it as the source of a mask
+    /// that cuts out the shape of the letters and the like.
+    pub fn text_reference[X: Into[PosX], Y: Into[PosY]](
+        self, text: String, z_index: ZIndex, x: X, y: Y, style: CanvasTextStyle,
+    ) -> CanvasText {
+        CanvasText::create_text(text, self, None, z_index, x.into(), y.into(), style, TRUE)
     }
 }
 

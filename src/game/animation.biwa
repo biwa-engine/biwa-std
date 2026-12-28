@@ -611,6 +611,11 @@ pub struct Color4[C] {
     a: Scalar[C],
 }
 
+/// パーティクルの式の色 (粒の色に掛けるもの。`ParticleEmitter::tint`)。
+///
+/// A color in particle expressions (what multiplies the particles' color; `ParticleEmitter::tint`).
+pub type ParticleColor = Color4[Particle];
+
 /// ピクセルの式の色。ピクセルの効果 (`PixelShader`) はこれを返す。
 ///
 /// A color in pixel expressions. A pixel effect (`PixelShader`) returns one.
