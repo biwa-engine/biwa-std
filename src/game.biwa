@@ -76,7 +76,7 @@ import package::option::Option::Some;
 import package::option::Option::None;
 import image::Image;
 import package::random::Random;
-import canvas::CanvasObject;
+import canvas::CanvasImage;
 import character::CharacterSprite;
 import ui::WindowHandle;
 import ui::CanvasHandle;
@@ -315,7 +315,7 @@ pub struct Character[P] {
     default_face: Image,
     /// 画面に出ている立ち絵 (キャラクターのグループと画像)。`None` なら画面に出ていない。
     current: Option[CharacterSprite],
-    current_face: Option[CanvasObject],
+    current_face: Option[CanvasImage],
     /// このキャラのボイスのバス (voice の下の `voice/<キャラ>`)。`Character::new` が作る。1 回のプレイの寿命のもの。
     /// 同じキャラの前のボイスを止めるのに使う (今鳴っているボイスを覚えておかなくてよい)。
     voice_bus: Bus,

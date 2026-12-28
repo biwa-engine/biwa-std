@@ -85,7 +85,8 @@ import package::game::font::Font;
 import package::game::color::Color;
 import package::game::color::Alpha;
 import package::game::image::Image;
-import package::game::canvas::CanvasObject;
+import package::game::canvas::CanvasImage;
+import package::game::canvas::CanvasFill;
 import package::game::canvas::AutoCanvasGroup;
 import package::game::canvas::SizedCanvasGroup;
 import package::game::canvas::PosX;
@@ -371,7 +372,7 @@ impl CanvasHandle {
     /// - `alpha`: 不透明度。透明で置いておき、後でアニメーションで現すこともできる。
     ///
     /// ```biwa
-    /// #let bg = g.canvas().show(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(100.0)), Alpha::opaque())
+    /// #let bg = g.canvas().image(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(100.0)), Alpha::opaque())
     /// ```
     ///
     /// Puts the image `image` on the Canvas and returns the object.
@@ -383,28 +384,28 @@ impl CanvasHandle {
     /// - `alpha`: the opacity. You can put it transparent and reveal it later with an animation.
     ///
     /// ```biwa
-    /// #let bg = g.canvas().show(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(100.0)), Alpha::opaque())
+    /// #let bg = g.canvas().image(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(100.0)), Alpha::opaque())
     /// ```
-    pub fn show[X: Into[PosX], Y: Into[PosY]](self, image: Image, z_index: ZIndex, x: X, y: Y, size: CanvasSize, alpha: Alpha) -> CanvasObject {
-        CanvasObject::create(image, self, None, z_index, x.into(), y.into(), size, alpha)
+    pub fn image[X: Into[PosX], Y: Into[PosY]](self, image: Image, z_index: ZIndex, x: X, y: Y, size: CanvasSize, alpha: Alpha) -> CanvasImage {
+        CanvasImage::create_image(image, self, None, z_index, x.into(), y.into(), size, alpha)
     }
 
     /// 単色 `color` の面を Canvas に置き、置いた物体を返す (暗転の黒、フラッシュの白など)。`w` / `h` は幅と高さで、
-    /// ほかの引数は `show` と同じ。
+    /// ほかの引数は `image` と同じ。
     ///
     /// Puts a rectangle of the solid color `color` on the Canvas and returns the object (black for a fade-out, white for
-    /// a flash, ..). `w` / `h` are the width and height; the other arguments are the same as for `show`.
+    /// a flash, ..). `w` / `h` are the width and height; the other arguments are the same as for `image`.
     pub fn fill[X: Into[PosX], Y: Into[PosY], W: Into[SizeW], H: Into[SizeH]](
         self, color: Color, z_index: ZIndex, x: X, y: Y, w: W, h: H, alpha: Alpha,
-    ) -> CanvasObject {
-        CanvasObject::create_color(color, self, None, z_index, x.into(), y.into(), w.into(), h.into(), alpha)
+    ) -> CanvasFill {
+        CanvasFill::create_fill(color, self, None, z_index, x.into(), y.into(), w.into(), h.into(), alpha)
     }
 
-    /// 箱が中身から決まるグループ (物体の入れ物) を Canvas に置く。中身は `CanvasGroup::show` / `fill` / `group` で置き、
+    /// 箱が中身から決まるグループ (物体の入れ物) を Canvas に置く。中身は `CanvasGroup::image` / `fill` / `group` で置き、
     /// グループの位置・回転・拡大・不透明度が中身にも掛かる (画面全体を揺らす、立ち絵の部品をまとめて動かすなど)。
     ///
     /// Puts a group (a container of objects) whose box comes from its contents on the Canvas. Put its contents with
-    /// `CanvasGroup::show` / `fill` / `group`; the group's position, rotation, scale and opacity apply to them too (to
+    /// `CanvasGroup::image` / `fill` / `group`; the group's position, rotation, scale and opacity apply to them too (to
     /// shake the whole screen, move the parts of a sprite together, ..).
     pub fn group[X: Into[PosX], Y: Into[PosY]](self, z_index: ZIndex, x: X, y: Y) -> AutoCanvasGroup {
         AutoCanvasGroup::create_auto(self, None, z_index, x.into(), y.into())
@@ -416,7 +417,7 @@ impl CanvasHandle {
     pub fn particles[X: Into[PosX], Y: Into[PosY]](
         self, image: Image, z_index: ZIndex, x: X, y: Y, emitter: ParticleEmitter,
     ) -> CanvasParticles {
-        CanvasParticles::create(image, self, None, z_index, x.into(), y.into(), emitter)
+        CanvasParticles::create_particles(image, self, None, z_index, x.into(), y.into(), emitter)
     }
 
     /// 動画 `video` を位置 `x` / `y`・大きさ `size` で置く (まだ流れない。`CanvasVideo::play` で流す)。
@@ -425,7 +426,7 @@ impl CanvasHandle {
     pub fn video[X: Into[PosX], Y: Into[PosY]](
         self, video: Video, z_index: ZIndex, x: X, y: Y, size: CanvasSize,
     ) -> CanvasVideo {
-        CanvasVideo::create(video, self, None, z_index, x.into(), y.into(), size)
+        CanvasVideo::create_video(video, self, None, z_index, x.into(), y.into(), size)
     }
 
     /// 文字 `text` を位置 `x` / `y` に置く。書式は `style` で決める。効果・マスク・アニメーションは画像と同じに掛けられる。
@@ -434,7 +435,7 @@ impl CanvasHandle {
     pub fn text[X: Into[PosX], Y: Into[PosY]](
         self, text: String, z_index: ZIndex, x: X, y: Y, style: CanvasTextStyle,
     ) -> CanvasText {
-        CanvasText::create(text, self, None, z_index, x.into(), y.into(), style)
+        CanvasText::create_text(text, self, None, z_index, x.into(), y.into(), style)
     }
 
     /// 大きさ `w` × `h` のグループを Canvas に置く。中身をグループの単位 (`gx` / `gw` など) で置くと、この箱に合わせて並ぶ。
