@@ -80,6 +80,7 @@ import canvas::CanvasImage;
 import character::CharacterSprite;
 import ui::WindowHandle;
 import ui::CanvasHandle;
+import ui::MessageAreaHandle;
 import sound::BgmState;
 import sound::Bus;
 import sound::Volume;
@@ -195,6 +196,16 @@ impl[S] Game[S] {
     /// Returns the Canvas to put backgrounds and character sprites on. See the `canvas` module.
     pub fn canvas(self) -> CanvasHandle {
         self.window.canvas()
+    }
+
+    /// scene の文章が出る MessageArea を返す。`set_*` で見た目をすぐに変えられる (隠す・薄くする・大きさや置き方を変える、など)。
+    /// 変えた見た目は scene の出力で、葉の scene が終わると宣言した見た目に戻る (`MessageAreaHandle`)。
+    ///
+    /// Returns the MessageArea that receives the text of scenes. Its `set_*` methods change its look at once (hide it, fade it,
+    /// change its size or placement, ..). A changed look is a scene output and goes back to the declared look when the leaf scene
+    /// ends (`MessageAreaHandle`).
+    pub fn message_area(self) -> MessageAreaHandle {
+        self.window.message_area()
     }
 
     // ---- 間と待ち ----
