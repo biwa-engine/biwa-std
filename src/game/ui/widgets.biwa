@@ -28,6 +28,7 @@ import package::game::ui::Align;
 import package::game::ui::Justify;
 import package::game::ui::TextAlign;
 import package::game::ui::UiSize;
+import package::game::ui::UiExtent;
 import package::game::ui::UiId;
 import package::game::ui::UiProperty;
 import package::game::ui::UiRegistry;
@@ -432,8 +433,8 @@ impl Slider {
 
     pub(super) fn materialize(self, reg: UiRegistry) -> UiId {
         let id = outer(reg, runtime::ui::ui_create_box(), self.id);
-        set(id, UiProperty::Width(self.width));
-        set(id, UiProperty::Height(self.height));
+        set(id, UiProperty::Width(UiExtent::Size(self.width)));
+        set(id, UiProperty::Height(UiExtent::Size(self.height)));
         let steps = self.steps;
         if steps == 0 { steps = 1; }
         let n = steps as Float;
@@ -450,8 +451,8 @@ impl Slider {
         let track = full(runtime::ui::ui_create_box());
         set(track, UiProperty::BackgroundColor(self.empty_color));
         let fill = runtime::ui::ui_create_box();
-        set(fill, UiProperty::Width(UiSize::Percent(p)));
-        set(fill, UiProperty::Height(UiSize::Percent(100.0)));
+        set(fill, UiProperty::Width(UiExtent::Size(UiSize::Percent(p))));
+        set(fill, UiProperty::Height(UiExtent::Size(UiSize::Percent(100.0))));
         set(fill, UiProperty::BackgroundColor(self.fill_color));
         match self.corner_radius {
             Some(r) => {
@@ -472,11 +473,11 @@ impl Slider {
                 let row = full(runtime::ui::ui_create_horizontal());
                 set(row, UiProperty::Align(Align::Center));
                 let a = runtime::ui::ui_create_box();
-                set(a, UiProperty::Width(UiSize::Vw(0.0)));
+                set(a, UiProperty::Width(UiExtent::Size(UiSize::Vw(0.0))));
                 set(a, UiProperty::MarginLeft(UiSize::Percent(p)));
                 let k = holder(reg, look);
                 set(k, UiProperty::MarginLeft(scaled(self.knob_width, -0.5)));
-                set(k, UiProperty::Width(self.knob_width));
+                set(k, UiProperty::Width(UiExtent::Size(self.knob_width)));
                 push(reg, a, k);
                 push(reg, row, a);
                 push(reg, layers, row);
@@ -494,8 +495,8 @@ impl Slider {
         let i = 0;
         while i < steps {
             let segment = runtime::ui::ui_create_box();
-            set(segment, UiProperty::Width(UiSize::Percent(100.0 / n)));
-            set(segment, UiProperty::Height(UiSize::Percent(100.0)));
+            set(segment, UiProperty::Width(UiExtent::Size(UiSize::Percent(100.0 / n))));
+            set(segment, UiProperty::Height(UiExtent::Size(UiSize::Percent(100.0))));
             reg.set_behavior(segment, Behavior::Slider(state, i));
             push(reg, hits, segment);
             i = i + 1;
@@ -511,8 +512,8 @@ impl Slider: Into[UiElement] {
 
 /// 親いっぱいの大きさにする。
 fn full(id: UiId) -> UiId {
-    set(id, UiProperty::Width(UiSize::Percent(100.0)));
-    set(id, UiProperty::Height(UiSize::Percent(100.0)));
+    set(id, UiProperty::Width(UiExtent::Size(UiSize::Percent(100.0))));
+    set(id, UiProperty::Height(UiExtent::Size(UiSize::Percent(100.0))));
     id
 }
 
@@ -553,7 +554,7 @@ pub(package) fn slide(window: WindowHandle, s: SliderState, index: Uint, x: Cx) 
     if level != s.level {
         s.level = level;
         let p = percent_of(level, s.steps);
-        set(s.fill, UiProperty::Width(UiSize::Percent(p)));
+        set(s.fill, UiProperty::Width(UiExtent::Size(UiSize::Percent(p))));
         match s.anchor {
             Some(a) => { set(a, UiProperty::MarginLeft(UiSize::Percent(p))); },
             None => {},
@@ -662,7 +663,7 @@ impl NumberInput {
         set(label, UiProperty::PaddingLeft(scaled(self.text_size, 0.5)));
         set(label, UiProperty::PaddingRight(scaled(self.text_size, 0.5)));
         match self.value_width {
-            Some(w) => { set(label, UiProperty::Width(w)); },
+            Some(w) => { set(label, UiProperty::Width(UiExtent::Size(w))); },
             None => {},
         }
         let state = NumberState {
