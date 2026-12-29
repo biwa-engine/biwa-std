@@ -6,6 +6,7 @@ import package::convert::Into;
 import package::game::color::Color;
 import package::game::ui::UiElement;
 import package::game::ui::UiSize;
+import package::game::ui::UiExtent;
 import package::game::ui::Background;
 import package::game::ui::SelectorAreaId;
 import package::game::ui::SelectorUiConfig;
@@ -47,8 +48,8 @@ pub struct SelectorArea {
     /// ID と共有する (どちらが先に作られても、`item_ui` の設定が効く)。
     config: SelectorUiConfig,
     id: Option[String],
-    width: Option[UiSize],
-    height: Option[UiSize],
+    width: Option[UiExtent],
+    height: Option[UiExtent],
     margin_left: Option[UiSize],
     margin_right: Option[UiSize],
     margin_top: Option[UiSize],
@@ -108,19 +109,19 @@ impl SelectorArea {
         self
     }
 
-    /// 幅。省くと中身に合わせる。
+    /// 幅。大きさ (`UiSize`) か `auto()`。省くと `auto()` (中身と親から決める)。
     ///
-    /// The width. If omitted, it fits the contents.
-    pub fn width(self, value: UiSize) -> Self {
-        self.width = Some(value);
+    /// The width: a size (`UiSize`) or `auto()`. If omitted, `auto()` (decided by the contents and the parent).
+    pub fn width[W: Into[UiExtent]](self, value: W) -> Self {
+        self.width = Some(value.into());
         self
     }
 
-    /// 高さ。省くと中身に合わせる。
+    /// 高さ。大きさ (`UiSize`) か `auto()`。省くと `auto()` (中身と親から決める)。
     ///
-    /// The height. If omitted, it fits the contents.
-    pub fn height(self, value: UiSize) -> Self {
-        self.height = Some(value);
+    /// The height: a size (`UiSize`) or `auto()`. If omitted, `auto()` (decided by the contents and the parent).
+    pub fn height[H: Into[UiExtent]](self, value: H) -> Self {
+        self.height = Some(value.into());
         self
     }
 

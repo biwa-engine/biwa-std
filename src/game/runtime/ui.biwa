@@ -11,6 +11,10 @@ import package::string::String;
 import package::game::color::Color;
 import package::game::ui::UiId;
 import package::game::ui::UiSize;
+import package::game::ui::UiExtent;
+import package::game::ui::UiInherited;
+import package::game::ui::ElementDefaults;
+import package::game::ui::apply_defaults;
 import package::game::ui::UiElement;
 import package::game::ui::UiProperty;
 import package::game::ui::TextAlign;
@@ -37,45 +41,51 @@ fn sys_ui_create(kind: Uint) -> Uint {{
     call $sys_ui_create
 }}
 
+/// 種類 `kind` (`ElementKind` の番号) の Element を作り、その種類で要る property をすべて std の既定の値で送る
+/// (ランタイムは既定の値を持たない。ABI 18)。
+fn create(kind: Uint, defaults: ElementDefaults) -> UiId {
+    let id = UiId::new(sys_ui_create(kind));
+    apply_defaults(id, defaults);
+    id
+}
+
 /// Element の種類ごとの番号 (`ElementKind`)。
 pub(package) fn ui_create_window() -> UiId {
-    UiId::new(sys_ui_create(0))
+    create(0, ElementDefaults::Window)
 }
 
 pub(package) fn ui_create_page() -> UiId {
-    UiId::new(sys_ui_create(1))
+    create(1, ElementDefaults::Page)
 }
 
-/// 入力 UI (`game::ui::widgets`) が組み立てに使う。
+/// 縦に並べる Box (`direction: column`)。入力 UI (`game::ui::widgets`) が組み立てに使う。
 pub(package) fn ui_create_box() -> UiId {
-    UiId::new(sys_ui_create(2))
+    create(2, ElementDefaults::Box(FALSE))
 }
 
 /// 横に並べる Box (`direction: row`)。
 pub(package) fn ui_create_horizontal() -> UiId {
-    let id = ui_create_box();
-    ui_set_property(id, UiProperty::Direction(TRUE));
-    id
+    create(2, ElementDefaults::Box(TRUE))
 }
 
-/// 縦に並べる Box (`direction: column`。Box の既定)。
+/// 縦に並べる Box (`direction: column`)。
 pub(package) fn ui_create_vertical() -> UiId {
     ui_create_box()
 }
 
 /// Page の重なり (`Window::show`)。
 pub(package) fn ui_create_layers() -> UiId {
-    UiId::new(sys_ui_create(10))
+    create(10, ElementDefaults::Layers)
 }
 
 /// Canvas / MessageArea は、ScenePage に ID を渡すために `new()` の時点で作る
 /// (`Canvas::canvas_id()` / `MessageArea::message_area_id()`)。
 pub(package) fn ui_create_canvas() -> UiId {
-    UiId::new(sys_ui_create(8))
+    create(8, ElementDefaults::Canvas)
 }
 
 pub(package) fn ui_create_message_area() -> UiId {
-    UiId::new(sys_ui_create(9))
+    create(9, ElementDefaults::MessageArea)
 }
 
 /// `ui` の種類の UI Element を作る。中身 (property・子) は見ない。
@@ -86,13 +96,13 @@ pub(package) fn ui_create_message_area() -> UiId {
 /// Link は std だけの部品で、ランタイムから見れば Box である。
 pub(package) fn ui_create(ui: UiElement) -> UiId {
     match ui {
-        UiElement::Box(_) => UiId::new(sys_ui_create(2)),
-        UiElement::Link(_) => UiId::new(sys_ui_create(2)),
+        UiElement::Box(_) => ui_create_box(),
+        UiElement::Link(_) => ui_create_box(),
         // Horizontal / Vertical はランタイムから見れば向きの違う Box (ABI 8)。
         UiElement::Horizontal(_) => ui_create_horizontal(),
         UiElement::Vertical(_) => ui_create_vertical(),
-        UiElement::HorizontalGrid(_) => UiId::new(sys_ui_create(6)),
-        UiElement::Image(_) => UiId::new(sys_ui_create(7)),
+        UiElement::HorizontalGrid(_) => create(6, ElementDefaults::HorizontalGrid),
+        UiElement::Image(_) => create(7, ElementDefaults::Image),
         UiElement::Canvas(_) => ui_create_canvas(),
         UiElement::MessageArea(_) => ui_create_message_area(),
         UiElement::Layers(_) => ui_create_layers(),
@@ -196,6 +206,36 @@ fn sys_ui_delete(ui: Uint) {{
 
 pub(package) fn ui_delete(ui: UiId) {
     sys_ui_delete(ui.as_raw());
+}
+
+/// `val_i1` がこれなら、数ではなくキーワードの値 (ABI 18)。width・height は auto、受け継ぐ property は親の値、
+/// border_color は文字の色。
+fn keyword_form() -> Int { 1 }
+
+/// キーワードの値を送る。
+fn set_keyword(ui: UiId, state: Uint, kind: Uint) {
+    sys_ui_set_property(ui.as_raw(), state, kind, 0, 0, 0, 0, keyword_form(), 0, 0.0);
+}
+
+/// 幅・高さ。大きさか、キーワードの値 (auto)。
+fn set_extent(ui: UiId, state: Uint, kind: Uint, e: UiExtent) {
+    match e {
+        UiExtent::Size(size) => set_size(ui, state, kind, size),
+        UiExtent::Auto => set_keyword(ui, state, kind),
+    }
+}
+
+/// 受け継ぐ property の番号。
+fn inherited_kind(p: UiInherited) -> Uint {
+    match p {
+        UiInherited::TextSize => 12,
+        UiInherited::TextWeight => 13,
+        UiInherited::TextColor => 14,
+        UiInherited::TextAlign => 19,
+        UiInherited::LineHeight => 25,
+        UiInherited::TextOverflow => 27,
+        UiInherited::TextFont => 103,
+    }
 }
 
 /// 大きさの property。val_u1 が単位 (0 = vw, 1 = vh, 2 = percent)、val_f が値。
@@ -351,6 +391,8 @@ fn property_kind(prop: UiProperty) -> Uint {
         UiProperty::BackgroundImage(_) => 104,
         UiProperty::Image(_) => 105,
         UiProperty::Id(_) => 106,
+        UiProperty::Inherit(p) => inherited_kind(p),
+        UiProperty::BorderColorOfText => 23,
     }
 }
 
@@ -358,8 +400,8 @@ fn property_kind(prop: UiProperty) -> Uint {
 pub(package) fn ui_set_property_in(ui: UiId, state: Uint, prop: UiProperty) {
     let kind = property_kind(prop);
     match prop {
-        UiProperty::Width(v) => set_size(ui, state, kind, v),
-        UiProperty::Height(v) => set_size(ui, state, kind, v),
+        UiProperty::Width(v) => set_extent(ui, state, kind, v),
+        UiProperty::Height(v) => set_extent(ui, state, kind, v),
         UiProperty::MarginLeft(v) => set_size(ui, state, kind, v),
         UiProperty::MarginRight(v) => set_size(ui, state, kind, v),
         UiProperty::MarginTop(v) => set_size(ui, state, kind, v),
@@ -399,6 +441,8 @@ pub(package) fn ui_set_property_in(ui: UiId, state: Uint, prop: UiProperty) {
         UiProperty::BackgroundImage(path) => set_string(ui, state, kind, path),
         UiProperty::Image(path) => set_string(ui, state, kind, path),
         UiProperty::Id(id) => set_string(ui, state, kind, id),
+        UiProperty::Inherit(_) => set_keyword(ui, state, kind),
+        UiProperty::BorderColorOfText => set_keyword(ui, state, kind),
     }
 }
 

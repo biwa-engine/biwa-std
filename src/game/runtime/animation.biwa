@@ -1,16 +1,24 @@
-//! ---- アニメーションの式 (ABI 12) ----
+//! ---- 式 (ABI 13) ----
 //!
-//! `std::game::animation::Expr` の木を runtime に渡す。
+//! `std::game::animation` の式 (`Expr`・ピクセルの式の色 `PixelColor`) の木を runtime に渡す。
 //! エンジンとの取り決め (命令の番号と、後置記法で 1 つずつ積むこと) を知っているのはこのモジュールだけである。
 //! 番号の一覧はネイティブの `crates/core/src/expr.rs` と Web の `src/engine/canvas/expr.ts` にある。
 //! 設計は `docs/media-object-model.md` を参照。
 
 import package::game::animation::Expr;
+import package::game::animation::PixelColor;
+import package::collections::Vec;
 import package::game::animation::ExprNode;
 import package::game::animation::ExprVar;
 import package::game::animation::UnaryOp;
 import package::game::animation::BinaryOp;
 import package::game::animation::TernaryOp;
+import package::game::animation::EffectVar;
+import package::string::String;
+import package::ops::Eq;
+import package::option::Option;
+import package::option::Option::Some;
+import package::option::Option::None;
 
 /// 式を作り始め、その番号を返す。
 [[native(arch="wasm")]]
@@ -33,6 +41,14 @@ impl ExprVar {
             ExprVar::Time => 1,
             ExprVar::Progress => 2,
             ExprVar::StartValue => 3,
+            ExprVar::U => 4,
+            ExprVar::V => 5,
+            ExprVar::Var(_) => 6,
+            ExprVar::Index => 80,
+            ExprVar::CenterX => 81,
+            ExprVar::CenterY => 82,
+            ExprVar::Age => 83,
+            ExprVar::Life => 84,
         }
     }
 }
@@ -79,33 +95,122 @@ impl TernaryOp {
         match self {
             TernaryOp::Clamp => 30,
             TernaryOp::Mix => 31,
+            TernaryOp::Hash => 32,
+            TernaryOp::Noise => 33,
         }
     }
 }
 
-/// 木を帰りがけ順にたどり、後置記法の命令として積む (引数を左から積み、最後に演算)。
-fn push_tree(e: Uint, expr: Expr) {
-    match expr.node() {
+/// 物体の絵を読む命令 (x, y を取り出し、`value` の成分を積む)。
+fn op_sample() -> Uint { 60 }
+
+/// 出すものをまとめる根 (`value` が出す数。ピクセルの式の色なら 4)。
+fn op_pack() -> Uint { 70 }
+
+// ---- 変数 ----
+//
+// 効果やパーティクルの変数 (`EffectVar`) は、式を渡すときに番号を振る。式の木を帰りがけ順にたどって出てきた順に集め、
+// 名前で見分ける (同じ名前は同じ変数。初期値は最初に出てきたもの)。番号は効果のパラメータ 0..15 (パーティクルは
+// 物体のパラメータ 32..47) になる。
+
+/// 1 つの効果が使える変数の数。
+pub(package) fn max_vars() -> Uint { 16 }
+
+/// `vars` の中の名前 `name` の番号。
+pub(package) fn var_index(vars: Vec[EffectVar], name: String) -> Option[Uint] {
+    let i: Uint = 0;
+    while i < vars.len() {
+        if vars.get(i).unwrap().name().eq(name) {
+            return Some(i);
+        }
+        i = i + 1;
+    }
+    None
+}
+
+fn collect_vars(node: ExprNode, vars: Vec[EffectVar]) {
+    match node {
+        ExprNode::Const(_) => {},
+        ExprNode::Var(v) => {
+            match v {
+                ExprVar::Var(var) => {
+                    match var_index(vars, var.name()) {
+                        Some(_) => {},
+                        None => {
+                            // 多すぎる変数は渡せない (runtime のパラメータの枠が足りない)。
+                            if vars.len() >= max_vars() {
+                                let _never: Uint = package::panic::abort();
+                            }
+                            vars.push(var);
+                        },
+                    }
+                },
+                _ => {},
+            }
+        },
+        ExprNode::Unary(_, x) => { collect_vars(x, vars); },
+        ExprNode::Binary(_, a, b) => {
+            collect_vars(a, vars);
+            collect_vars(b, vars);
+        },
+        ExprNode::Ternary(_, a, b, c) => {
+            collect_vars(a, vars);
+            collect_vars(b, vars);
+            collect_vars(c, vars);
+        },
+        ExprNode::Sample(_, x, y) => {
+            collect_vars(x, vars);
+            collect_vars(y, vars);
+        },
+    }
+}
+
+/// 式の木 `nodes` の中の変数を、出てきた順に集める (16 個より多ければ止まる)。
+pub(package) fn expr_vars(nodes: Vec[ExprNode]) -> Vec[EffectVar] {
+    let vars: Vec[EffectVar] = Vec::new();
+    for node in nodes {
+        collect_vars(node, vars);
+    }
+    vars
+}
+
+// ---- 渡す ----
+
+/// 木を帰りがけ順にたどり、後置記法の命令として積む (引数を左から積み、最後に演算)。変数は `vars` の中の番号にする。
+fn push_tree(e: Uint, node: ExprNode, vars: Vec[EffectVar]) {
+    match node {
         ExprNode::Const(v) => {
             sys_canvas_animation_push_expression(e, 0, v);
         },
         ExprNode::Var(v) => {
-            sys_canvas_animation_push_expression(e, v.as_raw(), 0.0);
+            let value: Float = match v {
+                ExprVar::Var(var) => match var_index(vars, var.name()) {
+                    Some(i) => i as Float,
+                    None => 0.0,
+                },
+                _ => 0.0,
+            };
+            sys_canvas_animation_push_expression(e, v.as_raw(), value);
         },
         ExprNode::Unary(op, x) => {
-            push_tree(e, x);
+            push_tree(e, x, vars);
             sys_canvas_animation_push_expression(e, op.as_raw(), 0.0);
         },
         ExprNode::Binary(op, a, b) => {
-            push_tree(e, a);
-            push_tree(e, b);
+            push_tree(e, a, vars);
+            push_tree(e, b, vars);
             sys_canvas_animation_push_expression(e, op.as_raw(), 0.0);
         },
         ExprNode::Ternary(op, a, b, c) => {
-            push_tree(e, a);
-            push_tree(e, b);
-            push_tree(e, c);
+            push_tree(e, a, vars);
+            push_tree(e, b, vars);
+            push_tree(e, c, vars);
             sys_canvas_animation_push_expression(e, op.as_raw(), 0.0);
+        },
+        ExprNode::Sample(channel, x, y) => {
+            push_tree(e, x, vars);
+            push_tree(e, y, vars);
+            sys_canvas_animation_push_expression(e, op_sample(), channel as Float);
         },
     }
 }
@@ -113,6 +218,27 @@ fn push_tree(e: Uint, expr: Expr) {
 /// 式を runtime に渡し、その番号を返す。組みかけの式はこの関数の中に閉じる。
 pub(package) fn submit_expression(expr: Expr) -> Uint {
     let e = sys_canvas_animation_create_expression();
-    push_tree(e, expr);
+    push_tree(e, expr.node(), Vec::new());
+    e
+}
+
+/// ピクセルの式の色を runtime に渡し、その番号を返す (r・g・b・a を積んで最後に色にまとめる)。変数は `vars` の番号にする。
+pub(package) fn submit_pixel_color(color: PixelColor, vars: Vec[EffectVar]) -> Uint {
+    let e = sys_canvas_animation_create_expression();
+    push_tree(e, color.r().node(), vars);
+    push_tree(e, color.g().node(), vars);
+    push_tree(e, color.b().node(), vars);
+    push_tree(e, color.a().node(), vars);
+    sys_canvas_animation_push_expression(e, op_pack(), 4.0);
+    e
+}
+
+/// 出すものの式 (メッシュ・破片・パーティクル) を順に積み、最後にまとめて、その番号を返す。変数は `vars` の番号にする。
+pub(package) fn submit_outputs(outputs: Vec[ExprNode], vars: Vec[EffectVar]) -> Uint {
+    let e = sys_canvas_animation_create_expression();
+    for node in outputs {
+        push_tree(e, node, vars);
+    }
+    sys_canvas_animation_push_expression(e, op_pack(), outputs.len() as Float);
     e
 }

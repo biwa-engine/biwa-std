@@ -4,23 +4,16 @@
 
 import package::string::String;
 import package::time::Duration;
-import package::game::color::Alpha;
-import package::game::ui::CanvasHandle;
-import package::game::canvas::Cx;
-import package::game::canvas::Cy;
-import package::game::canvas::Cw;
-import package::game::canvas::Ch;
-import package::game::canvas::CanvasObject;
 
 // --- 画像 ------------------------------------------------------------------
 
 /// 画像ファイル。パスを持つだけで、まだ読み込まれても描かれてもいない。
 ///
-/// Canvas に置く (`CanvasHandle::show`) と、置いたものは `CanvasObject` になる。
+/// Canvas に置く (`CanvasHandle::image`) と、置いたものは `CanvasImage` になる。
 ///
 /// An image file. It only holds a path; it is not loaded or drawn yet.
 ///
-/// Putting it on the Canvas (`CanvasHandle::show`) gives a `CanvasObject`.
+/// Putting it on the Canvas (`CanvasHandle::image`) gives a `CanvasImage`.
 pub struct Image {
     path: String,
 }
