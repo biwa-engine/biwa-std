@@ -1,4 +1,4 @@
-//! ---- Canvas SubSystem (ABI 13) ----
+//! ---- Canvas SubSystem (ABI 18) ----
 //!
 //! 座標は原点が中央で、x は右が正、y は**上が正**である。単位は canvas の単位 (canvas の範囲が -50.0 から 50.0) か
 //! グループの単位 (入っているグループの箱の範囲が -50.0 から 50.0) で、どちらかを x / y / w / h ごとにビットで渡す
@@ -55,6 +55,18 @@ import package::game::animation::EffectVar;
 import package::game::runtime::animation::var_index;
 import package::game::canvas::MaskSpec;
 import package::game::canvas::MaskSpecKind;
+import package::game::canvas::MaskValue;
+import package::game::canvas::MaskValueMode;
+import package::game::canvas::CanvasLength;
+import package::game::canvas::Figure;
+import package::game::canvas::FigureCmd;
+import package::game::canvas::FigureStyle;
+import package::game::canvas::FillRule;
+import package::game::canvas::LineCap;
+import package::game::canvas::LineJoin;
+import package::game::canvas::FigureParam;
+import package::game::canvas::FigureAnimation;
+import package::game::canvas::FigureColorTarget;
 import package::game::canvas::ZIndex;
 import package::game::canvas::WipeDirection;
 import package::game::animation::Expr;
@@ -237,7 +249,7 @@ fn parent_raw(parent: Option[CanvasObjectId]) -> Uint {
 [[native(arch="wasm")]]
 fn sys_canvas_object_create(
     canvas_ui_id: Uint, path_ptr: Uint, path_len: Uint, parent: Uint, z_index: Int,
-    x: Float, y: Float, w: Float, h: Float, alpha: Float, theta: Float, units: Uint, fit: Uint,
+    x: Float, y: Float, w: Float, h: Float, alpha: Float, theta: Float, units: Uint, fit: Uint, reference: Uint,
 ) -> Uint {{
     local.get 0
     local.get 1
@@ -252,51 +264,20 @@ fn sys_canvas_object_create(
     local.get 10
     local.get 11
     local.get 12
+    local.get 13
     call $sys_canvas_object_create
 }}
 
 pub(package) fn canvas_object_create(
     canvas: CanvasHandle, parent: Option[CanvasObjectId], path: String, z_index: ZIndex,
-    x: PosX, y: PosY, size: CanvasSize, alpha: Alpha,
+    x: PosX, y: PosY, size: CanvasSize, alpha: Alpha, reference: Bool,
 ) -> CanvasObjectId {
     let id = sys_canvas_object_create(
         canvas.ui_id().as_raw(), path.host_ptr(), path.host_len(), parent_raw(parent), z_index.as_raw(),
         pos_x_value(x), pos_y_value(y), size_w(size), size_h(size), alpha_value(alpha), 0.0,
-        position_units(x, y) | size_units(size), size_fit(size));
+        position_units(x, y) | size_units(size), size_fit(size), flag(reference));
     package::string::host_release();
     CanvasObjectId::new(id)
-}
-
-/// 単色の面を置く。`rgb` は 0xRRGGBB。
-[[native(arch="wasm")]]
-fn sys_canvas_color_create(
-    canvas_ui_id: Uint, parent: Uint, z_index: Int,
-    x: Float, y: Float, w: Float, h: Float, alpha: Float, theta: Float, rgb: Uint, units: Uint,
-) -> Uint {{
-    local.get 0
-    local.get 1
-    local.get 2
-    local.get 3
-    local.get 4
-    local.get 5
-    local.get 6
-    local.get 7
-    local.get 8
-    local.get 9
-    local.get 10
-    call $sys_canvas_color_create
-}}
-
-/// 色の不透明度は面の不透明度 (`alpha`) に掛ける。
-pub(package) fn canvas_color_create(
-    canvas: CanvasHandle, parent: Option[CanvasObjectId], color: Color, z_index: ZIndex, x: PosX, y: PosY,
-    w: SizeW, h: SizeH, alpha: Alpha,
-) -> CanvasObjectId {
-    let rgb = (color.r() << 16) | (color.g() << 8) | color.b();
-    let a = alpha_value(alpha) * (color.a() as Float) / 255.0;
-    CanvasObjectId::new(sys_canvas_color_create(
-        canvas.ui_id().as_raw(), parent_raw(parent), z_index.as_raw(), pos_x_value(x), pos_y_value(y),
-        size_w_value(w), size_h_value(h), a, 0.0, rgb, position_units(x, y) | wh_units(w, h)))
 }
 
 /// 文字を置く (ABI 17)。`size` は文字の大きさ (canvas の高さの単位)、`max_width` は折り返す幅 (負なら折り返さない)、
@@ -304,7 +285,7 @@ pub(package) fn canvas_color_create(
 [[native(arch="wasm")]]
 fn sys_canvas_text_create(
     canvas_ui_id: Uint, parent: Uint, text_ptr: Uint, text_len: Uint, z_index: Int, x: Float, y: Float, units: Uint,
-    size: Float, weight: Uint, rgb: Uint, font_ptr: Uint, font_len: Uint, max_width: Float, align: Uint,
+    size: Float, weight: Uint, rgb: Uint, font_ptr: Uint, font_len: Uint, max_width: Float, align: Uint, reference: Uint,
 ) -> Uint {{
     local.get 0
     local.get 1
@@ -321,6 +302,7 @@ fn sys_canvas_text_create(
     local.get 12
     local.get 13
     local.get 14
+    local.get 15
     call $sys_canvas_text_create
 }}
 
@@ -334,7 +316,7 @@ fn sys_canvas_text_set(id: Uint, text_ptr: Uint, text_len: Uint) {{
 
 pub(package) fn canvas_text_create(
     canvas: CanvasHandle, parent: Option[CanvasObjectId], text: String, z_index: ZIndex, x: PosX, y: PosY,
-    style: CanvasTextStyle,
+    style: CanvasTextStyle, reference: Bool,
 ) -> CanvasObjectId {
     let font_s = match style.font_raw() {
         Some(f) => font_raw(f),
@@ -354,7 +336,7 @@ pub(package) fn canvas_text_create(
     let id = sys_canvas_text_create(
         canvas.ui_id().as_raw(), parent_raw(parent), text.host_ptr(), text.host_len(), z_index.as_raw(),
         pos_x_value(x), pos_y_value(y), position_units(x, y), style.size_raw().into(), style.weight_raw().weight(), rgb,
-        font_s.host_ptr(), font_s.host_len(), max_width, align);
+        font_s.host_ptr(), font_s.host_len(), max_width, align, flag(reference));
     package::string::host_release();
     // 色の不透明度は物体の不透明度にする (文字の色そのものは不透明で描く)。
     if color.a() < 255 {
@@ -372,7 +354,7 @@ pub(package) fn canvas_text_set(id: CanvasObjectId, text: String) {
 [[native(arch="wasm")]]
 fn sys_canvas_video_create(
     canvas_ui_id: Uint, parent: Uint, path_ptr: Uint, path_len: Uint, z_index: Int,
-    x: Float, y: Float, w: Float, h: Float, alpha: Float, units: Uint, fit: Uint,
+    x: Float, y: Float, w: Float, h: Float, alpha: Float, units: Uint, fit: Uint, reference: Uint,
 ) -> Uint {{
     local.get 0
     local.get 1
@@ -386,6 +368,7 @@ fn sys_canvas_video_create(
     local.get 9
     local.get 10
     local.get 11
+    local.get 12
     call $sys_canvas_video_create
 }}
 
@@ -408,12 +391,12 @@ fn sys_canvas_video_add_stop(id: Uint, after: Uint) {{
 
 pub(package) fn canvas_video_create(
     canvas: CanvasHandle, parent: Option[CanvasObjectId], path: String, z_index: ZIndex, x: PosX, y: PosY,
-    size: CanvasSize, alpha: Alpha,
+    size: CanvasSize, alpha: Alpha, reference: Bool,
 ) -> CanvasObjectId {
     let id = sys_canvas_video_create(
         canvas.ui_id().as_raw(), parent_raw(parent), path.host_ptr(), path.host_len(), z_index.as_raw(),
         pos_x_value(x), pos_y_value(y), size_w(size), size_h(size), alpha_value(alpha),
-        position_units(x, y) | size_units(size), size_fit(size));
+        position_units(x, y) | size_units(size), size_fit(size), flag(reference));
     package::string::host_release();
     CanvasObjectId::new(id)
 }
@@ -434,7 +417,7 @@ pub(package) fn canvas_video_add_stop(id: CanvasObjectId, after: Duration) {
 [[native(arch="wasm")]]
 fn sys_canvas_group_create(
     canvas_ui_id: Uint, parent: Uint, z_index: Int, x: Float, y: Float, w: Float, h: Float, alpha: Float, theta: Float,
-    units: Uint,
+    units: Uint, reference: Uint,
 ) -> Uint {{
     local.get 0
     local.get 1
@@ -446,23 +429,241 @@ fn sys_canvas_group_create(
     local.get 7
     local.get 8
     local.get 9
+    local.get 10
     call $sys_canvas_group_create
 }}
 
 pub(package) fn canvas_group_create(
-    canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY, alpha: Alpha,
+    canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY, alpha: Alpha, reference: Bool,
 ) -> CanvasObjectId {
     CanvasObjectId::new(sys_canvas_group_create(
         canvas.ui_id().as_raw(), parent_raw(parent), z_index.as_raw(), pos_x_value(x), pos_y_value(y), -1.0, -1.0,
-        alpha_value(alpha), 0.0, position_units(x, y)))
+        alpha_value(alpha), 0.0, position_units(x, y), flag(reference)))
 }
 
 pub(package) fn canvas_sized_group_create(
     canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY, w: SizeW, h: SizeH,
+    reference: Bool,
 ) -> CanvasObjectId {
     CanvasObjectId::new(sys_canvas_group_create(
         canvas.ui_id().as_raw(), parent_raw(parent), z_index.as_raw(), pos_x_value(x), pos_y_value(y),
-        size_w_value(w), size_h_value(h), 255.0, 0.0, position_units(x, y) | wh_units(w, h)))
+        size_w_value(w), size_h_value(h), 255.0, 0.0, position_units(x, y) | wh_units(w, h), flag(reference)))
+}
+
+// ---- 図形 (ABI 18) ----
+
+/// 図形を置き、その id を返す。`x` / `y` は図形の位置 (箱の中心)、`half_w` / `half_h` は箱の半分の幅・高さで、単位は
+/// `size_units` (ビット 0〜1 が幅・2〜3 が高さ。長さの単位の番号は `length_unit`)。`primitive` は 0 パス・1 楕円。
+[[native(arch="wasm")]]
+fn sys_canvas_figure_create(
+    canvas_ui_id: Uint, parent: Uint, z_index: Int, x: Float, y: Float, units: Uint, half_w: Float, half_h: Float,
+    size_units: Uint, primitive: Uint, reference: Uint,
+) -> Uint {{
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    local.get 6
+    local.get 7
+    local.get 8
+    local.get 9
+    local.get 10
+    call $sys_canvas_figure_create
+}}
+
+/// 図形のパスに命令を足す。`op`: 0 移動・1 直線・2 2 次・3 3 次・4 円弧 (x, y, rx, ry)・5 閉じる。`units` は値ごとの長さの単位
+/// (値 i がビット 2i〜2i+1) と、ビット 12 が大きい方の弧・13 が時計回り。
+[[native(arch="wasm")]]
+fn sys_canvas_figure_path(id: Uint, op: Uint, a: Float, b: Float, c: Float, d: Float, e: Float, f: Float, units: Uint) {{
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    local.get 6
+    local.get 7
+    local.get 8
+    call $sys_canvas_figure_path
+}}
+
+/// 図形の書式。`fill`: 0 塗らない・1 nonzero・2 evenodd。`stroke_unit` が負なら線を引かない。`cap`: 0 butt・1 round・2 square。
+/// `join`: 0 miter・1 round・2 bevel。
+[[native(arch="wasm")]]
+fn sys_canvas_figure_style(
+    id: Uint, fill: Uint, stroke_width: Float, stroke_unit: Int, cap: Uint, join: Uint, miter_limit: Float,
+    corner: Float, corner_unit: Uint, softness: Float, softness_unit: Uint,
+) {{
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    local.get 6
+    local.get 7
+    local.get 8
+    local.get 9
+    local.get 10
+    call $sys_canvas_figure_style
+}}
+
+/// 長さの単位の番号 (0 cw・1 ch・2 gw・3 gh)。
+fn length_unit(l: CanvasLength) -> Uint {
+    match l {
+        CanvasLength::CanvasWidth(_) => 0,
+        CanvasLength::CanvasHeight(_) => 1,
+        CanvasLength::GroupWidth(_) => 2,
+        CanvasLength::GroupHeight(_) => 3,
+    }
+}
+
+fn length_value(l: CanvasLength) -> Float {
+    match l {
+        CanvasLength::CanvasWidth(v) => v.into(),
+        CanvasLength::CanvasHeight(v) => v.into(),
+        CanvasLength::GroupWidth(v) => v.into(),
+        CanvasLength::GroupHeight(v) => v.into(),
+    }
+}
+
+/// パスの命令 1 つを渡す (値は 6 つまで。単位は値ごと)。
+fn push_figure_cmd(id: Uint, op: Uint, values: Vec[CanvasLength], flags: Uint) {
+    let v: Vec[Float] = Vec::new();
+    let units: Uint = flags;
+    let i: Uint = 0;
+    for l in values {
+        v.push(length_value(l));
+        units = units | (length_unit(l) << (2 * i));
+        i = i + 1;
+    }
+    while v.len() < 6 {
+        v.push(0.0);
+    }
+    sys_canvas_figure_path(id, op, v.get(0).unwrap(), v.get(1).unwrap(), v.get(2).unwrap(), v.get(3).unwrap(),
+        v.get(4).unwrap(), v.get(5).unwrap(), units);
+}
+
+pub(package) fn canvas_figure_create(
+    canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, figure: Figure, style: FigureStyle, alpha: Alpha,
+    reference: Bool,
+) -> CanvasObjectId {
+    let x = figure.position_x();
+    let y = figure.position_y();
+    let half = figure.half();
+    let primitive: Uint = 0;
+    if figure.is_ellipse() { primitive = 1; }
+    let id = sys_canvas_figure_create(
+        canvas.ui_id().as_raw(), parent_raw(parent), z_index.as_raw(), pos_x_value(x), pos_y_value(y), position_units(x, y),
+        length_value(half.width()), length_value(half.height()), length_unit(half.width()) | (length_unit(half.height()) << 2),
+        primitive, flag(reference));
+    for cmd in figure.commands() {
+        match cmd {
+            FigureCmd::Move(p) => { push_figure_cmd(id, 0, Vec::vec(p.x(), p.y()), 0); },
+            FigureCmd::Line(p) => { push_figure_cmd(id, 1, Vec::vec(p.x(), p.y()), 0); },
+            FigureCmd::Quad(c, p) => { push_figure_cmd(id, 2, Vec::vec(c.x(), c.y(), p.x(), p.y()), 0); },
+            FigureCmd::Cubic(c1, c2, p) => {
+                push_figure_cmd(id, 3, Vec::vec(c1.x(), c1.y(), c2.x(), c2.y(), p.x(), p.y()), 0);
+            },
+            FigureCmd::Arc(p, rx, ry, large, clockwise) => {
+                let flags: Uint = 0;
+                if large { flags = flags | (1 << 12); }
+                if clockwise { flags = flags | (1 << 13); }
+                push_figure_cmd(id, 4, Vec::vec(p.x(), p.y(), rx, ry), flags);
+            },
+            FigureCmd::Close => { push_figure_cmd(id, 5, Vec::new(), 0); },
+        }
+    }
+    let fill: Uint = match style.fill_color() {
+        None => 0,
+        Some(_) => match style.rule() {
+            FillRule::NonZero => 1,
+            FillRule::EvenOdd => 2,
+        },
+    };
+    let stroke_width = 0.0;
+    let stroke_unit: Int = -1;
+    match style.stroke_width() {
+        Some(w) => {
+            stroke_width = length_value(w);
+            stroke_unit = length_unit(w) as Int;
+        },
+        None => {},
+    }
+    let cap: Uint = match style.line_cap() {
+        LineCap::Butt => 0,
+        LineCap::Round => 1,
+        LineCap::Square => 2,
+    };
+    let join: Uint = match style.line_join() {
+        LineJoin::Miter => 0,
+        LineJoin::Round => 1,
+        LineJoin::Bevel => 2,
+    };
+    let corner = style.corner();
+    let softness = style.soft();
+    sys_canvas_figure_style(id, fill, stroke_width, stroke_unit, cap, join, style.miter(), length_value(corner),
+        length_unit(corner), length_value(softness), length_unit(softness));
+    match style.fill_color() {
+        Some(c) => { canvas_figure_set_color(CanvasObjectId::new(id), FigureColorTarget::Fill, c); },
+        None => {},
+    }
+    match style.stroke_color() {
+        Some(c) => { canvas_figure_set_color(CanvasObjectId::new(id), FigureColorTarget::Stroke, c); },
+        None => {},
+    }
+    if alpha_value(alpha) < 255.0 {
+        sys_canvas_param_set(id, CanvasParam::Alpha.as_raw(), alpha_value(alpha));
+    }
+    CanvasObjectId::new(id)
+}
+
+/// 図形の色のパラメータ (r・g・b・a の 4 つ続き) の始まり。
+fn figure_param_raw(param: FigureParam) -> Uint {
+    match param {
+        FigureParam::FillRed => 20,
+        FigureParam::FillGreen => 21,
+        FigureParam::FillBlue => 22,
+        FigureParam::FillAlpha => 23,
+        FigureParam::StrokeRed => 24,
+        FigureParam::StrokeGreen => 25,
+        FigureParam::StrokeBlue => 26,
+        FigureParam::StrokeAlpha => 27,
+    }
+}
+
+pub(package) fn canvas_figure_set(id: CanvasObjectId, param: FigureParam, value: Float) {
+    sys_canvas_param_set(id.as_raw(), figure_param_raw(param), value);
+}
+
+pub(package) fn canvas_figure_set_color(id: CanvasObjectId, target: FigureColorTarget, color: Color) {
+    let params = figure_color_params(target);
+    sys_canvas_param_set(id.as_raw(), figure_param_raw(params.get(0).unwrap()), color.r() as Float);
+    sys_canvas_param_set(id.as_raw(), figure_param_raw(params.get(1).unwrap()), color.g() as Float);
+    sys_canvas_param_set(id.as_raw(), figure_param_raw(params.get(2).unwrap()), color.b() as Float);
+    sys_canvas_param_set(id.as_raw(), figure_param_raw(params.get(3).unwrap()), color.a() as Float);
+}
+
+pub(package) fn figure_color_params(target: FigureColorTarget) -> Vec[FigureParam] {
+    match target {
+        FigureColorTarget::Fill => Vec::vec(FigureParam::FillRed, FigureParam::FillGreen, FigureParam::FillBlue, FigureParam::FillAlpha),
+        FigureColorTarget::Stroke => {
+            Vec::vec(FigureParam::StrokeRed, FigureParam::StrokeGreen, FigureParam::StrokeBlue, FigureParam::StrokeAlpha)
+        },
+    }
+}
+
+pub(package) fn canvas_figure_animation_attach(id: CanvasObjectId, animation: FigureAnimation) -> CanvasAnimationId {
+    attach_raw(id.as_raw(), figure_param_raw(animation.param()), animation.composite(), animation.expr(),
+        animation.delay(), animation.lasting(), 0)
+}
+
+fn flag(on: Bool) -> Uint {
+    let v: Uint = 0;
+    if on { v = 1; }
+    v
 }
 
 /// 物体 `object` のマスクを置く (前のマスクは消える)。位置は `object` の中の座標。`path` が空なら画像なし (ワイプ)。
@@ -517,6 +718,43 @@ pub(package) fn canvas_mask_create(object: CanvasObjectId, mask: MaskSpec, x: Po
     if vague != 0.0 {
         sys_canvas_param_set(id, reveal_param_raw(RevealParam::Vague), vague);
     }
+    CanvasObjectId::new(id)
+}
+
+/// 物体 `object` に、物体 `source` を元にしたマスクを付ける (ABI 18)。`mode`: 0 alpha・1 luminance・2 色キー。
+/// 色キーは `key_rgb` (0xRRGGBB)・`key_a` (0〜255) と、距離のしきい値・ぼかしの幅 (どれも 0〜1)。
+[[native(arch="wasm")]]
+fn sys_canvas_mask_node_create(
+    object: Uint, source: Uint, mode: Uint, invert: Uint, key_rgb: Uint, key_a: Float, color_range: Float,
+    alpha_range: Float, color_softness: Float, alpha_softness: Float,
+) -> Uint {{
+    local.get 0
+    local.get 1
+    local.get 2
+    local.get 3
+    local.get 4
+    local.get 5
+    local.get 6
+    local.get 7
+    local.get 8
+    local.get 9
+    call $sys_canvas_mask_node_create
+}}
+
+pub(package) fn canvas_mask_node_create(object: CanvasObjectId, source: CanvasObjectId, value: MaskValue) -> CanvasObjectId {
+    let invert = flag(value.is_inverted());
+    let id = match value.mode() {
+        MaskValueMode::Alpha => sys_canvas_mask_node_create(object.as_raw(), source.as_raw(), 0, invert, 0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        MaskValueMode::Luminance => {
+            sys_canvas_mask_node_create(object.as_raw(), source.as_raw(), 1, invert, 0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        },
+        MaskValueMode::ColorKey(key) => {
+            let c = key.key_color();
+            let rgb = (c.r() << 16) | (c.g() << 8) | c.b();
+            sys_canvas_mask_node_create(object.as_raw(), source.as_raw(), 2, invert, rgb, c.a() as Float, key.key_color_range(),
+                key.key_alpha_range(), key.key_color_softness(), key.key_alpha_softness())
+        },
+    };
     CanvasObjectId::new(id)
 }
 
@@ -824,12 +1062,13 @@ pub(package) fn canvas_effect_animation_attach(
 
 // ---- パーティクル ----
 
-/// パーティクルの発生源を置き、その id を返す。`expr` は粒の位置 (x, y)・拡大率・回転・不透明度を出す式。
+/// パーティクルの発生源を置き、その id を返す。`expr` は粒の位置 (x, y)・拡大率・回転・不透明度・色に掛けるもの (r, g, b, a)・
+/// ぼかしを出す式。
 /// `interval` ごとに生まれ `lifetime` で消える。`emit_for` が負ならずっと生む。`height` は粒の高さ (canvas の単位)。
-/// 式のパラメータ 0..15 は物体のパラメータ 32..47。
+/// `source` は粒の元の物体 (ABI 18)。式のパラメータ 0..15 は物体のパラメータ 32..47。
 [[native(arch="wasm")]]
 fn sys_canvas_particles_create(
-    canvas_ui_id: Uint, parent: Uint, path_ptr: Uint, path_len: Uint, z_index: Int, x: Float, y: Float, units: Uint,
+    canvas_ui_id: Uint, parent: Uint, source: Uint, z_index: Int, x: Float, y: Float, units: Uint,
     expr: Uint, interval: Uint, lifetime: Uint, emit_for: Int, height: Float,
 ) -> Uint {{
     local.get 0
@@ -844,12 +1083,11 @@ fn sys_canvas_particles_create(
     local.get 9
     local.get 10
     local.get 11
-    local.get 12
     call $sys_canvas_particles_create
 }}
 
 pub(package) fn canvas_particles_create(
-    canvas: CanvasHandle, parent: Option[CanvasObjectId], path: String, z_index: ZIndex, x: PosX, y: PosY,
+    canvas: CanvasHandle, parent: Option[CanvasObjectId], source: CanvasObjectId, z_index: ZIndex, x: PosX, y: PosY,
     emitter: ParticleEmitter, vars: Vec[EffectVar],
 ) -> CanvasObjectId {
     let nodes: Vec[ExprNode] = Vec::new();
@@ -862,10 +1100,9 @@ pub(package) fn canvas_particles_create(
         None => -1,
     };
     let id = sys_canvas_particles_create(
-        canvas.ui_id().as_raw(), parent_raw(parent), path.host_ptr(), path.host_len(), z_index.as_raw(),
+        canvas.ui_id().as_raw(), parent_raw(parent), source.as_raw(), z_index.as_raw(),
         pos_x_value(x), pos_y_value(y), position_units(x, y), e, emitter.interval().as_ms(), emitter.lifetime().as_ms(),
         emit_for, emitter.height_raw().into());
-    package::string::host_release();
     let i: Uint = 0;
     for v in vars {
         if v.initial() != 0.0 {

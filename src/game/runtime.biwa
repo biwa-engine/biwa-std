@@ -65,15 +65,18 @@ pub(package) mod random;
     ;; Canvas API (ABI 13)。第一引数は出力先の Canvas の ui_id (マスクと効果は対象の物体)。
     ;; 座標・大きさ・alpha・theta は f32。units は x / y / w / h のどれがグループの単位か (ビット)、fit は 1 で縦横比を保って収める。
     ;; parent はグループの id (0 は無し)。
-    (import "biwa:engine" "sys_canvas_object_create" (func $sys_canvas_object_create (param i32 i32 i32 i32 i32 f32 f32 f32 f32 f32 f32 i32 i32) (result i32)))
-    (import "biwa:engine" "sys_canvas_color_create" (func $sys_canvas_color_create (param i32 i32 i32 f32 f32 f32 f32 f32 f32 i32 i32) (result i32)))
-    (import "biwa:engine" "sys_canvas_text_create" (func $sys_canvas_text_create (param i32 i32 i32 i32 i32 f32 f32 i32 f32 i32 i32 i32 i32 f32 i32) (result i32)))
+    (import "biwa:engine" "sys_canvas_object_create" (func $sys_canvas_object_create (param i32 i32 i32 i32 i32 f32 f32 f32 f32 f32 f32 i32 i32 i32) (result i32)))
+    (import "biwa:engine" "sys_canvas_figure_create" (func $sys_canvas_figure_create (param i32 i32 i32 f32 f32 i32 f32 f32 i32 i32 i32) (result i32)))
+    (import "biwa:engine" "sys_canvas_figure_path" (func $sys_canvas_figure_path (param i32 i32 f32 f32 f32 f32 f32 f32 i32)))
+    (import "biwa:engine" "sys_canvas_figure_style" (func $sys_canvas_figure_style (param i32 i32 f32 i32 i32 i32 f32 f32 i32 f32 i32)))
+    (import "biwa:engine" "sys_canvas_text_create" (func $sys_canvas_text_create (param i32 i32 i32 i32 i32 f32 f32 i32 f32 i32 i32 i32 i32 f32 i32 i32) (result i32)))
     (import "biwa:engine" "sys_canvas_text_set" (func $sys_canvas_text_set (param i32 i32 i32)))
-    (import "biwa:engine" "sys_canvas_video_create" (func $sys_canvas_video_create (param i32 i32 i32 i32 i32 f32 f32 f32 f32 f32 i32 i32) (result i32)))
+    (import "biwa:engine" "sys_canvas_video_create" (func $sys_canvas_video_create (param i32 i32 i32 i32 i32 f32 f32 f32 f32 f32 i32 i32 i32) (result i32)))
     (import "biwa:engine" "sys_canvas_video_add_start" (func $sys_canvas_video_add_start (param i32 i32 i32 i32)))
     (import "biwa:engine" "sys_canvas_video_add_stop" (func $sys_canvas_video_add_stop (param i32 i32)))
-    (import "biwa:engine" "sys_canvas_group_create" (func $sys_canvas_group_create (param i32 i32 i32 f32 f32 f32 f32 f32 f32 i32) (result i32)))
+    (import "biwa:engine" "sys_canvas_group_create" (func $sys_canvas_group_create (param i32 i32 i32 f32 f32 f32 f32 f32 f32 i32 i32) (result i32)))
     (import "biwa:engine" "sys_canvas_mask_create" (func $sys_canvas_mask_create (param i32 i32 i32 i32 i32 f32 f32 f32 f32 f32 i32 i32) (result i32)))
+    (import "biwa:engine" "sys_canvas_mask_node_create" (func $sys_canvas_mask_node_create (param i32 i32 i32 i32 i32 f32 f32 f32 f32 f32) (result i32)))
     (import "biwa:engine" "sys_canvas_object_set_blend" (func $sys_canvas_object_set_blend (param i32 i32)))
     (import "biwa:engine" "sys_canvas_object_set_overflow" (func $sys_canvas_object_set_overflow (param i32 i32)))
     (import "biwa:engine" "sys_canvas_param_set" (func $sys_canvas_param_set (param i32 i32 f32)))
@@ -87,7 +90,7 @@ pub(package) mod random;
     (import "biwa:engine" "sys_canvas_effect_shatter_point" (func $sys_canvas_effect_shatter_point (param i32 i32 f32 f32)))
     (import "biwa:engine" "sys_canvas_effect_delete" (func $sys_canvas_effect_delete (param i32)))
     ;; パーティクル (ABI 15): 発生源を置く (id を返す)。
-    (import "biwa:engine" "sys_canvas_particles_create" (func $sys_canvas_particles_create (param i32 i32 i32 i32 i32 f32 f32 i32 i32 i32 i32 i32 f32) (result i32)))
+    (import "biwa:engine" "sys_canvas_particles_create" (func $sys_canvas_particles_create (param i32 i32 i32 i32 f32 f32 i32 i32 i32 i32 i32 f32) (result i32)))
     ;; アニメーション: 式を作る (番号を返す)・命令を積む (op, 定数)・オブジェクトのパラメータに積む (ハンドルを返す)・止める。
     (import "biwa:engine" "sys_canvas_animation_create_expression" (func $sys_canvas_animation_create_expression (result i32)))
     (import "biwa:engine" "sys_canvas_animation_push_expression" (func $sys_canvas_animation_push_expression (param i32 i32 f32)))

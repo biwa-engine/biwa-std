@@ -1,6 +1,6 @@
 //! Canvas: 背景・立ち絵などの画像を置いて動かす面。
 //!
-//! scene の中では `g.canvas()` が UI の Canvas 要素を返し、そこに画像 (`image`)・単色の面 (`fill`)・文字 (`text`)・
+//! scene の中では `g.canvas()` が UI の Canvas 要素を返し、そこに画像 (`image`)・図形 (`figure`)・文字 (`text`)・
 //! 動画 (`video`)・パーティクル (`particles`)・グループ (`group` / `sized_group`) を置く。置いたものは物体 (`CanvasImage`・
 //! `CanvasText` など。どれも `CanvasObject`) かグループ (`CanvasGroup`) で、どちらも canvas の木の節 (`CanvasNode`) である。
 //! 位置・大きさ・不透明度・回転をアニメーションで動かせ、効果 (`add_effect`) とマスク (`mask_with`) を掛けられる。
@@ -44,7 +44,7 @@
 //!
 //! Canvas: the surface to put and move images such as backgrounds and character sprites on.
 //!
-//! Inside a scene, `g.canvas()` returns the UI Canvas element; put images (`image`), solid-color rectangles (`fill`), text
+//! Inside a scene, `g.canvas()` returns the UI Canvas element; put images (`image`), figures (`figure`), text
 //! (`text`), videos (`video`), particles (`particles`) and groups (`group` / `sized_group`) on it. What you put is an object
 //! (`CanvasImage`, `CanvasText` and so on, all `CanvasObject`s) or a group (`CanvasGroup`), both nodes of the Canvas tree
 //! (`CanvasNode`). Their position, size, opacity and rotation can be animated, and they can have effects (`add_effect`)
@@ -110,6 +110,8 @@ import package::game::animation::ShardExpr;
 import package::game::animation::ShardVec2;
 import package::game::animation::ParticleExpr;
 import package::game::animation::ParticleVec2;
+import package::game::animation::ParticleColor;
+import package::game::animation::Color4;
 import package::game::ui::CanvasHandle;
 import package::game::ui::TextAlign;
 import package::game::font::Font;
@@ -1760,31 +1762,35 @@ pub struct ParticleEmitter {
     scale: ParticleExpr,
     angle: ParticleExpr,
     alpha: ParticleExpr,
+    tint: ParticleColor,
+    softness: ParticleExpr,
 }
 
 impl ParticleEmitter {
     /// `interval` ごとに生まれ `lifetime` で消える粒を作る。初めは発生源に止まっている (位置 0・拡大率 1・回転 0・不透明度 1)。
-    /// 粒の高さは canvas の高さの 3% (幅は画像の縦横比)。
+    /// 粒の高さは canvas の高さの 3% (幅は元の箱の縦横比)。
     ///
     /// ```biwa
     /// // 舞い落ちる花びら: 番号ごとの乱数で横の位置と揺れを変える。
     /// #let x = ParticleExpr::rand(1.0, 3.0).sub(ParticleExpr::num(0.5)).mul(ParticleExpr::num(100.0))
     /// #let y = ParticleExpr::num(55.0).sub(ParticleExpr::life().mul(ParticleExpr::num(110.0)))
     /// #let sway = ParticleExpr::num(4.0).mul(ParticleExpr::sin(ParticleExpr::age().div(ParticleExpr::num(400.0))))
-    /// #g.canvas().particles(Image::new("images/petal.png"), z_index(3), cx(0.0), cy(0.0),
+    /// #let petal = g.canvas().image_reference(Image::new("images/petal.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(3.0)), Alpha::opaque())
+    /// #g.canvas().particles(petal, z_index(3), cx(0.0), cy(0.0),
     ///     ParticleEmitter::new(ms(120), ms(5000)).position(ParticleVec2::new(x.add(sway), y)))
     /// ```
     ///
     /// Makes particles born every `interval` that disappear after `lifetime`. At first they stay at the emitter
     /// (position 0, scale 1, rotation 0, opacity 1). A particle is 3% of the Canvas height tall (its width follows the
-    /// image's aspect ratio).
+    /// aspect ratio of the source's box).
     ///
     /// ```biwa
     /// // Falling petals: random per number for the horizontal position and the sway.
     /// #let x = ParticleExpr::rand(1.0, 3.0).sub(ParticleExpr::num(0.5)).mul(ParticleExpr::num(100.0))
     /// #let y = ParticleExpr::num(55.0).sub(ParticleExpr::life().mul(ParticleExpr::num(110.0)))
     /// #let sway = ParticleExpr::num(4.0).mul(ParticleExpr::sin(ParticleExpr::age().div(ParticleExpr::num(400.0))))
-    /// #g.canvas().particles(Image::new("images/petal.png"), z_index(3), cx(0.0), cy(0.0),
+    /// #let petal = g.canvas().image_reference(Image::new("images/petal.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(3.0)), Alpha::opaque())
+    /// #g.canvas().particles(petal, z_index(3), cx(0.0), cy(0.0),
     ///     ParticleEmitter::new(ms(120), ms(5000)).position(ParticleVec2::new(x.add(sway), y)))
     /// ```
     pub fn new(interval: Duration, lifetime: Duration) -> Self {
@@ -1797,49 +1803,51 @@ impl ParticleEmitter {
             scale = ParticleExpr::num(1.0),
             angle = ParticleExpr::num(0.0),
             alpha = ParticleExpr::num(1.0),
+            tint = Color4::new(ParticleExpr::num(1.0), ParticleExpr::num(1.0), ParticleExpr::num(1.0), ParticleExpr::num(1.0)),
+            softness = ParticleExpr::num(0.0),
         }
     }
 
-    /// 粒の高さを `h` にした版 (幅は画像の縦横比)。
+    /// 粒の高さを `h` にした版 (幅は元の箱の縦横比)。
     ///
-    /// A version whose particles are `h` tall (the width follows the image's aspect ratio).
+    /// A version whose particles are `h` tall (the width follows the aspect ratio of the source's box).
     pub fn height(self, h: Ch) -> Self {
-        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = h, position = self.position, scale = self.scale, angle = self.angle, alpha = self.alpha }
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = h, position = self.position, scale = self.scale, angle = self.angle, alpha = self.alpha, tint = self.tint, softness = self.softness }
     }
 
     /// `d` の間だけ生み、その後は今ある粒が消えるのを待つ版。
     ///
     /// A version that emits only for `d`, then lets the existing particles fade out.
     pub fn emit_for(self, d: Duration) -> Self {
-        Self { interval = self.interval, lifetime = self.lifetime, emit_for = Some(d), height = self.height, position = self.position, scale = self.scale, angle = self.angle, alpha = self.alpha }
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = Some(d), height = self.height, position = self.position, scale = self.scale, angle = self.angle, alpha = self.alpha, tint = self.tint, softness = self.softness }
     }
 
     /// 位置を `position` にした版。
     ///
     /// A version with the position `position`.
     pub fn position(self, position: ParticleVec2) -> Self {
-        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = position, scale = self.scale, angle = self.angle, alpha = self.alpha }
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = position, scale = self.scale, angle = self.angle, alpha = self.alpha, tint = self.tint, softness = self.softness }
     }
 
     /// 拡大率を `scale` にした版。
     ///
     /// A version with the scale `scale`.
     pub fn scale(self, scale: ParticleExpr) -> Self {
-        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = self.position, scale = scale, angle = self.angle, alpha = self.alpha }
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = self.position, scale = scale, angle = self.angle, alpha = self.alpha, tint = self.tint, softness = self.softness }
     }
 
     /// 回転 (度) を `angle` にした版。
     ///
     /// A version with the rotation (degrees) `angle`.
     pub fn angle(self, angle: ParticleExpr) -> Self {
-        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = self.position, scale = self.scale, angle = angle, alpha = self.alpha }
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = self.position, scale = self.scale, angle = angle, alpha = self.alpha, tint = self.tint, softness = self.softness }
     }
 
     /// 不透明度 (0〜1) を `alpha` にした版。
     ///
     /// A version with the opacity (0 to 1) `alpha`.
     pub fn alpha(self, alpha: ParticleExpr) -> Self {
-        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = self.position, scale = self.scale, angle = self.angle, alpha = alpha }
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = self.position, scale = self.scale, angle = self.angle, alpha = alpha, tint = self.tint, softness = self.softness }
     }
 
     pub(super) fn interval(self) -> Duration { self.interval }
@@ -1850,14 +1858,33 @@ impl ParticleEmitter {
 
     pub(super) fn height_raw(self) -> Ch { self.height }
 
+    /// 粒の色に掛けるもの (r・g・b・a。どれも 0〜1。既定は 1) を `tint` にした版。白い元を色付けするのにも使う。
+    ///
+    /// A version that multiplies the particles' color by `tint` (r, g, b and a, each 0 to 1; 1 by default). Also used to
+    /// color a white source.
+    pub fn tint(self, tint: ParticleColor) -> Self {
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = self.position, scale = self.scale, angle = self.angle, alpha = self.alpha, tint = tint, softness = self.softness }
+    }
+
+    /// 粒のふちのぼかし (canvas の高さの単位。標準偏差) を `softness` にした版。粒の元が楕円の図形 (塗りだけで効果もマスクも無い)
+    /// のときだけ効く (粒ごとに shader で計算する)。ほかの元をぼかすなら、元にぼかしを掛ける。
+    ///
+    /// A version with the soft edge of the particles `softness` (a standard deviation in Canvas height units). It works
+    /// only when the source is an ellipse figure (fill only, without effects or masks), computed per particle in the
+    /// shader. To soften other sources, blur the source itself.
+    pub fn softness(self, softness: ParticleExpr) -> Self {
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = self.position, scale = self.scale, angle = self.angle, alpha = self.alpha, tint = self.tint, softness = softness }
+    }
+
     pub(super) fn outputs(self) -> Vec[ParticleExpr] {
-        Vec::vec(self.position.x(), self.position.y(), self.scale, self.angle, self.alpha)
+        Vec::vec(self.position.x(), self.position.y(), self.scale, self.angle, self.alpha, self.tint.r(), self.tint.g(), self.tint.b(),
+            self.tint.a(), self.softness)
     }
 }
 
 impl CanvasParticles {
     pub(super) fn create_particles(
-        image: Image, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY,
+        source: CanvasNodeRef, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY,
         emitter: ParticleEmitter,
     ) -> Self {
         let nodes: Vec[ExprNode] = Vec::new();
@@ -1865,7 +1892,7 @@ impl CanvasParticles {
             nodes.push(out.node());
         }
         let vars = runtime::animation::expr_vars(nodes);
-        let id = runtime::canvas::canvas_particles_create(canvas, parent, image.path(), z_index, x, y, emitter, vars);
+        let id = runtime::canvas::canvas_particles_create(canvas, parent, source.id(), z_index, x, y, emitter, vars);
         CanvasLeaf { node = CanvasNodeRef::new(id, canvas), kind = ParticlesObject { vars = vars } }
     }
 
@@ -2010,9 +2037,9 @@ impl CanvasTextStyle {
 impl CanvasText {
     pub(super) fn create_text(
         text: String, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY,
-        style: CanvasTextStyle,
+        style: CanvasTextStyle, reference: Bool,
     ) -> Self {
-        let id = runtime::canvas::canvas_text_create(canvas, parent, text, z_index, x, y, style);
+        let id = runtime::canvas::canvas_text_create(canvas, parent, text, z_index, x, y, style, reference);
         CanvasLeaf { node = CanvasNodeRef::new(id, canvas), kind = TextObject {} }
     }
 
@@ -2107,9 +2134,9 @@ impl VideoPlayback {
 impl CanvasVideo {
     pub(super) fn create_video(
         video: Video, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY,
-        size: CanvasSize,
+        size: CanvasSize, reference: Bool,
     ) -> Self {
-        let id = runtime::canvas::canvas_video_create(canvas, parent, video.path, z_index, x, y, size, Alpha::opaque());
+        let id = runtime::canvas::canvas_video_create(canvas, parent, video.path, z_index, x, y, size, Alpha::opaque(), reference);
         let audio = match video.bus {
             Some(bus) => Some(runtime::sound::sound_object_create(
                 video.path, bus.id(), video.volume, SoundPosition::center(), SoundLoopRange::whole(), Loudness::AsIs)),
@@ -2258,6 +2285,872 @@ impl[P: EffectParamKind] CanvasEffect[P] {
     }
 }
 
+// --- 図形 ---------------------------------------------------------------------------
+//
+// 図形は canvas の物体 (`CanvasFigure`) で、形 (`Figure`) と書式 (`FigureStyle`) から作る。形の点や中心は親 (canvas か
+// グループ) の座標で決め、図形の位置は形の外接矩形の中心 (円・楕円・矩形・扇形は決めた中心) になる。runtime にはその位置からの
+// ずれを、値ごとの長さの単位 (`CanvasLength`) で渡す。
+
+/// 長さ (半径・幅・線の太さなど)。canvas の幅・高さ (`cw` / `ch`) か、入っているグループの箱の幅・高さ (`gw` / `gh`) の単位で、
+/// `Cw` / `Ch` / `Gw` / `Gh` が `Into` で変わる。円の半径はどの単位でも円のままである (縦と横に同じ長さを使うため)。
+///
+/// A length (a radius, a width, a stroke width, ..). It is in units of the Canvas width or height (`cw` / `ch`) or of the
+/// containing group's box (`gw` / `gh`); a `Cw` / `Ch` / `Gw` / `Gh` turns into it with `Into`. A circle stays round in
+/// any unit (the same length is used vertically and horizontally).
+pub enum CanvasLength {
+    /// canvas の幅の 1/100 が 1。
+    ///
+    /// 1 is 1/100 of the Canvas width.
+    CanvasWidth(Cw),
+    /// canvas の高さの 1/100 が 1。
+    ///
+    /// 1 is 1/100 of the Canvas height.
+    CanvasHeight(Ch),
+    /// 入っているグループの箱の幅の 1/100 が 1。
+    ///
+    /// 1 is 1/100 of the width of the containing group's box.
+    GroupWidth(Gw),
+    /// 入っているグループの箱の高さの 1/100 が 1。
+    ///
+    /// 1 is 1/100 of the height of the containing group's box.
+    GroupHeight(Gh),
+}
+
+impl CanvasLength {
+    /// 同じ単位で `k` 倍した長さ。
+    pub(package) fn scaled(self, k: Float) -> CanvasLength {
+        let v = self.amount() * k;
+        match self {
+            CanvasLength::CanvasWidth(_) => CanvasLength::CanvasWidth(Cw::cw(v)),
+            CanvasLength::CanvasHeight(_) => CanvasLength::CanvasHeight(Ch::ch(v)),
+            CanvasLength::GroupWidth(_) => CanvasLength::GroupWidth(Gw::gw(v)),
+            CanvasLength::GroupHeight(_) => CanvasLength::GroupHeight(Gh::gh(v)),
+        }
+    }
+
+    /// 値 (単位はそのまま)。
+    pub(package) fn amount(self) -> Float {
+        match self {
+            CanvasLength::CanvasWidth(v) => v.into(),
+            CanvasLength::CanvasHeight(v) => v.into(),
+            CanvasLength::GroupWidth(v) => v.into(),
+            CanvasLength::GroupHeight(v) => v.into(),
+        }
+    }
+}
+
+impl Cw: Into[CanvasLength] {
+    fn into(self) -> CanvasLength { CanvasLength::CanvasWidth(self) }
+}
+
+impl Ch: Into[CanvasLength] {
+    fn into(self) -> CanvasLength { CanvasLength::CanvasHeight(self) }
+}
+
+impl Gw: Into[CanvasLength] {
+    fn into(self) -> CanvasLength { CanvasLength::GroupWidth(self) }
+}
+
+impl Gh: Into[CanvasLength] {
+    fn into(self) -> CanvasLength { CanvasLength::GroupHeight(self) }
+}
+
+impl CanvasLength: Into[CanvasLength] {
+    fn into(self) -> CanvasLength { self }
+}
+
+/// 図形の点 (canvas の単位)。`CanvasPoint::new(cx(10.0), cy(-5.0))` のように作る。
+///
+/// A point of a figure in Canvas units. Make one as in `CanvasPoint::new(cx(10.0), cy(-5.0))`.
+pub struct CanvasPoint {
+    x: Cx,
+    y: Cy,
+}
+
+impl CanvasPoint {
+    /// 点を作る。
+    ///
+    /// Makes a point.
+    pub fn new(x: Cx, y: Cy) -> Self { Self { x = x, y = y } }
+}
+
+/// 図形の点 (グループの単位。グループの箱が基準)。`GroupPoint::new(gx(10.0), gy(-5.0))` のように作る。
+///
+/// A point of a figure in group units (relative to the group's box). Make one as in `GroupPoint::new(gx(10.0), gy(-5.0))`.
+pub struct GroupPoint {
+    x: Gx,
+    y: Gy,
+}
+
+impl GroupPoint {
+    /// 点を作る。
+    ///
+    /// Makes a point.
+    pub fn new(x: Gx, y: Gy) -> Self { Self { x = x, y = y } }
+}
+
+/// 図形の点の型 (`CanvasPoint` / `GroupPoint`) が実装する。1 つの形の点は同じ型にそろう (外接矩形をその単位で求めるため)。
+///
+/// Implemented by the point types of figures (`CanvasPoint` / `GroupPoint`). The points of one shape share one type (so its
+/// bounding rectangle is found in that unit).
+pub trait FigurePoint {
+    /// 点の中身 (std が使う)。
+    ///
+    /// The contents of the point (used by std).
+    fn figure_point(self) -> FigurePointSpec;
+}
+
+/// 図形の点の中身。中身は見えない。
+///
+/// The contents of a figure point. They are opaque.
+pub struct FigurePointSpec {
+    x: Float,
+    y: Float,
+    group: Bool,
+}
+
+impl CanvasPoint: FigurePoint {
+    fn figure_point(self) -> FigurePointSpec { FigurePointSpec { x = self.x.into(), y = self.y.into(), group = FALSE } }
+}
+
+impl GroupPoint: FigurePoint {
+    fn figure_point(self) -> FigurePointSpec { FigurePointSpec { x = self.x.into(), y = self.y.into(), group = TRUE } }
+}
+
+/// 図形の位置からのずれ (長さの単位つき)。
+pub(package) struct FigureOffset {
+    x: CanvasLength,
+    y: CanvasLength,
+}
+
+impl FigureOffset {
+    pub(package) fn x(self) -> CanvasLength { self.x }
+
+    pub(package) fn y(self) -> CanvasLength { self.y }
+}
+
+/// 箱の半分の幅と高さ。
+pub(package) struct FigureHalf {
+    width: CanvasLength,
+    height: CanvasLength,
+}
+
+impl FigureHalf {
+    pub(package) fn width(self) -> CanvasLength { self.width }
+
+    pub(package) fn height(self) -> CanvasLength { self.height }
+}
+
+/// 図形のパスの命令 (図形の位置からのずれ)。
+pub(package) enum FigureCmd {
+    Move(FigureOffset),
+    Line(FigureOffset),
+    Quad(FigureOffset, FigureOffset),
+    Cubic(FigureOffset, FigureOffset, FigureOffset),
+    /// 行き先・半径 (横・縦)・大きい方の弧か・画面で時計回りか。
+    Arc(FigureOffset, CanvasLength, CanvasLength, Bool, Bool),
+    Close,
+}
+
+/// 円弧のどちらの弧を通るか (`FigurePath::arc_to`)。
+///
+/// Which of the two arcs to take (`FigurePath::arc_to`).
+pub enum ArcSize {
+    /// 180 度までの小さい方。
+    ///
+    /// The smaller one, up to 180 degrees.
+    Small,
+    /// 180 度より大きい方。
+    ///
+    /// The larger one, over 180 degrees.
+    Large,
+}
+
+/// 円弧の回る向き (画面の上で)。
+///
+/// The direction an arc turns on screen.
+pub enum ArcDirection {
+    /// 時計回り。
+    ///
+    /// Clockwise.
+    Clockwise,
+    /// 反時計回り。
+    ///
+    /// Counterclockwise.
+    Counterclockwise,
+}
+
+/// 図形のパス (`Figure::path`)。点は親の座標で、型 `P` (`CanvasPoint` / `GroupPoint`) にそろえる。`start` で始め、
+/// 直線・2 次と 3 次のベジェ曲線・円弧をつなぐ。`close` で閉じ、`move_to` で別の輪郭を始める (穴は塗りの規則で決まる)。
+///
+/// ```biwa
+/// // しずくの形。
+/// #let drop = FigurePath::start(CanvasPoint::new(cx(0.0), cy(20.0))).
+///     cubic_to(CanvasPoint::new(cx(10.0), cy(0.0)), CanvasPoint::new(cx(8.0), cy(-15.0)), CanvasPoint::new(cx(0.0), cy(-15.0))).
+///     cubic_to(CanvasPoint::new(cx(-8.0), cy(-15.0)), CanvasPoint::new(cx(-10.0), cy(0.0)), CanvasPoint::new(cx(0.0), cy(20.0))).
+///     close()
+/// #g.canvas().figure(Figure::path(drop), z_index(3), FigureStyle::fill(Color::aqua()), Alpha::opaque())
+/// ```
+///
+/// A path of a figure (`Figure::path`). Its points are in the parent's coordinates and share the type `P` (`CanvasPoint`
+/// / `GroupPoint`). Begin it with `start`, then join straight lines, quadratic and cubic Bézier curves and arcs. `close`
+/// closes it and `move_to` begins another contour (holes follow the fill rule).
+///
+/// ```biwa
+/// // A drop.
+/// #let drop = FigurePath::start(CanvasPoint::new(cx(0.0), cy(20.0))).
+///     cubic_to(CanvasPoint::new(cx(10.0), cy(0.0)), CanvasPoint::new(cx(8.0), cy(-15.0)), CanvasPoint::new(cx(0.0), cy(-15.0))).
+///     cubic_to(CanvasPoint::new(cx(-8.0), cy(-15.0)), CanvasPoint::new(cx(-10.0), cy(0.0)), CanvasPoint::new(cx(0.0), cy(20.0))).
+///     close()
+/// #g.canvas().figure(Figure::path(drop), z_index(3), FigureStyle::fill(Color::aqua()), Alpha::opaque())
+/// ```
+pub struct FigurePath[P] {
+    cmds: Vec[PathStep],
+    marker: PointMarker[P],
+}
+
+/// 点の型の印 (値は持たない)。
+struct PointMarker[P] {}
+
+/// 親の座標のままのパスの命令。
+enum PathStep {
+    Move(FigurePointSpec),
+    Line(FigurePointSpec),
+    Quad(FigurePointSpec, FigurePointSpec),
+    Cubic(FigurePointSpec, FigurePointSpec, FigurePointSpec),
+    Arc(FigurePointSpec, CanvasLength, CanvasLength, Bool, Bool),
+    Close,
+}
+
+impl[P: FigurePoint] FigurePath[P] {
+    /// 点 `p` から始める。
+    ///
+    /// Begins at the point `p`.
+    pub fn start(p: P) -> Self {
+        Self { cmds = Vec::vec(PathStep::Move(p.figure_point())), marker = PointMarker {} }
+    }
+
+    fn with(self, step: PathStep) -> Self {
+        let cmds: Vec[PathStep] = Vec::new();
+        for c in self.cmds {
+            cmds.push(c);
+        }
+        cmds.push(step);
+        Self { cmds = cmds, marker = PointMarker {} }
+    }
+
+    /// 点 `p` から別の輪郭を始める。
+    ///
+    /// Begins another contour at the point `p`.
+    pub fn move_to(self, p: P) -> Self { self.with(PathStep::Move(p.figure_point())) }
+
+    /// 点 `p` まで直線を引く。
+    ///
+    /// Draws a straight line to the point `p`.
+    pub fn line_to(self, p: P) -> Self { self.with(PathStep::Line(p.figure_point())) }
+
+    /// 制御点 `c` の 2 次ベジェ曲線で点 `p` まで引く。
+    ///
+    /// Draws a quadratic Bézier curve with the control point `c` to the point `p`.
+    pub fn quad_to(self, c: P, p: P) -> Self { self.with(PathStep::Quad(c.figure_point(), p.figure_point())) }
+
+    /// 制御点 `c1` / `c2` の 3 次ベジェ曲線で点 `p` まで引く。
+    ///
+    /// Draws a cubic Bézier curve with the control points `c1` / `c2` to the point `p`.
+    pub fn cubic_to(self, c1: P, c2: P, p: P) -> Self {
+        self.with(PathStep::Cubic(c1.figure_point(), c2.figure_point(), p.figure_point()))
+    }
+
+    /// 横の半径 `rx`・縦の半径 `ry` の楕円の弧で点 `p` まで引く (SVG の `A`)。半径が届かなければ届くまで広げる。
+    ///
+    /// Draws an arc of the ellipse with the horizontal radius `rx` and the vertical radius `ry` to the point `p` (as SVG
+    /// `A`). Radii too small to reach are enlarged until they reach.
+    pub fn arc_to[RX: Into[CanvasLength], RY: Into[CanvasLength]](
+        self, p: P, rx: RX, ry: RY, size: ArcSize, direction: ArcDirection,
+    ) -> Self {
+        let large = match size {
+            ArcSize::Small => FALSE,
+            ArcSize::Large => TRUE,
+        };
+        let clockwise = match direction {
+            ArcDirection::Clockwise => TRUE,
+            ArcDirection::Counterclockwise => FALSE,
+        };
+        self.with(PathStep::Arc(p.figure_point(), rx.into(), ry.into(), large, clockwise))
+    }
+
+    /// 今の輪郭を閉じる (始めの点へ直線を引く)。
+    ///
+    /// Closes the current contour (draws a straight line back to its first point).
+    pub fn close(self) -> Self { self.with(PathStep::Close) }
+}
+
+/// 図形の形。`Figure::circle(cx(0.0), cy(0.0), ch(10.0))` のように作る。値で、置くまで何も起きない。
+///
+/// 位置・大きさは親 (canvas かグループ) の座標で決める。図形の箱は形の外接矩形 (線とぼかしは外へはみ出す) で、
+/// 図形の位置はその中心になる (円・楕円・矩形・扇形は決めた中心。扇形の箱は円全体)。パスの曲線と円弧は、点と制御点の外接矩形を箱にする。
+///
+/// The shape of a figure. Make one as in `Figure::circle(cx(0.0), cy(0.0), ch(10.0))`. It is a value; nothing happens
+/// until it is put.
+///
+/// Positions and sizes are in the parent's (the Canvas's or a group's) coordinates. The figure's box is the bounding
+/// rectangle of the shape (strokes and soft edges stick out of it), and the figure's position is its center (the given
+/// center for circles, ellipses, rectangles and sectors; a sector's box is the whole circle). For the curves and arcs of
+/// paths, the box is the bounding rectangle of the points and control points.
+pub struct Figure {
+    x: PosX,
+    y: PosY,
+    half: FigureHalf,
+    cmds: Vec[FigureCmd],
+    ellipse: Bool,
+}
+
+/// 矩形の角 (中心から横 `sx` × `hw`、縦 `sy` × `hh`)。
+fn corner_of(hw: CanvasLength, hh: CanvasLength, sx: Float, sy: Float) -> FigureOffset {
+    FigureOffset { x = hw.scaled(sx), y = hh.scaled(sy) }
+}
+
+/// 半径 `r` の円の上の、角度 `deg` (度。右が 0、反時計回りが正) の点 (中心からのずれ)。
+fn on_circle(r: CanvasLength, deg: Float) -> FigureOffset {
+    let a = deg * 3.141592653589793 / 180.0;
+    FigureOffset { x = r.scaled(cos(a)), y = r.scaled(sin(a)) }
+}
+
+/// sin (ラジアン)。[-π, π] に寄せてからテイラー展開する (扇形の端の点にだけ使う)。
+fn sin(x: Float) -> Float {
+    let tau = 6.283185307179586;
+    let pi = 3.141592653589793;
+    let t = x - tau * floor((x + pi) / tau);
+    // 項を順に足す (|t| ≤ π なら 20 項で倍精度に足りる)。
+    let term = t;
+    let sum = t;
+    let n: Uint = 1;
+    while n < 20 {
+        let k = (2 * n) as Float;
+        term = -term * t * t / (k * (k + 1.0));
+        sum = sum + term;
+        n = n + 1;
+    }
+    sum
+}
+
+fn cos(x: Float) -> Float { sin(x + 1.5707963267948966) }
+
+/// 床関数 (負の数も小さい方へ)。
+fn floor(x: Float) -> Float {
+    let i = x as Int;
+    let f = i as Float;
+    if f > x { f = f - 1.0; }
+    f
+}
+
+/// 親の座標の点を、中心 (cx, cy) からのずれにする。
+fn offset_of(p: FigurePointSpec, cx: Float, cy: Float) -> FigureOffset {
+    if p.group {
+        FigureOffset { x = Gw::gw(p.x - cx).into(), y = Gh::gh(p.y - cy).into() }
+    } else {
+        FigureOffset { x = Cw::cw(p.x - cx).into(), y = Ch::ch(p.y - cy).into() }
+    }
+}
+
+impl Figure {
+    /// 中心 (`x`, `y`)・半径 `radius` の円。
+    ///
+    /// A circle with the center (`x`, `y`) and the radius `radius`.
+    pub fn circle[X: Into[PosX], Y: Into[PosY], R: Into[CanvasLength]](x: X, y: Y, radius: R) -> Self {
+        let r: CanvasLength = radius.into();
+        Figure::oval(x.into(), y.into(), r, r)
+    }
+
+    /// 中心 (`x`, `y`)・幅 `width`・高さ `height` の楕円。
+    ///
+    /// An ellipse with the center (`x`, `y`), the width `width` and the height `height`.
+    pub fn ellipse[X: Into[PosX], Y: Into[PosY], W: Into[CanvasLength], H: Into[CanvasLength]](x: X, y: Y, width: W, height: H) -> Self {
+        let w: CanvasLength = width.into();
+        let h: CanvasLength = height.into();
+        Figure::oval(x.into(), y.into(), w.scaled(0.5), h.scaled(0.5))
+    }
+
+    /// 半径 `rx` / `ry` の楕円 (中心を通る 2 つの半円の弧)。
+    fn oval(x: PosX, y: PosY, rx: CanvasLength, ry: CanvasLength) -> Self {
+        let zero_x = rx.scaled(0.0);
+        let zero_y = ry.scaled(0.0);
+        let right = FigureOffset { x = rx, y = zero_y };
+        let left = FigureOffset { x = rx.scaled(-1.0), y = zero_y };
+        Self {
+            x = x,
+            y = y,
+            half = FigureHalf { width = rx, height = ry },
+            cmds = Vec::vec(
+                FigureCmd::Move(right),
+                FigureCmd::Arc(left, rx, ry, FALSE, TRUE),
+                FigureCmd::Arc(right, rx, ry, FALSE, TRUE),
+                FigureCmd::Close,
+            ),
+            ellipse = TRUE,
+        }
+    }
+
+    /// 中心 (`x`, `y`)・幅 `width`・高さ `height` の矩形 (角を丸めるなら `FigureStyle::corner_radius`)。
+    ///
+    /// A rectangle with the center (`x`, `y`), the width `width` and the height `height` (round its corners with
+    /// `FigureStyle::corner_radius`).
+    pub fn rect[X: Into[PosX], Y: Into[PosY], W: Into[CanvasLength], H: Into[CanvasLength]](x: X, y: Y, width: W, height: H) -> Self {
+        let w: CanvasLength = width.into();
+        let h: CanvasLength = height.into();
+        let hw = w.scaled(0.5);
+        let hh = h.scaled(0.5);
+        Self {
+            x = x.into(),
+            y = y.into(),
+            half = FigureHalf { width = hw, height = hh },
+            cmds = Vec::vec(
+                FigureCmd::Move(corner_of(hw, hh, -1.0, 1.0)),
+                FigureCmd::Line(corner_of(hw, hh, 1.0, 1.0)),
+                FigureCmd::Line(corner_of(hw, hh, 1.0, -1.0)),
+                FigureCmd::Line(corner_of(hw, hh, -1.0, -1.0)),
+                FigureCmd::Close,
+            ),
+            ellipse = FALSE,
+        }
+    }
+
+    /// 中心 (`x`, `y`)・半径 `radius` の扇形。角度 `start` (右が 0、反時計回りが正) から `sweep` だけ回る。
+    /// `inner` が 0 より大きければ、その半径の内側をくり抜く (ドーナツ状)。`sweep` が 360 度なら円 (か輪)。箱は円全体。
+    ///
+    /// A sector with the center (`x`, `y`) and the radius `radius`, turning by `sweep` from the angle `start` (0 to the
+    /// right, counterclockwise positive). If `inner` is above 0, the inside of that radius is cut out (a ring segment).
+    /// A `sweep` of 360 degrees gives a circle (or a ring). Its box is the whole circle.
+    pub fn sector[X: Into[PosX], Y: Into[PosY], R: Into[CanvasLength]](x: X, y: Y, radius: R, inner: R, start: Angle, sweep: Angle) -> Self {
+        let r: CanvasLength = radius.into();
+        let i: CanvasLength = inner.into();
+        let a0: Float = start.into();
+        let s: Float = sweep.into();
+        let cmds: Vec[FigureCmd] = Vec::new();
+        let has_inner = i.amount() > 0.0;
+        if s >= 360.0 || s <= -360.0 {
+            // 円 (か輪): 半円を 2 つ。内側は逆に回る輪郭にしてくり抜く。
+            cmds.push(FigureCmd::Move(on_circle(r, 0.0)));
+            cmds.push(FigureCmd::Arc(on_circle(r, 180.0), r, r, FALSE, FALSE));
+            cmds.push(FigureCmd::Arc(on_circle(r, 0.0), r, r, FALSE, FALSE));
+            cmds.push(FigureCmd::Close);
+            if has_inner {
+                cmds.push(FigureCmd::Move(on_circle(i, 0.0)));
+                cmds.push(FigureCmd::Arc(on_circle(i, 180.0), i, i, FALSE, TRUE));
+                cmds.push(FigureCmd::Arc(on_circle(i, 0.0), i, i, FALSE, TRUE));
+                cmds.push(FigureCmd::Close);
+            }
+        } else {
+            let a1 = a0 + s;
+            let large = s > 180.0 || s < -180.0;
+            // 角度は反時計回りが正 (上が正の座標)。画面の上でも反時計回りなので、正の向きは時計回りでない。
+            let clockwise = s < 0.0;
+            if has_inner {
+                cmds.push(FigureCmd::Move(on_circle(r, a0)));
+                cmds.push(FigureCmd::Arc(on_circle(r, a1), r, r, large, clockwise));
+                cmds.push(FigureCmd::Line(on_circle(i, a1)));
+                cmds.push(FigureCmd::Arc(on_circle(i, a0), i, i, large, !clockwise));
+            } else {
+                cmds.push(FigureCmd::Move(FigureOffset { x = r.scaled(0.0), y = r.scaled(0.0) }));
+                cmds.push(FigureCmd::Line(on_circle(r, a0)));
+                cmds.push(FigureCmd::Arc(on_circle(r, a1), r, r, large, clockwise));
+            }
+            cmds.push(FigureCmd::Close);
+        }
+        Self { x = x.into(), y = y.into(), half = FigureHalf { width = r, height = r }, cmds = cmds, ellipse = FALSE }
+    }
+
+    /// 頂点 `points` を順に結んで閉じた多角形 (角を丸めるなら `FigureStyle::corner_radius`)。
+    ///
+    /// A polygon joining the vertices `points` in order and closed (round its corners with `FigureStyle::corner_radius`).
+    pub fn polygon[P: FigurePoint](points: P...) -> Self {
+        let path: Vec[PathStep] = Vec::new();
+        let first = TRUE;
+        for p in Vec::vec(points...) {
+            if first {
+                path.push(PathStep::Move(p.figure_point()));
+                first = FALSE;
+            } else {
+                path.push(PathStep::Line(p.figure_point()));
+            }
+        }
+        path.push(PathStep::Close);
+        Figure::of_steps(path)
+    }
+
+    /// 頂点 `points` を順に結んだ、閉じない折れ線 (線の書式で描く。塗るなら最初と最後の点を結んだ形が塗られる)。
+    ///
+    /// An open polyline joining the vertices `points` in order (drawn with the stroke style; a fill fills the shape closed
+    /// between the first and last points).
+    pub fn polyline[P: FigurePoint](points: P...) -> Self {
+        let path: Vec[PathStep] = Vec::new();
+        let first = TRUE;
+        for p in Vec::vec(points...) {
+            if first {
+                path.push(PathStep::Move(p.figure_point()));
+                first = FALSE;
+            } else {
+                path.push(PathStep::Line(p.figure_point()));
+            }
+        }
+        Figure::of_steps(path)
+    }
+
+    /// パス `path` の形。
+    ///
+    /// The shape of the path `path`.
+    pub fn path[P: FigurePoint](path: FigurePath[P]) -> Self { Figure::of_steps(path.cmds) }
+
+    /// 親の座標のパスから、外接矩形の中心を位置にして作る。
+    fn of_steps(steps: Vec[PathStep]) -> Self {
+        // 点と制御点の外接矩形 (点はどれも同じ単位)。
+        let x0 = 0.0;
+        let x1 = 0.0;
+        let y0 = 0.0;
+        let y1 = 0.0;
+        let any = FALSE;
+        let group = FALSE;
+        let points: Vec[FigurePointSpec] = Vec::new();
+        for s in steps {
+            match s {
+                PathStep::Move(p) => { points.push(p); },
+                PathStep::Line(p) => { points.push(p); },
+                PathStep::Quad(c, p) => {
+                    points.push(c);
+                    points.push(p);
+                },
+                PathStep::Cubic(c1, c2, p) => {
+                    points.push(c1);
+                    points.push(c2);
+                    points.push(p);
+                },
+                PathStep::Arc(p, _, _, _, _) => { points.push(p); },
+                PathStep::Close => {},
+            }
+        }
+        for p in points {
+            if !any {
+                x0 = p.x;
+                x1 = p.x;
+                y0 = p.y;
+                y1 = p.y;
+                group = p.group;
+                any = TRUE;
+            } else {
+                if p.x < x0 { x0 = p.x; }
+                if p.x > x1 { x1 = p.x; }
+                if p.y < y0 { y0 = p.y; }
+                if p.y > y1 { y1 = p.y; }
+            }
+        }
+        let cx = (x0 + x1) / 2.0;
+        let cy = (y0 + y1) / 2.0;
+        let cmds: Vec[FigureCmd] = Vec::new();
+        for s in steps {
+            cmds.push(match s {
+                PathStep::Move(p) => FigureCmd::Move(offset_of(p, cx, cy)),
+                PathStep::Line(p) => FigureCmd::Line(offset_of(p, cx, cy)),
+                PathStep::Quad(c, p) => FigureCmd::Quad(offset_of(c, cx, cy), offset_of(p, cx, cy)),
+                PathStep::Cubic(c1, c2, p) => FigureCmd::Cubic(offset_of(c1, cx, cy), offset_of(c2, cx, cy), offset_of(p, cx, cy)),
+                PathStep::Arc(p, rx, ry, large, cw) => FigureCmd::Arc(offset_of(p, cx, cy), rx, ry, large, cw),
+                PathStep::Close => FigureCmd::Close,
+            });
+        }
+        if group {
+            Self {
+                x = Gx::gx(cx).into(),
+                y = Gy::gy(cy).into(),
+                half = FigureHalf { width = Gw::gw((x1 - x0) / 2.0).into(), height = Gh::gh((y1 - y0) / 2.0).into() },
+                cmds = cmds,
+                ellipse = FALSE,
+            }
+        } else {
+            Self {
+                x = Cx::cx(cx).into(),
+                y = Cy::cy(cy).into(),
+                half = FigureHalf { width = Cw::cw((x1 - x0) / 2.0).into(), height = Ch::ch((y1 - y0) / 2.0).into() },
+                cmds = cmds,
+                ellipse = FALSE,
+            }
+        }
+    }
+
+    pub(package) fn position_x(self) -> PosX { self.x }
+
+    pub(package) fn position_y(self) -> PosY { self.y }
+
+    pub(package) fn half(self) -> FigureHalf { self.half }
+
+    pub(package) fn commands(self) -> Vec[FigureCmd] { self.cmds }
+
+    pub(package) fn is_ellipse(self) -> Bool { self.ellipse }
+}
+
+/// 塗りの規則 (自分と交わる形・穴のある形の塗り方)。
+///
+/// The fill rule (how self-intersecting shapes and shapes with holes are filled).
+pub enum FillRule {
+    /// 輪郭の向きで決める (既定。逆向きの輪郭が穴になる)。
+    ///
+    /// Decided by the contours' directions (the default; contours in the opposite direction are holes).
+    NonZero,
+    /// 重なりの数が奇数の所を塗る。
+    ///
+    /// Fills where the number of overlaps is odd.
+    EvenOdd,
+}
+
+/// 線の端の形。
+///
+/// The shape of the ends of a line.
+pub enum LineCap {
+    /// 端点で切る (既定。端点が短い辺の中央の長方形)。
+    ///
+    /// Cut at the end point (the default; a rectangle whose short side has the end point at its middle).
+    Butt,
+    /// 半円を付ける。
+    ///
+    /// Adds a half circle.
+    Round,
+    /// 太さの半分だけ外へ伸ばす。
+    ///
+    /// Extends outward by half the width.
+    Square,
+}
+
+/// 線の角の形。
+///
+/// The shape of the corners of a line.
+pub enum LineJoin {
+    /// 両辺の延長が交わる角 (既定)。尖りが `miter_limit` × 太さを超えたら切り落とす。
+    ///
+    /// The corner where the two sides' extensions meet (the default). It is cut off when the point exceeds
+    /// `miter_limit` × the width.
+    Miter,
+    /// 丸い角。
+    ///
+    /// A round corner.
+    Round,
+    /// 切り落とした角。
+    ///
+    /// A cut-off corner.
+    Bevel,
+}
+
+/// 図形の書式 (塗り・線・角・ぼかし)。`FigureStyle::fill(Color::white())` か `FigureStyle::stroke(ch(0.5), Color::red())` で
+/// 作り、`with_stroke` / `with_fill` などで足す。色は後から動かせる (`CanvasFigure::fill_color_to` など)。
+///
+/// ```biwa
+/// #let style = FigureStyle::fill(Color::white()).with_stroke(ch(0.4), Color::black()).corner_radius(ch(2.0))
+/// #g.canvas().figure(Figure::rect(cx(0.0), cy(0.0), cw(40.0), ch(20.0)), z_index(2), style, Alpha::opaque())
+/// ```
+///
+/// The style of a figure (fill, stroke, corners and soft edges). Make one with `FigureStyle::fill(Color::white())` or
+/// `FigureStyle::stroke(ch(0.5), Color::red())`, and add to it with `with_stroke` / `with_fill` and the like. The colors
+/// can be animated later (`CanvasFigure::fill_color_to` and so on).
+///
+/// ```biwa
+/// #let style = FigureStyle::fill(Color::white()).with_stroke(ch(0.4), Color::black()).corner_radius(ch(2.0))
+/// #g.canvas().figure(Figure::rect(cx(0.0), cy(0.0), cw(40.0), ch(20.0)), z_index(2), style, Alpha::opaque())
+/// ```
+pub struct FigureStyle {
+    fill: Option[Color],
+    fill_rule: FillRule,
+    stroke_width: Option[CanvasLength],
+    stroke_color: Option[Color],
+    cap: LineCap,
+    join: LineJoin,
+    miter_limit: Float,
+    corner_radius: CanvasLength,
+    softness: CanvasLength,
+}
+
+impl FigureStyle {
+    fn of(fill: Option[Color], stroke_width: Option[CanvasLength], stroke_color: Option[Color]) -> Self {
+        Self {
+            fill = fill,
+            fill_rule = FillRule::NonZero,
+            stroke_width = stroke_width,
+            stroke_color = stroke_color,
+            cap = LineCap::Butt,
+            join = LineJoin::Miter,
+            miter_limit = 4.0,
+            corner_radius = Ch::ch(0.0).into(),
+            softness = Ch::ch(0.0).into(),
+        }
+    }
+
+    fn copy(self) -> Self {
+        Self {
+            fill = self.fill,
+            fill_rule = self.fill_rule,
+            stroke_width = self.stroke_width,
+            stroke_color = self.stroke_color,
+            cap = self.cap,
+            join = self.join,
+            miter_limit = self.miter_limit,
+            corner_radius = self.corner_radius,
+            softness = self.softness,
+        }
+    }
+
+    /// 色 `color` で塗るだけの書式 (線は引かない)。
+    ///
+    /// A style that only fills with `color` (no stroke).
+    pub fn fill(color: Color) -> Self { FigureStyle::of(Some(color), None, None) }
+
+    /// 太さ `width`・色 `color` の線を引くだけの書式 (塗らない)。線は輪郭の上に (中心に) 引く。
+    ///
+    /// A style that only strokes with the width `width` and the color `color` (no fill). The stroke is centered on the
+    /// outline.
+    pub fn stroke[W: Into[CanvasLength]](width: W, color: Color) -> Self { FigureStyle::of(None, Some(width.into()), Some(color)) }
+
+    /// 塗りの色を `color` にした版。
+    ///
+    /// A version filled with `color`.
+    pub fn with_fill(self, color: Color) -> Self {
+        let s = self.copy();
+        s.fill = Some(color);
+        s
+    }
+
+    /// 太さ `width`・色 `color` の線を引く版。
+    ///
+    /// A version stroked with the width `width` and the color `color`.
+    pub fn with_stroke[W: Into[CanvasLength]](self, width: W, color: Color) -> Self {
+        let s = self.copy();
+        s.stroke_width = Some(width.into());
+        s.stroke_color = Some(color);
+        s
+    }
+
+    /// 塗りの規則を `rule` にした版 (既定は `FillRule::NonZero`)。
+    ///
+    /// A version with the fill rule `rule` (`FillRule::NonZero` by default).
+    pub fn fill_rule(self, rule: FillRule) -> Self {
+        let s = self.copy();
+        s.fill_rule = rule;
+        s
+    }
+
+    /// 線の端の形を `cap` にした版 (既定は `LineCap::Butt`)。
+    ///
+    /// A version with the line cap `cap` (`LineCap::Butt` by default).
+    pub fn cap(self, cap: LineCap) -> Self {
+        let s = self.copy();
+        s.cap = cap;
+        s
+    }
+
+    /// 線の角の形を `join` にした版 (既定は `LineJoin::Miter`)。
+    ///
+    /// A version with the line join `join` (`LineJoin::Miter` by default).
+    pub fn join(self, join: LineJoin) -> Self {
+        let s = self.copy();
+        s.join = join;
+        s
+    }
+
+    /// miter の角を切り落とす尖りの長さ (線の太さに対する比。既定は 4) を `limit` にした版。
+    ///
+    /// A version whose miter corners are cut off beyond `limit` times the line width (4 by default).
+    pub fn miter_limit(self, limit: Float) -> Self {
+        let s = self.copy();
+        s.miter_limit = limit;
+        s
+    }
+
+    /// 角 (直線と直線の継ぎ目) を半径 `radius` で丸めた版。半径は両辺の半分までに縮む。曲線の角と閉じない線の端は丸めない。
+    ///
+    /// A version whose corners (where straight lines meet) are rounded with the radius `radius`. The radius shrinks to half
+    /// the sides at most. Corners at curves and the ends of open lines are not rounded.
+    pub fn corner_radius[R: Into[CanvasLength]](self, radius: R) -> Self {
+        let s = self.copy();
+        s.corner_radius = radius.into();
+        s
+    }
+
+    /// ふちを、標準偏差 `softness` のガウスぼかしでぼかした版 (雪の粒・光など)。ぼけた分は箱の外へ広がる。
+    ///
+    /// A version whose edges are softened with a Gaussian blur of the standard deviation `softness` (snowflakes, lights,
+    /// ..). The blur spreads outside the box.
+    pub fn softness[S: Into[CanvasLength]](self, softness: S) -> Self {
+        let s = self.copy();
+        s.softness = softness.into();
+        s
+    }
+
+    pub(package) fn fill_color(self) -> Option[Color] { self.fill }
+
+    pub(package) fn rule(self) -> FillRule { self.fill_rule }
+
+    pub(package) fn stroke_width(self) -> Option[CanvasLength] { self.stroke_width }
+
+    pub(package) fn stroke_color(self) -> Option[Color] { self.stroke_color }
+
+    pub(package) fn line_cap(self) -> LineCap { self.cap }
+
+    pub(package) fn line_join(self) -> LineJoin { self.join }
+
+    pub(package) fn miter(self) -> Float { self.miter_limit }
+
+    pub(package) fn corner(self) -> CanvasLength { self.corner_radius }
+
+    pub(package) fn soft(self) -> CanvasLength { self.softness }
+}
+
+/// 図形だけが持つパラメータ: 塗りと線の色の成分 (0〜255)。`FigureAnimation` で動かす (`CanvasFigure::animate_figure_with`)。
+/// 色をまとめて変えるなら `CanvasFigure::fill_color_to` / `stroke_color_to`。
+///
+/// The parameters only figures have: the components of the fill and stroke colors (0 to 255). Drive them with a
+/// `FigureAnimation` (`CanvasFigure::animate_figure_with`). To change a whole color, use `CanvasFigure::fill_color_to` /
+/// `stroke_color_to`.
+pub enum FigureParam {
+    /// 塗りの赤。
+    ///
+    /// The red of the fill.
+    FillRed,
+    /// 塗りの緑。
+    ///
+    /// The green of the fill.
+    FillGreen,
+    /// 塗りの青。
+    ///
+    /// The blue of the fill.
+    FillBlue,
+    /// 塗りの不透明度。
+    ///
+    /// The opacity of the fill.
+    FillAlpha,
+    /// 線の赤。
+    ///
+    /// The red of the stroke.
+    StrokeRed,
+    /// 線の緑。
+    ///
+    /// The green of the stroke.
+    StrokeGreen,
+    /// 線の青。
+    ///
+    /// The blue of the stroke.
+    StrokeBlue,
+    /// 線の不透明度。
+    ///
+    /// The opacity of the stroke.
+    StrokeAlpha,
+}
+
+/// 図形のパラメータ (`FigureParam`) のアニメーション。`CanvasFigure::animate_figure_with` で始める。
+///
+/// An animation of a figure's parameter (`FigureParam`). Start it with `CanvasFigure::animate_figure_with`.
+pub type FigureAnimation = Animation[FigureParam];
+
+/// 塗りか線か。
+pub(package) enum FigureColorTarget {
+    Fill,
+    Stroke,
+}
+
 // --- マスク ---------------------------------------------------------------------------
 //
 // マスクは 2 種類ある。画像でそのまま切る `Mask` (alpha / luminance) と、進み具合を動かして現していく `RevealMask`
@@ -2379,10 +3272,156 @@ impl RevealMask: CanvasMaskKind {
     fn mask_handle(self, node: CanvasNodeRef) -> CanvasRevealMask { CanvasRevealMask::new(node) }
 }
 
-/// 物体に付けたマスク (`Mask`) へのハンドル。マスクは物体の中の座標に置かれる物体で、それ自体は描かれない。
+/// 物体を元にしたマスク (`mask_by`) の値の取り方。`MaskValue::alpha()` のように作る。
 ///
-/// A handle to a mask (`Mask`) attached to an object. A mask is an object placed in the object's own coordinates; it is
-/// not drawn itself.
+/// How a mask made from an object (`mask_by`) takes its value. Make one as in `MaskValue::alpha()`.
+pub struct MaskValue {
+    mode: MaskValueMode,
+    invert: Bool,
+}
+
+/// 物体を元にしたマスクの値の取り方の種類。
+pub(package) enum MaskValueMode {
+    Alpha,
+    Luminance,
+    ColorKey(ColorKey),
+}
+
+impl MaskValue {
+    /// 元の不透明度 (元の不透明な所が見える)。
+    ///
+    /// The source's opacity (where the source is opaque is shown).
+    pub fn alpha() -> Self { Self { mode = MaskValueMode::Alpha, invert = FALSE } }
+
+    /// 元の明るさ (白い所が見え、黒い所と透明な所が隠れる)。
+    ///
+    /// The source's brightness (white is shown; black and transparent parts are hidden).
+    pub fn luminance() -> Self { Self { mode = MaskValueMode::Luminance, invert = FALSE } }
+
+    /// 元の色がキー `key` に近い所が見える (反転すれば、その色以外の所が見える)。
+    ///
+    /// Where the source's color is close to the key `key` is shown (inverted, everything but that color is shown).
+    pub fn color_key(key: ColorKey) -> Self { Self { mode = MaskValueMode::ColorKey(key), invert = FALSE } }
+
+    /// 見える所と隠れる所を入れ替えた版を返す。
+    ///
+    /// Returns a version with the shown and hidden parts swapped.
+    pub fn inverted(self) -> Self { Self { mode = self.mode, invert = !self.invert } }
+
+    pub(package) fn mode(self) -> MaskValueMode { self.mode }
+
+    pub(package) fn is_inverted(self) -> Bool { self.invert }
+}
+
+/// 色キー: 色と不透明度の 2 つの軸で、キーにどれだけ近いかを測る。`ColorKey::new(Color::white())` のように作る。
+///
+/// - 色の距離は sRGB の値 (0〜1) の距離を √3 で割ったもの (0〜1)。不透明度の距離は不透明度の差 (0〜1)。
+/// - どちらの軸も、距離がしきい値 (`*_range`) までなら一致、そこからぼかしの幅 (`*_softness`) で一致しなくなる。
+///   見える量は 2 つの軸の一致の積。
+/// - ピクセルかキーのどちらかが透明なら、色の距離は見ず、不透明度の距離だけで決める (透明な所の色には意味が無いため)。
+///   なので不透明な色をキーにすれば、透明な所は一致しない (反転すれば見える側になる)。
+/// - 既定は色のしきい値 0.1・不透明度のしきい値 0.05・ぼかしの幅 0。
+///
+/// ```biwa
+/// // 緑の背景 (クロマキー) の所だけを隠す。
+/// #movie.mask_by(green_screen, MaskValue::color_key(ColorKey::new(Color::rgb(0, 255, 0)).color_range(0.25).color_softness(0.1)).inverted())
+/// ```
+///
+/// A color key: measures how close a pixel is to the key along two axes, color and opacity. Make one as in
+/// `ColorKey::new(Color::white())`.
+///
+/// - The color distance is the distance of the sRGB values (0 to 1) divided by √3 (0 to 1). The opacity distance is the
+///   difference of the opacities (0 to 1).
+/// - Along each axis, distances up to the threshold (`*_range`) match, and the match falls off over the softness width
+///   (`*_softness`). The amount shown is the product of the two matches.
+/// - If either the pixel or the key is transparent, the color distance is ignored and only the opacity distance decides
+///   (the color of transparent pixels means nothing). So with an opaque key color, transparent parts do not match (they are
+///   shown when inverted).
+/// - The defaults are a color threshold of 0.1, an opacity threshold of 0.05 and no softness.
+///
+/// ```biwa
+/// // Hide only the green background (a chroma key).
+/// #movie.mask_by(green_screen, MaskValue::color_key(ColorKey::new(Color::rgb(0, 255, 0)).color_range(0.25).color_softness(0.1)).inverted())
+/// ```
+pub struct ColorKey {
+    color: Color,
+    color_range: Float,
+    alpha_range: Float,
+    color_softness: Float,
+    alpha_softness: Float,
+}
+
+impl ColorKey {
+    /// キーの色 `color` (不透明度も軸の 1 つ)。
+    ///
+    /// The key color `color` (its opacity is one of the axes).
+    pub fn new(color: Color) -> Self {
+        Self { color = color, color_range = 0.1, alpha_range = 0.05, color_softness = 0.0, alpha_softness = 0.0 }
+    }
+
+    fn copy(self) -> Self {
+        Self {
+            color = self.color,
+            color_range = self.color_range,
+            alpha_range = self.alpha_range,
+            color_softness = self.color_softness,
+            alpha_softness = self.alpha_softness,
+        }
+    }
+
+    /// 色の距離のしきい値 (0〜1) を `range` にした版。
+    ///
+    /// A version with the color distance threshold (0 to 1) `range`.
+    pub fn color_range(self, range: Float) -> Self {
+        let k = self.copy();
+        k.color_range = range;
+        k
+    }
+
+    /// 不透明度の距離のしきい値 (0〜1) を `range` にした版。
+    ///
+    /// A version with the opacity distance threshold (0 to 1) `range`.
+    pub fn alpha_range(self, range: Float) -> Self {
+        let k = self.copy();
+        k.alpha_range = range;
+        k
+    }
+
+    /// 色の軸のぼかしの幅 (0〜1) を `width` にした版。
+    ///
+    /// A version with the softness width (0 to 1) `width` along the color axis.
+    pub fn color_softness(self, width: Float) -> Self {
+        let k = self.copy();
+        k.color_softness = width;
+        k
+    }
+
+    /// 不透明度の軸のぼかしの幅 (0〜1) を `width` にした版。
+    ///
+    /// A version with the softness width (0 to 1) `width` along the opacity axis.
+    pub fn alpha_softness(self, width: Float) -> Self {
+        let k = self.copy();
+        k.alpha_softness = width;
+        k
+    }
+
+    pub(package) fn key_color(self) -> Color { self.color }
+
+    pub(package) fn key_color_range(self) -> Float { self.color_range }
+
+    pub(package) fn key_alpha_range(self) -> Float { self.alpha_range }
+
+    pub(package) fn key_color_softness(self) -> Float { self.color_softness }
+
+    pub(package) fn key_alpha_softness(self) -> Float { self.alpha_softness }
+}
+
+/// 物体に付けたマスク (`Mask` か、物体を元にしたマスク `mask_by`) へのハンドル。画像のマスクは物体の中の座標に置かれる物体で、
+/// 物体を元にしたマスクは元の描かれた位置に追従する。どちらもそれ自体は描かれない。
+///
+/// A handle to a mask attached to an object (a `Mask`, or a mask made from an object with `mask_by`). An image mask is an
+/// object placed in the object's own coordinates, and a mask made from an object follows where the source is drawn.
+/// Neither is drawn itself.
 pub struct CanvasMask {
     node: CanvasNodeRef,
 }
@@ -2560,6 +3599,11 @@ impl CanvasNodeRef {
         mask.mask_handle(CanvasNodeRef::new(id, self.canvas))
     }
 
+    pub(package) fn mask_by(self, source: CanvasNodeRef, value: MaskValue) -> CanvasMask {
+        let id = runtime::canvas::canvas_mask_node_create(self.id, source.id(), value);
+        CanvasMask::new(CanvasNodeRef::new(id, self.canvas))
+    }
+
     pub(package) fn mask_fill[M: CanvasMaskKind](self, mask: M) -> M::Handle {
         self.mask_with(mask, Gx::gx(0.0).into(), Gy::gy(0.0).into(), CanvasSize::exact(Gw::gw(100.0), Gh::gh(100.0)))
     }
@@ -2608,10 +3652,10 @@ pub trait CanvasNode {
     fn canvas_node(self) -> CanvasNodeRef;
 }
 
-/// canvas の物体 (グループでない節): `CanvasImage`・`CanvasText`・`CanvasVideo`・`CanvasFill`・`CanvasParticles`。
+/// canvas の物体 (グループでない節): `CanvasImage`・`CanvasText`・`CanvasVideo`・`CanvasFigure`・`CanvasParticles`。
 /// これを実装する型は `CanvasNode` も実装する。
 ///
-/// An object of the Canvas (a node that is not a group): `CanvasImage`, `CanvasText`, `CanvasVideo`, `CanvasFill` and
+/// An object of the Canvas (a node that is not a group): `CanvasImage`, `CanvasText`, `CanvasVideo`, `CanvasFigure` and
 /// `CanvasParticles`. Every type implementing it implements `CanvasNode` too.
 pub trait CanvasObject {
     /// 物体への参照 (std が使う)。
@@ -2652,10 +3696,10 @@ pub struct CanvasLeaf[K] {
 /// The marker of image objects (`CanvasImage`).
 pub struct ImageObject {}
 
-/// 単色の面の物体の印 (`CanvasFill`)。
+/// 図形の物体の印 (`CanvasFigure`)。
 ///
-/// The marker of solid-color rectangle objects (`CanvasFill`).
-pub struct FillObject {}
+/// The marker of figure objects (`CanvasFigure`).
+pub struct FigureObject {}
 
 /// 文字の物体の印 (`CanvasText`)。
 ///
@@ -2679,15 +3723,13 @@ pub struct ParticlesObject {
 
 impl ImageObject: CanvasSurfaceKind {}
 
-impl FillObject: CanvasSurfaceKind {}
+impl FigureObject: CanvasSurfaceKind {}
 
 impl TextObject: CanvasSurfaceKind {}
 
 impl VideoObject: CanvasSurfaceKind {}
 
 impl ImageObject: CanvasSizedKind {}
-
-impl FillObject: CanvasSizedKind {}
 
 impl VideoObject: CanvasSizedKind {}
 
@@ -2696,10 +3738,12 @@ impl VideoObject: CanvasSizedKind {}
 /// An image that was put, with `CanvasHandle::image` and so on.
 pub type CanvasImage = CanvasLeaf[ImageObject];
 
-/// 置いた単色の面。`CanvasHandle::fill` などで置く。
+/// 置いた図形。`CanvasHandle::figure` などで置く。効果・マスク・合成・アニメーションは画像と同じに掛けられ、
+/// 塗りと線の色は `fill_color_to` / `stroke_color_to` などで動かせる。
 ///
-/// A solid-color rectangle that was put, with `CanvasHandle::fill` and so on.
-pub type CanvasFill = CanvasLeaf[FillObject];
+/// A figure that was put, with `CanvasHandle::figure` and so on. Effects, masks, blend modes and animations apply as to
+/// images, and the fill and stroke colors animate with `fill_color_to` / `stroke_color_to` and the like.
+pub type CanvasFigure = CanvasLeaf[FigureObject];
 
 /// 置いた文字。文字の外は透明な画像と同じで、効果・マスク・合成・アニメーションを画像と同じに掛けられる。
 /// 箱は整形した文字の大きさで、位置は軸 (既定は中央) を指す。`CanvasHandle::text` などで置く。
@@ -2844,6 +3888,28 @@ impl[K: CanvasSurfaceKind] CanvasLeaf[K] {
         self.node.mask_with(mask, x.into(), y.into(), size)
     }
 
+    /// 物体 `source` (同じ canvas の物体かグループ。参照でもよい) を元にしたマスクを付ける (前のマスクは外れる)。元が描かれた
+    /// 位置と姿 (効果・マスク込み) のまま重ね、`value` (不透明度・明るさ・色キー) で切る。元が動けばマスクも追従し、元が消えると
+    /// マスクは外れる。自分と自分の祖先は元にできない。
+    ///
+    /// ```biwa
+    /// // 影絵: 立ち絵の形の所だけ黒い面を見せ、右上へずらす。
+    /// #let shade = world.figure(Figure::rect(cx(1.5), cy(1.5), cw(100.0), ch(100.0)), z_index(0), FigureStyle::fill(Color::black()), Alpha::alpha(150))
+    /// #shade.mask_by(pic, MaskValue::alpha())
+    /// ```
+    ///
+    /// Attaches a mask made from the object `source` (an object or group on the same Canvas; a reference is fine), replacing
+    /// a previous mask. The source is laid over as it is drawn (with its effects and mask) and cut by `value` (opacity,
+    /// brightness or a color key). The mask follows the source when it moves and goes away when the source is removed. The
+    /// object itself and its ancestors cannot be the source.
+    ///
+    /// ```biwa
+    /// // A silhouette: show a black rectangle only in the shape of the sprite.
+    /// #let shade = world.figure(Figure::rect(cx(1.5), cy(1.5), cw(100.0), ch(100.0)), z_index(0), FigureStyle::fill(Color::black()), Alpha::alpha(150))
+    /// #shade.mask_by(pic, MaskValue::alpha())
+    /// ```
+    pub fn mask_by[N: CanvasNode](self, source: N, value: MaskValue) -> CanvasMask { self.node.mask_by(source.canvas_node(), value) }
+
     /// マスク `mask` を、物体の矩形いっぱいに付ける (`mask_with(mask, gx(0.0), gy(0.0), CanvasSize::exact(gw(100.0), gh(100.0)))`)。
     ///
     /// Attaches the mask `mask` over the whole rectangle of the object
@@ -2927,9 +3993,9 @@ impl[K: CanvasSizedKind] CanvasLeaf[K] {
 impl CanvasImage {
     pub(super) fn create_image(
         image: Image, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY,
-        size: CanvasSize, alpha: Alpha,
+        size: CanvasSize, alpha: Alpha, reference: Bool,
     ) -> Self {
-        let id = runtime::canvas::canvas_object_create(canvas, parent, image.path(), z_index, x, y, size, alpha);
+        let id = runtime::canvas::canvas_object_create(canvas, parent, image.path(), z_index, x, y, size, alpha, reference);
         CanvasLeaf { node = CanvasNodeRef::new(id, canvas), kind = ImageObject {} }
     }
 
@@ -2941,18 +4007,92 @@ impl CanvasImage {
     }
 }
 
-impl CanvasFill {
-    pub(super) fn create_fill(
-        color: Color, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY,
-        w: SizeW, h: SizeH, alpha: Alpha,
+impl CanvasFigure {
+    pub(super) fn create_figure(
+        figure: Figure, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, style: FigureStyle, alpha: Alpha,
+        reference: Bool,
     ) -> Self {
-        let id = runtime::canvas::canvas_color_create(canvas, parent, color, z_index, x, y, w, h, alpha);
-        CanvasLeaf { node = CanvasNodeRef::new(id, canvas), kind = FillObject {} }
+        let id = runtime::canvas::canvas_figure_create(canvas, parent, z_index, figure, style, alpha, reference);
+        CanvasLeaf { node = CanvasNodeRef::new(id, canvas), kind = FigureObject {} }
     }
 
-    /// 面を `after` 経ってから消す。
+    /// 塗りの色をすぐ `color` にする。
     ///
-    /// Removes the rectangle after `after`.
+    /// Sets the fill color to `color` at once.
+    pub fn set_fill_color(self, color: Color) -> Self {
+        runtime::canvas::canvas_figure_set_color(self.node.id(), FigureColorTarget::Fill, color);
+        self
+    }
+
+    /// 線の色をすぐ `color` にする。
+    ///
+    /// Sets the stroke color to `color` at once.
+    pub fn set_stroke_color(self, color: Color) -> Self {
+        runtime::canvas::canvas_figure_set_color(self.node.id(), FigureColorTarget::Stroke, color);
+        self
+    }
+
+    /// 塗りの色を `duration` かけて一定の速さで `color` にする (物語の進行に結びつける)。
+    ///
+    /// ```biwa
+    /// #circle.fill_color_to(Color::red(), ms(600))
+    /// ```
+    ///
+    /// Changes the fill color to `color` at a constant speed over `duration` (tied to the story).
+    ///
+    /// ```biwa
+    /// #circle.fill_color_to(Color::red(), ms(600))
+    /// ```
+    pub fn fill_color_to(self, color: Color, duration: Duration) -> CanvasAnimationHandle {
+        self.color_to(FigureColorTarget::Fill, color, duration, TimelineSync::Sync)
+    }
+
+    /// 線の色を `duration` かけて一定の速さで `color` にする (物語の進行に結びつける)。
+    ///
+    /// Changes the stroke color to `color` at a constant speed over `duration` (tied to the story).
+    pub fn stroke_color_to(self, color: Color, duration: Duration) -> CanvasAnimationHandle {
+        self.color_to(FigureColorTarget::Stroke, color, duration, TimelineSync::Sync)
+    }
+
+    fn color_to(self, target: FigureColorTarget, color: Color, duration: Duration, sync: TimelineSync) -> CanvasAnimationHandle {
+        let params = runtime::canvas::figure_color_params(target);
+        let values = Vec::vec(color.r() as Float, color.g() as Float, color.b() as Float, color.a() as Float);
+        let animations: Vec[FigureAnimation] = Vec::new();
+        let i: Uint = 0;
+        while i < 4 {
+            animations.push(FigureAnimation::new(params.get(i).unwrap(), Composite::Replace,
+                Expr::mix(Expr::start_value(), Expr::num(values.get(i).unwrap()), Expr::progress()), Lasting::For(duration)));
+            i = i + 1;
+        }
+        self.attach_figure(animations, sync)
+    }
+
+    /// 図形だけが持つパラメータ (`FigureParam`: 色の成分) のアニメーションを一斉に始める (物語の進行に結びつける)。
+    ///
+    /// Starts animations of the parameters only figures have (`FigureParam`: color components) together, tied to the story.
+    pub fn animate_figure_with(self, animations: FigureAnimation...) -> CanvasAnimationHandle {
+        self.attach_figure(Vec::vec(animations...), TimelineSync::Sync)
+    }
+
+    /// `animate_figure_with` と同じだが、物語の進行とは無関係に始める。
+    ///
+    /// Like `animate_figure_with`, but independent of the story.
+    pub fn animate_figure_free_with(self, animations: FigureAnimation...) -> CanvasAnimationHandle {
+        self.attach_figure(Vec::vec(animations...), TimelineSync::Free)
+    }
+
+    fn attach_figure(self, animations: Vec[FigureAnimation], sync: TimelineSync) -> CanvasAnimationHandle {
+        let ids: Vec[CanvasAnimationId] = Vec::new();
+        for a in animations {
+            ids.push(runtime::canvas::canvas_figure_animation_attach(self.node.id(), a));
+        }
+        runtime::timeline::timeline_fire(sync);
+        CanvasAnimationHandle::new(ids)
+    }
+
+    /// 図形を `after` 経ってから消す。
+    ///
+    /// Removes the figure after `after`.
     pub fn delete(self, after: Duration) {
         self.node.delete(after);
     }
@@ -2973,7 +4113,7 @@ pub struct SizedArea {}
 /// グループ (物体の入れ物)。`A` は箱の決まり方の印 (`AutoArea` / `SizedArea`) で、ふつうは別名
 /// (`AutoCanvasGroup` / `SizedCanvasGroup`) で使う。
 ///
-/// 中身は `image` / `fill` / `group` / `sized_group` で置く。グループの回転・拡大・不透明度が中身にも掛かる
+/// 中身は `image` / `figure` / `text` / `video` / `particles` / `group` / `sized_group` (と描かない `*_reference`) で置く。グループの回転・拡大・不透明度が中身にも掛かる
 /// (画面全体を揺らす、立ち絵の部品をまとめて動かすなど)。中身はグループの重なりの順の位置にまとめて描かれ、
 /// 中身どうしの前後は中身の `ZIndex` で決まる。不透明度は中身をまとめてから掛かるので、重なった所が二重に透けない。
 ///
@@ -2982,7 +4122,7 @@ pub struct SizedArea {}
 /// A group (a container of objects). `A` is the marker of how its box is decided (`AutoArea` / `SizedArea`); it is
 /// usually used through an alias (`AutoCanvasGroup` / `SizedCanvasGroup`).
 ///
-/// Put its contents with `image` / `fill` / `group` / `sized_group`. The group's rotation, scale and opacity apply to them
+/// Put its contents with `image` / `figure` / `text` / `video` / `particles` / `group` / `sized_group` (and the undrawn `*_reference`). The group's rotation, scale and opacity apply to them
 /// too (to shake the whole screen, move the parts of a sprite together, ..). The contents are drawn together at the
 /// group's place in the stacking order, and their order among themselves follows their own `ZIndex`. The opacity
 /// applies after the contents are put together, so overlaps do not show through twice.
@@ -3014,14 +4154,16 @@ impl[A] CanvasGroup[A]: CanvasNode {
 }
 
 impl AutoCanvasGroup {
-    pub(super) fn create_auto(canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY) -> Self {
-        AutoCanvasGroup::create_with_alpha(canvas, parent, z_index, x, y, Alpha::opaque())
+    pub(super) fn create_auto(
+        canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY, reference: Bool,
+    ) -> Self {
+        AutoCanvasGroup::create_with_alpha(canvas, parent, z_index, x, y, Alpha::opaque(), reference)
     }
 
     pub(super) fn create_with_alpha(
-        canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY, alpha: Alpha,
+        canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY, alpha: Alpha, reference: Bool,
     ) -> Self {
-        let id = runtime::canvas::canvas_group_create(canvas, parent, z_index, x, y, alpha);
+        let id = runtime::canvas::canvas_group_create(canvas, parent, z_index, x, y, alpha, reference);
         CanvasGroup { node = CanvasNodeRef::new(id, canvas), area = AutoArea {} }
     }
 }
@@ -3029,8 +4171,9 @@ impl AutoCanvasGroup {
 impl SizedCanvasGroup {
     pub(super) fn create_sized(
         canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY, w: SizeW, h: SizeH,
+        reference: Bool,
     ) -> Self {
-        let id = runtime::canvas::canvas_sized_group_create(canvas, parent, z_index, x, y, w, h);
+        let id = runtime::canvas::canvas_sized_group_create(canvas, parent, z_index, x, y, w, h, reference);
         CanvasGroup { node = CanvasNodeRef::new(id, canvas), area = SizedArea {} }
     }
 
@@ -3057,66 +4200,175 @@ impl[A] CanvasGroup[A] {
     pub(package) fn node_ref(self) -> CanvasNodeRef { self.node }
 
     // ---- 中身 ----
+    //
+    // どれも `*_reference` 版を持つ (ただしパーティクルは除く)。参照の物体は描かれず (グループなら中身も)、マスク (`mask_by`) や
+    // パーティクルの元にだけ使う。描く物体と同じく位置・効果・マスク・アニメーションを持ち、元にしたときはその姿が使われる。
 
-    /// 画像を中身として置く。引数は `CanvasHandle::image` と同じ (グループの単位は、このグループの箱が基準)。
+    /// 画像 `image` を置き、置いた物体を返す (グループの単位は、このグループの箱が基準)。
     ///
-    /// Puts an image as content. The arguments are the same as for `CanvasHandle::image` (group units are relative to
-    /// this group's box).
+    /// - `z_index`: 前後の順。大きいほど手前。
+    /// - `x` / `y`: 位置 (中央が 0、端が ±50。`cx` でも `gx` でもよい)。物体の軸 (既定は中央) がここに来る。
+    /// - `size`: 大きさ (`CanvasSize`)。`CanvasSize::height(ch(100.0))` のように片方だけ決めると画像の縦横比を保つ。
+    /// - `alpha`: 不透明度。透明で置いておき、後でアニメーションで現すこともできる。
+    ///
+    /// ```biwa
+    /// #let bg = g.canvas().image(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(100.0)), Alpha::opaque())
+    /// ```
+    ///
+    /// Puts the image `image` and returns the object (group units are relative to this group's box).
+    ///
+    /// - `z_index`: the stacking order; larger is in front.
+    /// - `x` / `y`: the position (0 at the center, ±50 at the edges; `cx` or `gx` alike). The object's anchor (the center by
+    ///   default) is placed here.
+    /// - `size`: the size (`CanvasSize`). Giving only one side, as in `CanvasSize::height(ch(100.0))`, keeps the image's
+    ///   aspect ratio.
+    /// - `alpha`: the opacity. You can put it transparent and reveal it later with an animation.
+    ///
+    /// ```biwa
+    /// #let bg = g.canvas().image(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(100.0)), Alpha::opaque())
+    /// ```
     pub fn image[X: Into[PosX], Y: Into[PosY]](self, image: Image, z_index: ZIndex, x: X, y: Y, size: CanvasSize, alpha: Alpha) -> CanvasImage {
-        CanvasImage::create_image(image, self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), size, alpha)
+        CanvasImage::create_image(image, self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), size, alpha, FALSE)
     }
 
-    /// 単色の面を中身として置く。引数は `CanvasHandle::fill` と同じ。
+    /// 描かない画像 (参照) を置く。引数は `image` と同じ。マスクやパーティクルの元に使う。
     ///
-    /// Puts a solid-color rectangle as content. The arguments are the same as for `CanvasHandle::fill`.
-    pub fn fill[X: Into[PosX], Y: Into[PosY], W: Into[SizeW], H: Into[SizeH]](
-        self, color: Color, z_index: ZIndex, x: X, y: Y, w: W, h: H, alpha: Alpha,
-    ) -> CanvasFill {
-        CanvasFill::create_fill(
-            color, self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), w.into(), h.into(), alpha)
+    /// Puts an image that is not drawn (a reference). The arguments are the same as for `image`. Use it as the source of
+    /// masks and particles.
+    pub fn image_reference[X: Into[PosX], Y: Into[PosY]](
+        self, image: Image, z_index: ZIndex, x: X, y: Y, size: CanvasSize, alpha: Alpha,
+    ) -> CanvasImage {
+        CanvasImage::create_image(image, self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), size, alpha, TRUE)
     }
 
-    /// 箱が中身から決まるグループを入れ子にする。
+    /// 図形 `figure` を書式 `style` で置く (円・楕円・矩形・多角形・折れ線・扇形・パス)。位置と大きさは `figure` が決め、
+    /// `alpha` は物体の不透明度。
     ///
-    /// Nests a group whose box comes from its contents.
+    /// ```biwa
+    /// #let sun = g.canvas().figure(Figure::circle(cx(30.0), cy(30.0), ch(8.0)), z_index(1), FigureStyle::fill(Color::yellow()), Alpha::opaque())
+    /// ```
+    ///
+    /// Puts the figure `figure` with the style `style` (circles, ellipses, rectangles, polygons, polylines, sectors and
+    /// paths). `figure` decides its position and size, and `alpha` is the object's opacity.
+    ///
+    /// ```biwa
+    /// #let sun = g.canvas().figure(Figure::circle(cx(30.0), cy(30.0), ch(8.0)), z_index(1), FigureStyle::fill(Color::yellow()), Alpha::opaque())
+    /// ```
+    pub fn figure(self, figure: Figure, z_index: ZIndex, style: FigureStyle, alpha: Alpha) -> CanvasFigure {
+        CanvasFigure::create_figure(figure, self.node.canvas(), Some(self.node.id()), z_index, style, alpha, FALSE)
+    }
+
+    /// 描かない図形 (参照) を置く。引数は `figure` と同じ。雪の粒 (パーティクルの元) や、図形の形のマスクの元に使う。
+    ///
+    /// Puts a figure that is not drawn (a reference). The arguments are the same as for `figure`. Use it as the source of
+    /// particles (snowflakes) or of masks in the shape of a figure.
+    pub fn figure_reference(self, figure: Figure, z_index: ZIndex, style: FigureStyle, alpha: Alpha) -> CanvasFigure {
+        CanvasFigure::create_figure(figure, self.node.canvas(), Some(self.node.id()), z_index, style, alpha, TRUE)
+    }
+
+    /// 箱が中身から決まるグループ (物体の入れ物) を置く。中身は `CanvasGroup::image` / `figure` / `group` などで置き、
+    /// グループの位置・回転・拡大・不透明度が中身にも掛かる (画面全体を揺らす、立ち絵の部品をまとめて動かすなど)。
+    ///
+    /// Puts a group (a container of objects) whose box comes from its contents. Put its contents with
+    /// `CanvasGroup::image` / `figure` / `group` and the like; the group's position, rotation, scale and opacity apply to
+    /// them too (to shake the whole screen, move the parts of a sprite together, ..).
     pub fn group[X: Into[PosX], Y: Into[PosY]](self, z_index: ZIndex, x: X, y: Y) -> AutoCanvasGroup {
-        AutoCanvasGroup::create_auto(self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into())
+        AutoCanvasGroup::create_auto(self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), FALSE)
     }
 
-    /// 大きさを決めたグループを入れ子にする。
+    /// 描かないグループ (参照) を置く。中身はふつうのメソッドで置き、親が描かれないので中身も描かれない。
+    /// 複数の物体を合わせた形をマスクやパーティクルの元にするのに使う。
     ///
-    /// Nests a group with a given size.
+    /// Puts a group that is not drawn (a reference). Put its contents with the usual methods; as the parent is not drawn,
+    /// neither are they. Use it to make several objects together the source of a mask or of particles.
+    pub fn group_reference[X: Into[PosX], Y: Into[PosY]](self, z_index: ZIndex, x: X, y: Y) -> AutoCanvasGroup {
+        AutoCanvasGroup::create_auto(self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), TRUE)
+    }
+
+    /// 大きさ `w` × `h` のグループを置く。中身をグループの単位 (`gx` / `gw` など) で置くと、この箱に合わせて並ぶ。
+    ///
+    /// Puts a group of size `w` × `h`. Contents put in group units (`gx`, `gw`, ..) are laid out along this box.
     pub fn sized_group[X: Into[PosX], Y: Into[PosY], W: Into[SizeW], H: Into[SizeH]](
         self, z_index: ZIndex, x: X, y: Y, w: W, h: H,
     ) -> SizedCanvasGroup {
-        SizedCanvasGroup::create_sized(self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), w.into(), h.into())
+        SizedCanvasGroup::create_sized(self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), w.into(), h.into(), FALSE)
     }
 
-    /// パーティクルを中身として置く (`CanvasHandle::particles` と同じ)。
+    /// 描かない、大きさを決めたグループ (参照) を置く。引数は `sized_group` と同じ。
     ///
-    /// Puts particles as content (as `CanvasHandle::particles`).
-    pub fn particles[X: Into[PosX], Y: Into[PosY]](
-        self, image: Image, z_index: ZIndex, x: X, y: Y, emitter: ParticleEmitter,
+    /// Puts a group with a given size that is not drawn (a reference). The arguments are the same as for `sized_group`.
+    pub fn sized_group_reference[X: Into[PosX], Y: Into[PosY], W: Into[SizeW], H: Into[SizeH]](
+        self, z_index: ZIndex, x: X, y: Y, w: W, h: H,
+    ) -> SizedCanvasGroup {
+        SizedCanvasGroup::create_sized(self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), w.into(), h.into(), TRUE)
+    }
+
+    /// パーティクル (物体 `source` の姿の粒) の発生源を、位置 `x` / `y` に置く。粒の出し方は `emitter` で決める。
+    /// `source` は同じ canvas の物体かグループ (ふつうは参照) で、その自分の位置・回転を外した姿 (効果・マスクは込み) が粒になる。
+    /// 楕円の図形 (塗りだけ) を元にすれば、粒ごとのぼかし (`ParticleEmitter::softness`) も決められる。
+    ///
+    /// ```biwa
+    /// // 雪: 白い円を粒にして、大きさとぼかしを粒ごとの乱数で変える。
+    /// #let flake = g.canvas().figure_reference(Figure::circle(cx(0.0), cy(0.0), ch(1.0)), z_index(0), FigureStyle::fill(Color::white()), Alpha::opaque())
+    /// #let x = ParticleExpr::rand(1.0, 3.0).sub(ParticleExpr::num(0.5)).mul(ParticleExpr::num(110.0))
+    /// #let y = ParticleExpr::num(55.0).sub(ParticleExpr::life().mul(ParticleExpr::num(110.0)))
+    /// #let emitter = ParticleEmitter::new(ms(40), ms(6000)).height(ch(2.0)).position(ParticleVec2::new(x, y)).
+    ///     scale(ParticleExpr::rand(2.0, 3.0).add(ParticleExpr::num(0.3))).softness(ParticleExpr::rand(3.0, 3.0).mul(ParticleExpr::num(0.4)))
+    /// #g.canvas().particles(flake, z_index(8), cx(0.0), cy(0.0), emitter)
+    /// ```
+    ///
+    /// Puts an emitter of particles (grains looking like the object `source`) at `x` / `y`. `emitter` decides how they are
+    /// emitted. `source` is an object or group on the same Canvas (usually a reference), and it looks as it does without its
+    /// own position and rotation (with its effects and mask). With an ellipse figure (fill only) as the source, a soft edge
+    /// per particle (`ParticleEmitter::softness`) can be given too.
+    ///
+    /// ```biwa
+    /// // Snow: white circles as particles, with a random size and softness per particle.
+    /// #let flake = g.canvas().figure_reference(Figure::circle(cx(0.0), cy(0.0), ch(1.0)), z_index(0), FigureStyle::fill(Color::white()), Alpha::opaque())
+    /// #let x = ParticleExpr::rand(1.0, 3.0).sub(ParticleExpr::num(0.5)).mul(ParticleExpr::num(110.0))
+    /// #let y = ParticleExpr::num(55.0).sub(ParticleExpr::life().mul(ParticleExpr::num(110.0)))
+    /// #let emitter = ParticleEmitter::new(ms(40), ms(6000)).height(ch(2.0)).position(ParticleVec2::new(x, y)).
+    ///     scale(ParticleExpr::rand(2.0, 3.0).add(ParticleExpr::num(0.3))).softness(ParticleExpr::rand(3.0, 3.0).mul(ParticleExpr::num(0.4)))
+    /// #g.canvas().particles(flake, z_index(8), cx(0.0), cy(0.0), emitter)
+    /// ```
+    pub fn particles[N: CanvasNode, X: Into[PosX], Y: Into[PosY]](
+        self, source: N, z_index: ZIndex, x: X, y: Y, emitter: ParticleEmitter,
     ) -> CanvasParticles {
-        CanvasParticles::create_particles(image, self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), emitter)
+        CanvasParticles::create_particles(source.canvas_node(), self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), emitter)
     }
 
-    /// 動画を中身として置く (`CanvasHandle::video` と同じ)。
+    /// 動画 `video` を位置 `x` / `y`・大きさ `size` で置く (まだ流れない。`CanvasVideo::play` で流す)。
     ///
-    /// Puts a video as content (as `CanvasHandle::video`).
-    pub fn video[X: Into[PosX], Y: Into[PosY]](
-        self, video: Video, z_index: ZIndex, x: X, y: Y, size: CanvasSize,
-    ) -> CanvasVideo {
-        CanvasVideo::create_video(video, self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), size)
+    /// Puts the video `video` at `x` / `y` with the size `size` (it does not play yet; play it with `CanvasVideo::play`).
+    pub fn video[X: Into[PosX], Y: Into[PosY]](self, video: Video, z_index: ZIndex, x: X, y: Y, size: CanvasSize) -> CanvasVideo {
+        CanvasVideo::create_video(video, self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), size, FALSE)
     }
 
-    /// 文字を中身として置く (`CanvasHandle::text` と同じ)。
+    /// 描かない動画 (参照) を置く。引数は `video` と同じ。流せば姿が変わるので、動くマスクの元 (動画のルール画像など) に使う。
+    /// 音は `Video::new` なら鳴るので、要らなければ `Video::silent` にする。
     ///
-    /// Puts text as content (as `CanvasHandle::text`).
-    pub fn text[X: Into[PosX], Y: Into[PosY]](
+    /// Puts a video that is not drawn (a reference). The arguments are the same as for `video`. Playing it changes its
+    /// picture, so use it as the source of a moving mask (a video rule image and the like). Its audio plays with
+    /// `Video::new`; use `Video::silent` if it is not wanted.
+    pub fn video_reference[X: Into[PosX], Y: Into[PosY]](self, video: Video, z_index: ZIndex, x: X, y: Y, size: CanvasSize) -> CanvasVideo {
+        CanvasVideo::create_video(video, self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), size, TRUE)
+    }
+
+    /// 文字 `text` を位置 `x` / `y` に置く。書式は `style` で決める。効果・マスク・アニメーションは画像と同じに掛けられる。
+    ///
+    /// Puts the text `text` at `x` / `y`, styled by `style`. Effects, masks and animations apply as to images.
+    pub fn text[X: Into[PosX], Y: Into[PosY]](self, text: String, z_index: ZIndex, x: X, y: Y, style: CanvasTextStyle) -> CanvasText {
+        CanvasText::create_text(text, self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), style, FALSE)
+    }
+
+    /// 描かない文字 (参照) を置く。引数は `text` と同じ。文字の形にくり抜くマスクの元などに使う。
+    ///
+    /// Puts text that is not drawn (a reference). The arguments are the same as for `text`. Use it as the source of a mask
+    /// that cuts out the shape of the letters and the like.
+    pub fn text_reference[X: Into[PosX], Y: Into[PosY]](
         self, text: String, z_index: ZIndex, x: X, y: Y, style: CanvasTextStyle,
     ) -> CanvasText {
-        CanvasText::create_text(text, self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), style)
+        CanvasText::create_text(text, self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), style, TRUE)
     }
 
     // ---- グループそのもの ----
@@ -3219,6 +4471,11 @@ impl[A] CanvasGroup[A] {
     pub fn mask_with[M: CanvasMaskKind, X: Into[PosX], Y: Into[PosY]](self, mask: M, x: X, y: Y, size: CanvasSize) -> M::Handle {
         self.node.mask_with(mask, x.into(), y.into(), size)
     }
+
+    /// 中身全体に、物体 `source` を元にしたマスクを付ける (`CanvasImage::mask_by` と同じ)。
+    ///
+    /// Attaches a mask made from the object `source` to the whole contents (as `CanvasImage::mask_by`).
+    pub fn mask_by[N: CanvasNode](self, source: N, value: MaskValue) -> CanvasMask { self.node.mask_by(source.canvas_node(), value) }
 
     /// 中身全体に、箱いっぱいのマスクを付ける (`CanvasImage::mask_fill` と同じ)。
     ///

@@ -142,7 +142,7 @@ impl[P] Character[P] {
     ///
     /// You can put it transparent (`Alpha::transparent()`) and reveal it with `fade_in` and the like.
     pub fn appear[X: Into[PosX], Y: Into[PosY]](self, z_index: ZIndex, x: X, y: Y, size: CanvasSize, alpha: Alpha) -> Self {
-        let group = AutoCanvasGroup::create_with_alpha(self.canvas(), None, z_index, x.into(), y.into(), alpha);
+        let group = AutoCanvasGroup::create_with_alpha(self.canvas(), None, z_index, x.into(), y.into(), alpha, FALSE);
         let image = group.image(self.default_visual, ZIndex::z_index(0), Cx::cx(0.0), Cy::cy(0.0), size, Alpha::opaque());
         self.current = Some(CharacterSprite { group = group, image = image, size = size });
         self
