@@ -38,6 +38,7 @@ import package::game::input::KeyBindings;
 import package::game::ui;
 import package::game::ui::Selector;
 import package::game::ui::SelectState;
+import package::game::ui::LoadingScreen;
 import package::game::save::CheckpointRecord;
 import package::game::config::BacklogLimit;
 import package::game::backlog::BacklogEntry;
@@ -181,16 +182,18 @@ pub(package) struct Journal {
     skip_read: Bool,
     /// オートモード (文字送りが終わったら、待ち時間の後に進む)。
     auto: Bool,
+    /// 早送りの間に出す読み込み中の画面 (Window のもの)。
+    loading_screen: LoadingScreen,
 }
 
 impl Journal {
-    pub(package) fn new() -> Self {
+    pub(package) fn new(loading_screen: LoadingScreen) -> Self {
         Self {
             current = None, below = Vec::new(), history = Vec::new(),
             replaying = FALSE, skipping = FALSE, pending_transition = None, replay_inputs = Vec::new(), replay_pos = 0, target = 0,
             prepared = None, pending_load = None, checkpoint_text = "", at_checkpoint = FALSE, backlog = Vec::new(),
             backlog_limit = BacklogLimit::Unlimited,
-            read = None, skip_read = FALSE, auto = FALSE,
+            read = None, skip_read = FALSE, auto = FALSE, loading_screen = loading_screen,
         }
     }
 
@@ -272,8 +275,8 @@ impl Journal {
         self.start_skip();
     }
 
-    /// `#-->` の行き先を取り直す再実行を終える。エンジンの早送りは切らずに、次の再実行かセーブした scene の
-    /// `Journal` へ渡す (`take_over_skip`)。切ると、その切れ目で途中の画面が出る。
+    /// `#-->` の行き先を取り直す再実行を終える。エンジンの早送りと読み込み中の画面はそのままにして、次の再実行か
+    /// セーブした scene の `Journal` へ渡す (`take_over_skip`)。切ると、その切れ目で途中の画面が出る。
     pub(package) fn end_rerun(self) {
         self.replaying = FALSE;
         self.skipping = FALSE;
@@ -289,9 +292,11 @@ impl Journal {
         self.stop_skip();
     }
 
+    /// 早送りを始める。途中の状態を見せないよう、先に読み込み中の画面で覆う。
     fn start_skip(self) {
         if !self.skipping {
             self.skipping = TRUE;
+            self.loading_screen.show();
             runtime::timeline::timeline_set_skip(TRUE);
         }
     }
@@ -301,6 +306,7 @@ impl Journal {
         if self.skipping {
             self.skipping = FALSE;
             runtime::timeline::timeline_set_skip(FALSE);
+            self.loading_screen.hide();
             // 早送りの間に押されたものは捨てる (ロードのキーなど)。
             runtime::timeline::timeline_drain_inputs();
         }
