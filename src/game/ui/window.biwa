@@ -8,10 +8,14 @@ import package::game::ui::ScenePage;
 import package::game::ui::apply_id;
 import package::game::ui::UiProperty;
 import package::game::ui::UiSize;
+import package::game::ui::UiExtent;
 import package::game::ui::WindowHandle;
 import package::game::ui::run_window;
 import package::game::config::Config;
 import package::game::font::Font;
+import package::game::color::Color;
+import package::game::ui::TextAlign;
+import package::game::ui::TextOverflow;
 import package::game::sound::SoundBuses;
 import package::game::runtime;
 
@@ -40,8 +44,15 @@ pub struct Window {
     config: Config,
     /// 音のバスの木。None なら `show()` が `SoundBuses::standard()` を作る。
     sound: Option[SoundBuses],
-    /// ウィンドウ全体のフォント。None ならエンジンの既定 (sans-serif)。
+    /// ウィンドウ全体のフォント。None なら std の既定 (sans-serif。`apply_defaults`)。
     text_font: Option[Font],
+    /// 根の文字の書式 (要素が受け継ぐ)。None なら std の既定 (`apply_defaults`)。
+    text_size: Option[UiSize],
+    text_weight: Option[Uint],
+    text_color: Option[Color],
+    text_align: Option[TextAlign],
+    line_height: Option[Float],
+    text_overflow: Option[TextOverflow],
 }
 
 impl Window {
@@ -55,7 +66,11 @@ impl Window {
     /// - `scene_page`: the game screen. Its Canvas / MessageArea receive the output of scenes.
     /// - `pages`: the Pages. The first one is shown first.
     pub fn new(scene_page: ScenePage, pages: Page...) -> Self {
-        Self { pages = Vec::vec(pages...), id = None, scene_page = scene_page, config = Config::default(), sound = None, text_font = None }
+        Self {
+            pages = Vec::vec(pages...), id = None, scene_page = scene_page, config = Config::default(), sound = None,
+            text_font = None, text_size = None, text_weight = None, text_color = None, text_align = None, line_height = None,
+            text_overflow = None,
+        }
     }
 
     /// ゲームの設定 (文字の速さ・大きさ・色など)。省くと `Config::default()`。
@@ -77,12 +92,63 @@ impl Window {
     }
 
     /// ウィンドウ全体のフォント。すべての要素と MessageArea の文字が受け継ぐ
-    /// (要素の `text_font` や `message::fonted` で部分ごとに変えられる)。省くとエンジンの既定 (sans-serif)。
+    /// (要素の `text_font` や `message::fonted` で部分ごとに変えられる)。省くと sans-serif (`FontFamily::sans_serif()`)。
     ///
     /// The font of the whole window, inherited by the text of every element and of the MessageArea
-    /// (change it in parts with an element's `text_font` or `message::fonted`). If omitted, the engine default (sans-serif).
+    /// (change it in parts with an element's `text_font` or `message::fonted`). If omitted, sans-serif (`FontFamily::sans_serif()`).
     pub fn text_font(self, value: Font) -> Self {
         self.text_font = Some(value);
+        self
+    }
+
+    /// ウィンドウ全体の文字の大きさ。要素が受け継ぐ (MessageArea の文章の大きさは `Config` が決める)。省くと `vh(2.0)`。
+    ///
+    /// The text size of the whole window, inherited by elements (the size of the MessageArea text is decided by the `Config`).
+    /// If omitted, `vh(2.0)`.
+    pub fn text_size(self, value: UiSize) -> Self {
+        self.text_size = Some(value);
+        self
+    }
+
+    /// ウィンドウ全体の文字の太さ (100〜900)。要素が受け継ぐ。省くと 400 (ふつう)。
+    ///
+    /// The font weight of the whole window (100 to 900), inherited by elements. If omitted, 400 (normal).
+    pub fn text_weight(self, value: Uint) -> Self {
+        self.text_weight = Some(value);
+        self
+    }
+
+    /// ウィンドウ全体の文字の色。要素が受け継ぐ (MessageArea の文章の色は `Config` が決める)。省くと黒。
+    ///
+    /// The text color of the whole window, inherited by elements (the color of the MessageArea text is decided by the
+    /// `Config`). If omitted, black.
+    pub fn text_color(self, value: Color) -> Self {
+        self.text_color = Some(value);
+        self
+    }
+
+    /// ウィンドウ全体の文字の揃え。要素と MessageArea が受け継ぐ。省くと左。
+    ///
+    /// The text alignment of the whole window, inherited by elements and the MessageArea. If omitted, left.
+    pub fn text_align(self, value: TextAlign) -> Self {
+        self.text_align = Some(value);
+        self
+    }
+
+    /// ウィンドウ全体の行の高さ (文字の大きさに対する倍率)。要素と MessageArea が受け継ぐ。省くと 1.2。
+    ///
+    /// The line height of the whole window (a multiple of the text size), inherited by elements and the MessageArea.
+    /// If omitted, 1.2.
+    pub fn line_height(self, value: Float) -> Self {
+        self.line_height = Some(value);
+        self
+    }
+
+    /// ウィンドウ全体の、はみ出した文字の扱い。要素が受け継ぐ。省くと `Hidden` (切る)。
+    ///
+    /// What to do with overflowing text in the whole window, inherited by elements. If omitted, `Hidden` (clip it).
+    pub fn text_overflow(self, value: TextOverflow) -> Self {
+        self.text_overflow = Some(value);
         self
     }
 
@@ -119,13 +185,17 @@ impl Window {
         apply_id(id, self.id);
         reg.add(id, self.id, FALSE);
         reg.set_root(id);
-        match self.text_font {
-            Some(font) => { runtime::ui::ui_set_property(id, UiProperty::TextFont(font)); },
-            None => {},
-        }
+        // 根の文字の書式。省いたものは作ったときに送った std の既定の値 (`apply_defaults`) のまま。
+        match self.text_font { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::TextFont(v)); }, None => {} }
+        match self.text_size { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::TextSize(v)); }, None => {} }
+        match self.text_weight { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::TextWeight(v)); }, None => {} }
+        match self.text_color { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::TextColor(v)); }, None => {} }
+        match self.text_align { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::TextAlign(v)); }, None => {} }
+        match self.line_height { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::LineHeight(v)); }, None => {} }
+        match self.text_overflow { Some(v) => { runtime::ui::ui_set_property(id, UiProperty::TextOverflow(v)); }, None => {} }
         let layers = runtime::ui::ui_create_layers();
-        runtime::ui::ui_set_property(layers, UiProperty::Width(UiSize::Percent(100.0)));
-        runtime::ui::ui_set_property(layers, UiProperty::Height(UiSize::Percent(100.0)));
+        runtime::ui::ui_set_property(layers, UiProperty::Width(UiExtent::Size(UiSize::Percent(100.0))));
+        runtime::ui::ui_set_property(layers, UiProperty::Height(UiExtent::Size(UiSize::Percent(100.0))));
         reg.set_parent(layers, id);
 
         let scene_on_load = self.scene_page.load_handler();

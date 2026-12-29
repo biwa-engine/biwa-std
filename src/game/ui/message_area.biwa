@@ -9,6 +9,7 @@ import package::game::font::Font;
 import package::game::ui::UiProperty;
 import package::game::ui::UiElement;
 import package::game::ui::UiSize;
+import package::game::ui::UiExtent;
 import package::game::ui::Background;
 import package::game::ui::MessageAreaId;
 import package::game::ui::apply_layout_properties;
@@ -51,8 +52,8 @@ import package::game::runtime;
 pub struct MessageArea {
     ui_id: UiId,
     id: Option[String],
-    width: Option[UiSize],
-    height: Option[UiSize],
+    width: Option[UiExtent],
+    height: Option[UiExtent],
     margin_left: Option[UiSize],
     margin_right: Option[UiSize],
     margin_top: Option[UiSize],
@@ -106,19 +107,19 @@ impl MessageArea {
         self
     }
 
-    /// 幅。省くと中身に合わせる。
+    /// 幅。大きさ (`UiSize`) か `auto()`。省くと `auto()` (中身と親から決める)。
     ///
-    /// The width. If omitted, it fits the contents.
-    pub fn width(self, value: UiSize) -> Self {
-        self.width = Some(value);
+    /// The width: a size (`UiSize`) or `auto()`. If omitted, `auto()` (decided by the contents and the parent).
+    pub fn width[W: Into[UiExtent]](self, value: W) -> Self {
+        self.width = Some(value.into());
         self
     }
 
-    /// 高さ。省くと中身に合わせる。
+    /// 高さ。大きさ (`UiSize`) か `auto()`。省くと `auto()` (中身と親から決める)。
     ///
-    /// The height. If omitted, it fits the contents.
-    pub fn height(self, value: UiSize) -> Self {
-        self.height = Some(value);
+    /// The height: a size (`UiSize`) or `auto()`. If omitted, `auto()` (decided by the contents and the parent).
+    pub fn height[H: Into[UiExtent]](self, value: H) -> Self {
+        self.height = Some(value.into());
         self
     }
 
@@ -202,10 +203,10 @@ impl MessageArea {
         self
     }
 
-    /// 本文のフォント (候補の列)。省くと親のもの (Window まで無ければエンジンの既定の sans-serif)。
+    /// 本文のフォント (候補の列)。省くと親のもの (Window のものの既定は sans-serif)。
     /// `message::fonted` を付けた部分はそちらが勝つ。
     ///
-    /// The font of the text (a list of candidates). If omitted, the parent's (the engine's default sans-serif if no ancestor up to the Window sets one).
+    /// The font of the text (a list of candidates). If omitted, the parent's (the Window's defaults to sans-serif).
     /// Parts marked with `message::fonted` use that font instead.
     pub fn text_font(self, value: Font) -> Self {
         self.text_font = Some(value);
