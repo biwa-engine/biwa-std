@@ -11,6 +11,7 @@ import package::game::ui::UiSize;
 import package::game::ui::UiExtent;
 import package::game::ui::WindowHandle;
 import package::game::ui::run_window;
+import package::game::ui::LoadingScreen;
 import package::game::config::Config;
 import package::game::font::Font;
 import package::game::color::Color;
@@ -161,7 +162,7 @@ impl Window {
     }
 
     //
-    // ランタイムから見た木は Window → Layers → [ScenePage, Page...] で、ScenePage がいちばん奥にある。
+    // ランタイムから見た木は Window → Layers → [ScenePage, Page..., 読み込み中の画面] で、ScenePage がいちばん奥にある。
     // どれも隠した状態で作り、見せるのは std の遷移である。
     /// ウィンドウを画面に出し、イベントを待ち続ける。ウィンドウを閉じる要求が来たら返る。
     ///
@@ -175,9 +176,10 @@ impl Window {
         };
         sound.apply_volumes(self.config.user().volumes());
         sound.apply_ducking(self.config.dev().bgm_ducking());
+        let loading_screen = LoadingScreen::create();
         let handle = WindowHandle::new(
             self.scene_page.canvas_id(), self.scene_page.message_area_id(), self.scene_page.selector_area_id(),
-            self.config, sound);
+            self.config, sound, loading_screen);
         let reg = handle.registry();
         let nav = handle.nav();
 
@@ -215,6 +217,9 @@ impl Window {
             nav.add_page(name, page_id, on_load);
             i = i + 1;
         }
+        // 読み込み中の画面はどの Page よりも手前。
+        reg.set_parent(loading_screen.ui_id(), layers);
+        runtime::ui::ui_push_child(layers, loading_screen.ui_id());
         runtime::ui::ui_push_child(id, layers);
 
         run_window(handle);

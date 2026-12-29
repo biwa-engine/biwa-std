@@ -146,7 +146,7 @@ impl[S] Game[S] {
             states = states,
             window = window,
             bgm = BgmState::new(),
-            journal = Journal::new(),
+            journal = Journal::new(window.loading_screen()),
             random = Random::from_os(),
         }
     }

@@ -38,6 +38,7 @@ import package::game::input::KeyBindings;
 import package::game::ui;
 import package::game::ui::Selector;
 import package::game::ui::SelectState;
+import package::game::ui::LoadingScreen;
 import package::game::save::CheckpointRecord;
 import package::game::config::BacklogLimit;
 import package::game::backlog::BacklogEntry;
@@ -75,7 +76,7 @@ pub(package) struct RunRecord {
     log: RunLog,
     /// scene を始めたときのドライバの続きのスタックの各段の `next`。
     position: Vec[Uint],
-    /// スタックの 1 段目以降を積んだ (`#-->` した) scene の記録。下の段から順に。
+    /// スタックの 1 段目以降を積んだ (`#-->` した) scene の記録。下の段から順に。積んだ記録自身の `below` は空にする。
     below: Vec[RunRecord],
 }
 
@@ -88,11 +89,20 @@ impl RunRecord {
     pub(package) fn below(self) -> Vec[RunRecord] { self.below }
     pub(package) fn inputs(self) -> Vec[Uint] { self.log.inputs }
 
-    /// 同じ scene・同じ基点で、記録を空にしたもの (再実行で記録し直すため)。
-    pub(package) fn restarted(self) -> RunRecord {
+    /// 同じ scene・同じ基点で、記録を空にし、下の段の記録を `below` にしたもの (再実行で記録し直すため)。
+    pub(package) fn restarted(self, below: Vec[RunRecord]) -> RunRecord {
         RunRecord {
             id = self.id, version = self.version, base = self.base, log = RunLog::new(),
-            position = self.position, below = self.below,
+            position = self.position, below = below,
+        }
+    }
+
+    /// 下の段の記録を外したもの。`below` に積む記録はこれにする (積んだ記録の `below` は読まない)。
+    /// 外さないと、`#-->` のたびに下の段の記録が入れ子で写され、直列化した大きさが段数の指数で増える。
+    fn without_below(self) -> RunRecord {
+        RunRecord {
+            id = self.id, version = self.version, base = self.base, log = self.log,
+            position = self.position, below = Vec::new(),
         }
     }
 }
@@ -172,16 +182,18 @@ pub(package) struct Journal {
     skip_read: Bool,
     /// オートモード (文字送りが終わったら、待ち時間の後に進む)。
     auto: Bool,
+    /// 早送りの間に出す読み込み中の画面 (Window のもの)。
+    loading_screen: LoadingScreen,
 }
 
 impl Journal {
-    pub(package) fn new() -> Self {
+    pub(package) fn new(loading_screen: LoadingScreen) -> Self {
         Self {
             current = None, below = Vec::new(), history = Vec::new(),
             replaying = FALSE, skipping = FALSE, pending_transition = None, replay_inputs = Vec::new(), replay_pos = 0, target = 0,
             prepared = None, pending_load = None, checkpoint_text = "", at_checkpoint = FALSE, backlog = Vec::new(),
             backlog_limit = BacklogLimit::Unlimited,
-            read = None, skip_read = FALSE, auto = FALSE,
+            read = None, skip_read = FALSE, auto = FALSE, loading_screen = loading_screen,
         }
     }
 
@@ -196,12 +208,11 @@ impl Journal {
         match self.prepared {
             Some(record) => {
                 self.prepared = None;
-                self.current = Some(record.restarted());
-                if self.target > 0 {
-                    self.replaying = TRUE;
-                    // 目的のチェックポイント (`target` 番目) までは普通に流すので、早送りするのはその前のチェックポイントがあるときだけ。
-                    if self.target > 1 { self.start_skip(); }
-                }
+                self.current = Some(record.restarted(copy_records(self.below)));
+                if self.target > 0 { self.replaying = TRUE; }
+                // 目的のチェックポイント (`target` 番目) までは普通に流すので、早送りするのはその前のチェックポイントがあるときだけ。
+                // スタックを組み直す再実行から早送りが続いている (`take_over_skip`) なら、要らなければここで終える。
+                if self.target > 1 { self.start_skip(); } else { self.stop_skip(); }
             },
             None => {
                 self.current = Some(RunRecord {
@@ -224,7 +235,7 @@ impl Journal {
         self.finish_replay();
         self.push_history(1);
         match self.current {
-            Some(r) => { self.below.push(r); },
+            Some(r) => { self.below.push(r.without_below()); },
             None => {},
         }
         self.current = None;
@@ -256,7 +267,7 @@ impl Journal {
 
     /// `#-->` の行き先を取り直す再実行の用意 (最後まで早送り)。
     pub(package) fn prepare_rerun(self, record: RunRecord) {
-        self.current = Some(record.restarted());
+        self.current = Some(record.restarted(Vec::new()));
         self.replay_inputs = record.inputs();
         self.replay_pos = 0;
         self.target = 0;
@@ -264,14 +275,28 @@ impl Journal {
         self.start_skip();
     }
 
+    /// `#-->` の行き先を取り直す再実行を終える。エンジンの早送りと読み込み中の画面はそのままにして、次の再実行か
+    /// セーブした scene の `Journal` へ渡す (`take_over_skip`)。切ると、その切れ目で途中の画面が出る。
+    pub(package) fn end_rerun(self) {
+        self.replaying = FALSE;
+        self.skipping = FALSE;
+    }
+
+    /// エンジンが早送りのまま渡された (`end_rerun`)。この `Journal` が早送りを終える。
+    pub(package) fn take_over_skip(self) {
+        self.skipping = TRUE;
+    }
+
     pub(package) fn finish_replay(self) {
         self.replaying = FALSE;
         self.stop_skip();
     }
 
+    /// 早送りを始める。途中の状態を見せないよう、先に読み込み中の画面で覆う。
     fn start_skip(self) {
         if !self.skipping {
             self.skipping = TRUE;
+            self.loading_screen.show();
             runtime::timeline::timeline_set_skip(TRUE);
         }
     }
@@ -281,6 +306,7 @@ impl Journal {
         if self.skipping {
             self.skipping = FALSE;
             runtime::timeline::timeline_set_skip(FALSE);
+            self.loading_screen.hide();
             // 早送りの間に押されたものは捨てる (ロードのキーなど)。
             runtime::timeline::timeline_drain_inputs();
         }

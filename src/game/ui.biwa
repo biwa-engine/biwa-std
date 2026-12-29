@@ -182,6 +182,8 @@ pub struct WindowHandle {
     nav: Navigator,
     /// 実行中のゲーム (セーブのため)。
     session: Session,
+    /// ロードの早送りの間に出す読み込み中の画面。
+    loading_screen: LoadingScreen,
 }
 
 impl WindowHandle {
@@ -189,6 +191,7 @@ impl WindowHandle {
     /// (ScenePage の子孫に実体が置かれているかはエンジンが確かめる)。
     pub(super) fn new(
         canvas: CanvasId, message_area: MessageAreaId, selector_area: SelectorAreaId, config: Config, sound: SoundBuses,
+        loading_screen: LoadingScreen,
     ) -> Self {
         let registry = UiRegistry::new();
         Self {
@@ -200,6 +203,7 @@ impl WindowHandle {
             registry = registry,
             nav = Navigator::new(registry),
             session = Session::new(),
+            loading_screen = loading_screen,
         }
     }
 
@@ -320,6 +324,10 @@ impl WindowHandle {
 
     pub(package) fn nav(self) -> Navigator {
         self.nav
+    }
+
+    pub(package) fn loading_screen(self) -> LoadingScreen {
+        self.loading_screen
     }
 
     pub(package) fn session(self) -> Session {
@@ -1795,6 +1803,40 @@ fn place(reg: UiRegistry, parent_id: UiId, child: UiElement) {
     let child_id = child.materialize(reg);
     reg.set_parent(child_id, parent_id);
     runtime::ui::ui_push_child(parent_id, child_id);
+}
+
+/// ロードの早送りの間、ゲームの画面を覆う読み込み中の画面: 黒地の中央に白で `Now Loading...`。
+///
+/// 早送りで進む途中の状態は見せない。ランタイムは早送りの間も届いた状態を描くので、std がこれを一番手前に出して覆う。
+/// `Window::show` が隠した状態で Window の一番手前に置き、`Journal` が早送りを始めるときに出し、終えるときに隠す。
+/// 覆っている間は、下の要素は押せない。
+pub(package) struct LoadingScreen {
+    ui: UiId,
+}
+
+impl LoadingScreen {
+    /// 隠した読み込み中の画面を作る。まだ木には入れない (`Window::show` が一番手前に置く)。
+    pub(package) fn create() -> Self {
+        let cover = runtime::ui::ui_create_box();
+        runtime::ui::ui_set_property(cover, UiProperty::Width(UiExtent::Size(UiSize::Percent(100.0))));
+        runtime::ui::ui_set_property(cover, UiProperty::Height(UiExtent::Size(UiSize::Percent(100.0))));
+        runtime::ui::ui_set_property(cover, UiProperty::BackgroundColor(Color::black()));
+        runtime::ui::ui_set_property(cover, UiProperty::Align(Align::Center));
+        runtime::ui::ui_set_property(cover, UiProperty::Justify(Justify::Center));
+        set_visibility(cover, FALSE);
+        let label = runtime::ui::ui_create_box();
+        runtime::ui::ui_set_property(label, UiProperty::Text("Now Loading..."));
+        runtime::ui::ui_set_property(label, UiProperty::TextColor(Color::white()));
+        runtime::ui::ui_set_property(label, UiProperty::TextSize(UiSize::Vh(4.0)));
+        runtime::ui::ui_push_child(cover, label);
+        Self { ui = cover }
+    }
+
+    pub(package) fn ui_id(self) -> UiId { self.ui }
+
+    pub(package) fn show(self) { set_visibility(self.ui, TRUE); }
+
+    pub(package) fn hide(self) { set_visibility(self.ui, FALSE); }
 }
 
 /// 見せる・隠す (隠しても場所は占める)。
