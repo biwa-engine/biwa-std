@@ -365,6 +365,8 @@ fn restore_stack[S: Serialize && Deserialize](stack: Vec[Frame[S]], root: Scene[
     stack.push(f0);
     let k: Uint = 1;
     let broken: Option[RunRecord] = None;
+    // 再実行で始めたエンジンの早送りが続いているか (組み直しの間は切らない。ロード中の画面を出し続ける)。
+    let skipping = FALSE;
     while k < nexts.len() {
         if broken.is_some() {
             k = nexts.len();
@@ -378,7 +380,8 @@ fn restore_stack[S: Serialize && Deserialize](stack: Vec[Frame[S]], root: Scene[
                         // `#-->` の行き先を取り直す: 最後まで早送り。
                         g.journal.prepare_rerun(b);
                         let outcome = call_leaf(leaf.unwrap().body, g);
-                        g.journal.finish_replay();
+                        g.journal.end_rerun();
+                        skipping = TRUE;
                         clear_scene_outputs(g);
                         cancel_canvas_transition(g.window);
                         if outcome == 1 {
@@ -419,12 +422,18 @@ fn restore_stack[S: Serialize && Deserialize](stack: Vec[Frame[S]], root: Scene[
         Some(g) => {
             let top = stack.get(stack.len() - 1).unwrap();
             if top.next > 0 { top.next = top.next - 1; }
+            // 早送りは、セーブした scene の始まり (`begin_leaf`) で続けるか終えるかを決める。
+            if skipping { g.journal.take_over_skip(); }
             g.journal.trim_below(1);
             g.journal.prepare(start, checkpoint, prefix(below, stack.len() - 1), save.history());
             g
         },
         None => {
             // 読めない: 最初から。
+            if skipping {
+                now.journal.take_over_skip();
+                now.journal.finish_replay();
+            }
             while stack.len() > 0 {
                 stack.pop();
             }
