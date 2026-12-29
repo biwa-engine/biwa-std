@@ -1,11 +1,12 @@
 //! Canvas: 背景・立ち絵などの画像を置いて動かす面。
 //!
-//! scene の中では `g.canvas()` が UI の Canvas 要素を返し、そこに画像 (`show`)・単色の面 (`fill`)・
-//! グループ (`group` / `sized_group`) を置く。置いたものは `CanvasObject` (グループは `CanvasGroup`) で、
+//! scene の中では `g.canvas()` が UI の Canvas 要素を返し、そこに画像 (`image`)・図形 (`figure`)・文字 (`text`)・
+//! 動画 (`video`)・パーティクル (`particles`)・グループ (`group` / `sized_group`) を置く。置いたものは物体 (`CanvasImage`・
+//! `CanvasText` など。どれも `CanvasObject`) かグループ (`CanvasGroup`) で、どちらも canvas の木の節 (`CanvasNode`) である。
 //! 位置・大きさ・不透明度・回転をアニメーションで動かせ、効果 (`add_effect`) とマスク (`mask_with`) を掛けられる。
 //!
 //! ```biwa
-//! #let bg = g.canvas().show(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(100.0)), Alpha::opaque())
+//! #let bg = g.canvas().image(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(100.0)), Alpha::opaque())
 //! #bg.x_then().easeout_then(cx(10.0), ms(500)).animate()
 //! ```
 //!
@@ -43,12 +44,14 @@
 //!
 //! Canvas: the surface to put and move images such as backgrounds and character sprites on.
 //!
-//! Inside a scene, `g.canvas()` returns the UI Canvas element; put images (`show`), solid-color rectangles (`fill`) and
-//! groups (`group` / `sized_group`) on it. What you put is a `CanvasObject` (a group is a `CanvasGroup`), whose position,
-//! size, opacity and rotation can be animated, and which can have effects (`add_effect`) and a mask (`mask_with`).
+//! Inside a scene, `g.canvas()` returns the UI Canvas element; put images (`image`), figures (`figure`), text
+//! (`text`), videos (`video`), particles (`particles`) and groups (`group` / `sized_group`) on it. What you put is an object
+//! (`CanvasImage`, `CanvasText` and so on, all `CanvasObject`s) or a group (`CanvasGroup`), both nodes of the Canvas tree
+//! (`CanvasNode`). Their position, size, opacity and rotation can be animated, and they can have effects (`add_effect`)
+//! and a mask (`mask_with`).
 //!
 //! ```biwa
-//! #let bg = g.canvas().show(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(100.0)), Alpha::opaque())
+//! #let bg = g.canvas().image(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(100.0)), Alpha::opaque())
 //! #bg.x_then().easeout_then(cx(10.0), ms(500)).animate()
 //! ```
 //!
@@ -99,12 +102,16 @@ import package::game::color::Alpha;
 import package::game::color::Color;
 import package::game::animation::Expr;
 import package::game::animation::PixelColor;
+import package::game::animation::EffectVar;
+import package::game::animation::ExprNode;
 import package::game::animation::Vec2;
 import package::game::animation::MeshVec2;
 import package::game::animation::ShardExpr;
 import package::game::animation::ShardVec2;
 import package::game::animation::ParticleExpr;
 import package::game::animation::ParticleVec2;
+import package::game::animation::ParticleColor;
+import package::game::animation::Color4;
 import package::game::ui::CanvasHandle;
 import package::game::ui::TextAlign;
 import package::game::font::Font;
@@ -189,25 +196,28 @@ pub struct Gh {
     value: Float,
 }
 
-/// 回転の角度。単位は度で、正が反時計回り。`theta(15.0)` で作る。
+/// 角度。度で `angle(15.0)` のように作る。回転 (θ・φ・ψ)・せん断・色相の回転など、角度を取る所はすべてこの型を受け取る。
+/// 正の向きは使う所で決まる (θ なら反時計回り)。canvas の幅や高さに依らない絶対的な値なので、単位は 1 つだけである。
 ///
-/// An angle of rotation, in degrees; positive is counterclockwise. Make one with `theta(15.0)`.
-pub struct Theta {
+/// An angle. Make one in degrees, as in `angle(15.0)`. Everything that takes an angle (the rotations θ, φ and ψ, shears,
+/// hue rotation, ..) takes this type. The positive direction depends on where it is used (counterclockwise for θ). It is
+/// an absolute value that does not depend on the width or height of the Canvas, so it has only one unit.
+pub struct Angle {
     value: Float,
 }
 
-/// 物体の中の x 座標。物体の中央が 0、左端が -50.0、右端が 50.0。軸 (`CanvasObject::set_anchor`) に使う。`ox(0.0)` で作る。
+/// 物体の中の x 座標。物体の中央が 0、左端が -50.0、右端が 50.0。軸 (`CanvasImage::set_anchor`) に使う。`ox(0.0)` で作る。
 ///
 /// An x coordinate within an object: 0 at its center, -50.0 at its left edge and 50.0 at its right edge.
-/// Used for the anchor (`CanvasObject::set_anchor`). Make one with `ox(0.0)`.
+/// Used for the anchor (`CanvasImage::set_anchor`). Make one with `ox(0.0)`.
 pub struct Ox {
     value: Float,
 }
 
-/// 物体の中の y 座標。物体の中央が 0、下端が -50.0、上端が 50.0。軸 (`CanvasObject::set_anchor`) に使う。`oy(-50.0)` で作る。
+/// 物体の中の y 座標。物体の中央が 0、下端が -50.0、上端が 50.0。軸 (`CanvasImage::set_anchor`) に使う。`oy(-50.0)` で作る。
 ///
 /// A y coordinate within an object: 0 at its center, -50.0 at its bottom edge and 50.0 at its top edge.
-/// Used for the anchor (`CanvasObject::set_anchor`). Make one with `oy(-50.0)`.
+/// Used for the anchor (`CanvasImage::set_anchor`). Make one with `oy(-50.0)`.
 pub struct Oy {
     value: Float,
 }
@@ -330,25 +340,25 @@ impl Gh: Into[Float] {
     }
 }
 
-impl Theta {
+impl Angle {
     /// 角度 (度) を作る。
     ///
     /// Makes an angle, in degrees.
-    pub fn theta(value: Float) -> Self { Self { value = value } }
+    pub fn angle(value: Float) -> Self { Self { value = value } }
 
     pub(package) fn add(self, rhs: Self) -> Self { Self { value = self.value + rhs.value } }
 
     pub(package) fn sub(self, rhs: Self) -> Self { Self { value = self.value - rhs.value } }
 }
 
-impl Theta: Into[Float] {
+impl Angle: Into[Float] {
     fn into(self) -> Float {
         self.value
     }
 }
 
-impl Theta: Into[Theta] {
-    fn into(self) -> Theta {
+impl Angle: Into[Angle] {
+    fn into(self) -> Angle {
         self
     }
 }
@@ -673,18 +683,25 @@ pub enum CanvasParam {
     ///
     /// The vertical shear, in degrees: positive raises the right side and lowers the left.
     ShearY,
-    /// 視点の距離 (canvas の高さの 1/100 が 1。既定は 200)。グループだけが持ち、中身の `Phi` / `Psi` に奥行きを付ける。
+}
+
+/// グループだけが持つパラメータ。`GroupAnimation` で動かす (`CanvasGroup::animate_group_with`)。
+///
+/// The parameters only groups have. Drive them with a `GroupAnimation` (`CanvasGroup::animate_group_with`).
+pub enum GroupParam {
+    /// 視点の距離 (canvas の高さの 1/100 が 1。既定は 200)。中身の `Phi` / `Psi` に奥行きを付ける。
     /// 小さいほど遠近が強い。0 以下なら奥行きを付けない。
     ///
-    /// The viewing distance (1 is 1/100 of the Canvas height; 200 by default). Only groups have it; it gives depth to the
-    /// `Phi` / `Psi` of their contents. Smaller values give stronger perspective. 0 or less gives no depth.
+    /// The viewing distance (1 is 1/100 of the Canvas height; 200 by default). It gives depth to the `Phi` / `Psi` of the
+    /// contents. Smaller values give stronger perspective. 0 or less gives no depth.
     Perspective,
 }
 
-/// マスク (`CanvasMask`) だけが持つパラメータ。`MaskAnimation` で動かす。
+/// 現していくマスク (`RevealMask` の rule / wipe。`CanvasRevealMask`) だけが持つパラメータ。`RevealAnimation` で動かす。
 ///
-/// The parameters only masks (`CanvasMask`) have. Drive them with a `MaskAnimation`.
-pub enum MaskParam {
+/// The parameters only revealing masks (the rule / wipe of `RevealMask`; `CanvasRevealMask`) have. Drive them with a
+/// `RevealAnimation`.
+pub enum RevealParam {
     /// rule / wipe の進み具合 (0〜1)。0 で全部隠れ、1 で全部見える。
     ///
     /// The progress of a rule / wipe mask (0 to 1): everything is hidden at 0 and shown at 1.
@@ -693,29 +710,6 @@ pub enum MaskParam {
     ///
     /// The softness of the boundary of a rule / wipe mask (0 to 1; 0 is sharp).
     Vague,
-}
-
-/// 効果 (`CanvasEffect`) のパラメータ。`EffectAnimation` で動かす。どれが使えるかは効果の種類で決まる (`Effect`)。
-///
-/// The parameters of an effect (`CanvasEffect`). Drive them with an `EffectAnimation`. Which ones apply depends on the
-/// kind of effect (`Effect`).
-pub enum EffectParam {
-    /// 強さ (grayscale・sepia・saturate・invert・brightness・contrast)、または角度 [度] (hue_rotate)。
-    ///
-    /// The amount (grayscale, sepia, saturate, invert, brightness, contrast), or the angle in degrees (hue_rotate).
-    Amount,
-    /// 横の大きさ (blur の標準偏差・mosaic のブロックの幅。canvas の単位)。
-    ///
-    /// The horizontal size (the standard deviation of a blur, the block width of a mosaic; in Canvas units).
-    X,
-    /// 縦の大きさ (blur の標準偏差・mosaic のブロックの高さ。canvas の単位)。
-    ///
-    /// The vertical size (the standard deviation of a blur, the block height of a mosaic; in Canvas units).
-    Y,
-    /// 色の行列の要素 (0〜19。行の順で、各行は R・G・B・A の係数と足す値)。
-    ///
-    /// An element of a color matrix (0 to 19, row by row; each row is the coefficients of R, G, B, A and an offset).
-    Entry(Uint),
 }
 
 /// アニメーションの値を、同じパラメータのほかのアニメーションとどう合わせるか。
@@ -756,7 +750,7 @@ pub enum Lasting {
 }
 
 /// 1 つのパラメータを時刻の式で動かすアニメーション。`P` はパラメータの種類で、ふつうは別名
-/// (`CanvasAnimation`・`MaskAnimation`・`EffectAnimation`) で使う。
+/// (`CanvasAnimation`・`RevealAnimation`・`GroupAnimation`・`EffectAnimation[P]`) で使う。
 ///
 /// ```biwa
 /// // 拡大率に 1 + 0.005 sin(2π t / 4000) を掛け続ける (呼吸)。
@@ -765,7 +759,7 @@ pub enum Lasting {
 /// ```
 ///
 /// An animation that drives one parameter with an expression of time. `P` is the kind of parameter; it is usually
-/// used through an alias (`CanvasAnimation`, `MaskAnimation`, `EffectAnimation`).
+/// used through an alias (`CanvasAnimation`, `RevealAnimation`, `GroupAnimation`, `EffectAnimation[P]`).
 ///
 /// ```biwa
 /// // Keep multiplying the scale by 1 + 0.005 sin(2π t / 4000) (breathing).
@@ -780,20 +774,20 @@ pub struct Animation[P] {
     delay: Duration,
 }
 
-/// 物体のパラメータ (`CanvasParam`) のアニメーション。`CanvasObject::animate_with` で始める。
+/// 物体のパラメータ (`CanvasParam`) のアニメーション。`CanvasImage::animate_with` で始める。
 ///
-/// An animation of an object's parameter (`CanvasParam`). Start it with `CanvasObject::animate_with`.
+/// An animation of an object's parameter (`CanvasParam`). Start it with `CanvasImage::animate_with`.
 pub type CanvasAnimation = Animation[CanvasParam];
 
-/// マスクのパラメータ (`MaskParam`) のアニメーション。`CanvasMask::animate_mask_with` で始める。
+/// 現していくマスクのパラメータ (`RevealParam`) のアニメーション。`CanvasRevealMask::animate_reveal_with` で始める。
 ///
-/// An animation of a mask's parameter (`MaskParam`). Start it with `CanvasMask::animate_mask_with`.
-pub type MaskAnimation = Animation[MaskParam];
+/// An animation of a revealing mask's parameter (`RevealParam`). Start it with `CanvasRevealMask::animate_reveal_with`.
+pub type RevealAnimation = Animation[RevealParam];
 
-/// 効果のパラメータ (`EffectParam`) のアニメーション。`CanvasEffect::animate_with` で始める。
+/// グループのパラメータ (`GroupParam`) のアニメーション。`CanvasGroup::animate_group_with` で始める。
 ///
-/// An animation of an effect's parameter (`EffectParam`). Start it with `CanvasEffect::animate_with`.
-pub type EffectAnimation = Animation[EffectParam];
+/// An animation of a group's parameter (`GroupParam`). Start it with `CanvasGroup::animate_group_with`.
+pub type GroupAnimation = Animation[GroupParam];
 
 impl[P] Animation[P] {
     /// パラメータ `param` を、式 `expr` の値で `composite` のとおりに動かし、`lasting` の間続くアニメーションを作る。
@@ -1068,95 +1062,471 @@ impl ColorMatrix {
     }
 }
 
-/// 物体に掛ける効果。`CanvasObject::add_effect` で足す。効果は足した順に掛かる。
+/// 物体に掛ける効果。`add_effect` で足す (効果は足した順に掛かる)。効果の型 (`ColorFilter`・`Blur` など) が実装する。
+///
+/// 効果ごとに動かせるパラメータの型 (`Param`) が決まっていて、`add_effect` が返す `CanvasEffect[Param]` はその型の
+/// パラメータしか受け取らない (ぼかしにセピアの強さを渡すことはできない)。
 ///
 /// 色の効果は CSS の filter 関数と同じ意味である。大きさ (`Cw` / `Ch`) は物体の中の長さで、物体と一緒に拡大される。
 ///
-/// An effect applied to an object. Add one with `CanvasObject::add_effect`. Effects apply in the order added.
+/// An effect applied to an object. Add one with `add_effect` (effects apply in the order added). The effect types
+/// (`ColorFilter`, `Blur`, ..) implement it.
+///
+/// Each effect has the type of the parameters it can animate (`Param`), and the `CanvasEffect[Param]` that `add_effect`
+/// returns takes only parameters of that type (a blur cannot be given a sepia amount).
 ///
 /// The color effects mean the same as CSS filter functions. Sizes (`Cw` / `Ch`) are lengths within the object and
 /// scale with it.
-pub enum Effect {
-    /// 白黒にする (0〜1。1 で完全に白黒)。パラメータは `EffectParam::Amount`。
+pub trait Effect {
+    /// この効果の動かせるパラメータの型。
     ///
-    /// Makes it grayscale (0 to 1; 1 is fully gray). Its parameter is `EffectParam::Amount`.
-    Grayscale(Float),
-    /// セピアにする (0〜1)。パラメータは `EffectParam::Amount`。
+    /// The type of the parameters this effect can animate.
+    type Param;
+
+    /// 効果の中身 (std が使う)。
     ///
-    /// Makes it sepia (0 to 1). Its parameter is `EffectParam::Amount`.
-    Sepia(Float),
-    /// 彩度 (1 で変わらない、0 で白黒、1 より大きいと鮮やか)。パラメータは `EffectParam::Amount`。
-    ///
-    /// The saturation (1 leaves it unchanged, 0 is gray, above 1 is vivid). Its parameter is `EffectParam::Amount`.
-    Saturate(Float),
-    /// 色相を回す。パラメータは `EffectParam::Amount` (度)。
-    ///
-    /// Rotates the hue. Its parameter is `EffectParam::Amount` (degrees).
-    HueRotate(Theta),
-    /// 色を反転する (0〜1)。パラメータは `EffectParam::Amount`。
-    ///
-    /// Inverts the colors (0 to 1). Its parameter is `EffectParam::Amount`.
-    Invert(Float),
-    /// 明るさ (1 で変わらない、0 で黒)。パラメータは `EffectParam::Amount`。
-    ///
-    /// The brightness (1 leaves it unchanged, 0 is black). Its parameter is `EffectParam::Amount`.
-    Brightness(Float),
-    /// コントラスト (1 で変わらない、0 で灰色)。パラメータは `EffectParam::Amount`。
-    ///
-    /// The contrast (1 leaves it unchanged, 0 is gray). Its parameter is `EffectParam::Amount`.
-    Contrast(Float),
-    /// ガウスぼかし。横と縦の標準偏差。パラメータは `EffectParam::X` / `Y`。ぼけた分は物体の外へ広がる。
-    ///
-    /// A Gaussian blur, with horizontal and vertical standard deviations. Its parameters are `EffectParam::X` / `Y`.
-    /// The blur spreads outside the object.
+    /// The contents of the effect (used by std).
+    fn effect_spec(self) -> EffectSpec;
+}
+
+/// 効果の中身。中身は見えず、`add_effect` が runtime に渡す。
+///
+/// The contents of an effect. They are opaque; `add_effect` hands them to the runtime.
+pub struct EffectSpec {
+    kind: EffectKind,
+}
+
+impl EffectSpec {
+    pub(super) fn kind(self) -> EffectKind { self.kind }
+
+    /// 式を持つ効果なら、その式の木 (変数を集めるのに使う)。
+    pub(super) fn expressions(self) -> Vec[ExprNode] {
+        let nodes: Vec[ExprNode] = Vec::new();
+        match self.kind {
+            EffectKind::Pixel(color) => {
+                nodes.push(color.r().node());
+                nodes.push(color.g().node());
+                nodes.push(color.b().node());
+                nodes.push(color.a().node());
+            },
+            EffectKind::Mesh(warp) => {
+                nodes.push(warp.position().x().node());
+                nodes.push(warp.position().y().node());
+            },
+            EffectKind::Shatter(shatter) => {
+                for out in shatter.outputs() {
+                    nodes.push(out.node());
+                }
+            },
+            _ => {},
+        }
+        nodes
+    }
+}
+
+/// 効果の種類と初期値 (runtime の番号への対応は `runtime::canvas` が持つ)。
+pub(package) enum EffectKind {
+    Filter(ColorFilterKind, Float),
+    HueRotate(Angle),
     Blur(Cw, Ch),
-    /// モザイク。ブロックの幅と高さ。パラメータは `EffectParam::X` / `Y`。格子は物体の軸の点に揃う。
-    ///
-    /// A mosaic, with the block width and height. Its parameters are `EffectParam::X` / `Y`. The grid is aligned to the
-    /// object's anchor point.
     Mosaic(Cw, Ch),
-    /// 色の行列。パラメータは `EffectParam::Entry`。
-    ///
-    /// A color matrix. Its parameters are `EffectParam::Entry`.
-    ColorMatrix(ColorMatrix),
-    /// ピクセルの式で、出すピクセルごとの色を決める (ゆらぎ・波紋・色の置き換えなど)。式は `PixelColor::sample` で
-    /// 物体の絵を読める。パラメータは `EffectParam::Entry(0..15)` で、式の `PixelExpr::param` が読む (初めは 0)。
-    /// runtime が式から shader を作る (同じ形の式は使い回す)。
-    ///
-    /// ```biwa
-    /// // 横に揺れる波: 元の絵の u を sin でずらして読む。
-    /// #let wave = PixelExpr::num(2.0).mul(PixelExpr::sin(PixelExpr::v().div(PixelExpr::num(6.0)).add(PixelExpr::time().div(PixelExpr::num(300.0)))))
-    /// #bg.add_effect(Effect::Shader(PixelColor::sample(PixelVec2::new(PixelExpr::u().add(wave), PixelExpr::v()))))
-    /// ```
-    ///
-    /// Decides the color of each output pixel with a pixel expression (shimmering, ripples, color replacement, ..). The
-    /// expression can read the object's picture with `PixelColor::sample`. Its parameters are `EffectParam::Entry(0..15)`,
-    /// read by `PixelExpr::param` in the expression (0 at first). The runtime makes a shader from the expression (expressions
-    /// of the same shape share one).
-    ///
-    /// ```biwa
-    /// // A horizontal wave: read the original picture with u shifted by a sine.
-    /// #let wave = PixelExpr::num(2.0).mul(PixelExpr::sin(PixelExpr::v().div(PixelExpr::num(6.0)).add(PixelExpr::time().div(PixelExpr::num(300.0)))))
-    /// #bg.add_effect(Effect::Shader(PixelColor::sample(PixelVec2::new(PixelExpr::u().add(wave), PixelExpr::v()))))
-    /// ```
-    Shader(PixelColor),
-    /// 物体をメッシュ (格子) にして、頂点を式で動かす (旗のはためき・布の揺れ・ふくらみなど)。パラメータは
-    /// `EffectParam::Entry(0..15)` で、式の `MeshExpr::param` が読む。
-    ///
-    /// Makes the object a mesh (a grid) and moves its vertices with an expression (a flag flapping, cloth swaying,
-    /// bulging, ..). Its parameters are `EffectParam::Entry(0..15)`, read by `MeshExpr::param` in the expression.
+    Matrix(ColorMatrix),
+    Pixel(PixelColor),
     Mesh(MeshWarp),
-    /// 物体を破片に分けて、破片ごとに式で動かす (割れて散る・崩れる・組み上がるなど)。パラメータは
-    /// `EffectParam::Entry(0..15)`。
-    ///
-    /// Splits the object into shards and moves each with expressions (shattering and scattering, crumbling, assembling,
-    /// ..). Its parameters are `EffectParam::Entry(0..15)`.
     Shatter(Shatter),
 }
 
-/// メッシュの効果 (`Effect::Mesh`) の中身。頂点 (`u`, `v`) を `position` の位置へ動かす (どちらも `Ox` / `Oy` と同じ単位)。
+/// 効果のパラメータの型が実装する。`CanvasEffect::set` / `animate_with` が、どのパラメータかを runtime に伝えるのに使う。
 ///
-/// The contents of a mesh effect (`Effect::Mesh`): moves the vertex (`u`, `v`) to `position` (both in the same unit as
+/// Implemented by the parameter types of effects. `CanvasEffect::set` / `animate_with` use it to tell the runtime which
+/// parameter is meant.
+pub trait EffectParamKind {
+    /// パラメータの指す先 (std が使う)。
+    ///
+    /// What the parameter points at (used by std).
+    fn effect_slot(self) -> EffectSlot;
+}
+
+/// 効果のパラメータの指す先。中身は見えない。
+///
+/// What an effect parameter points at. It is opaque.
+pub struct EffectSlot {
+    slot: EffectSlotKind,
+}
+
+impl EffectSlot {
+    pub(super) fn kind(self) -> EffectSlotKind { self.slot }
+}
+
+/// パラメータの指す先 (runtime の番号への対応は `runtime::canvas` が持つ)。
+pub(package) enum EffectSlotKind {
+    /// 色の効果の強さ・色相の角度。
+    Amount,
+    /// ぼかし・モザイクの横。
+    Width,
+    /// ぼかし・モザイクの縦。
+    Height,
+    /// 色の行列の要素。
+    Matrix(MatrixOutput, MatrixInput),
+    /// 式の変数。
+    Var(EffectVar),
+}
+
+/// 効果のパラメータ (`Param`) のアニメーション。`CanvasEffect::animate_with` で始める。
+///
+/// An animation of an effect's parameter (`Param`). Start it with `CanvasEffect::animate_with`.
+pub type EffectAnimation[P] = Animation[P];
+
+// ---- 色の効果 ----
+
+/// 色の効果 (CSS の filter 関数と同じ)。`ColorFilter::sepia(1.0)` のように作る。パラメータは `ColorFilterParam`。
+///
+/// ```biwa
+/// #let sepia = bg.add_effect(ColorFilter::sepia(0.0))
+/// #sepia.animate_with(EffectAnimation::new(ColorFilterParam::Amount, Composite::Replace,
+///     Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(800))))
+/// ```
+///
+/// A color effect (as the CSS filter functions). Make one as in `ColorFilter::sepia(1.0)`. Its parameters are
+/// `ColorFilterParam`.
+///
+/// ```biwa
+/// #let sepia = bg.add_effect(ColorFilter::sepia(0.0))
+/// #sepia.animate_with(EffectAnimation::new(ColorFilterParam::Amount, Composite::Replace,
+///     Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(800))))
+/// ```
+pub struct ColorFilter {
+    kind: ColorFilterKind,
+    amount: Float,
+}
+
+/// 色の効果の種類。
+pub(package) enum ColorFilterKind {
+    Grayscale,
+    Sepia,
+    Saturate,
+    Invert,
+    Brightness,
+    Contrast,
+}
+
+/// 色の効果 (`ColorFilter`) のパラメータ。
+///
+/// The parameters of a color effect (`ColorFilter`).
+pub enum ColorFilterParam {
+    /// 強さ (`ColorFilter` を作ったときの値)。
+    ///
+    /// The amount (the value the `ColorFilter` was made with).
+    Amount,
+}
+
+impl ColorFilter {
+    /// 白黒にする (0〜1。1 で完全に白黒)。
+    ///
+    /// Makes it grayscale (0 to 1; 1 is fully gray).
+    pub fn grayscale(amount: Float) -> Self { Self { kind = ColorFilterKind::Grayscale, amount = amount } }
+
+    /// セピアにする (0〜1)。
+    ///
+    /// Makes it sepia (0 to 1).
+    pub fn sepia(amount: Float) -> Self { Self { kind = ColorFilterKind::Sepia, amount = amount } }
+
+    /// 彩度 (1 で変わらない、0 で白黒、1 より大きいと鮮やか)。
+    ///
+    /// The saturation (1 leaves it unchanged, 0 is gray, above 1 is vivid).
+    pub fn saturate(amount: Float) -> Self { Self { kind = ColorFilterKind::Saturate, amount = amount } }
+
+    /// 色を反転する (0〜1)。
+    ///
+    /// Inverts the colors (0 to 1).
+    pub fn invert(amount: Float) -> Self { Self { kind = ColorFilterKind::Invert, amount = amount } }
+
+    /// 明るさ (1 で変わらない、0 で黒)。
+    ///
+    /// The brightness (1 leaves it unchanged, 0 is black).
+    pub fn brightness(amount: Float) -> Self { Self { kind = ColorFilterKind::Brightness, amount = amount } }
+
+    /// コントラスト (1 で変わらない、0 で灰色)。
+    ///
+    /// The contrast (1 leaves it unchanged, 0 is gray).
+    pub fn contrast(amount: Float) -> Self { Self { kind = ColorFilterKind::Contrast, amount = amount } }
+}
+
+impl ColorFilter: Effect {
+    type Param = ColorFilterParam;
+
+    fn effect_spec(self) -> EffectSpec { EffectSpec { kind = EffectKind::Filter(self.kind, self.amount) } }
+}
+
+impl ColorFilterParam: EffectParamKind {
+    fn effect_slot(self) -> EffectSlot { EffectSlot { slot = EffectSlotKind::Amount } }
+}
+
+/// 色相を回す効果。パラメータは `HueRotateParam`。
+///
+/// An effect that rotates the hue. Its parameters are `HueRotateParam`.
+pub struct HueRotate {
+    angle: Angle,
+}
+
+/// 色相を回す効果 (`HueRotate`) のパラメータ。
+///
+/// The parameters of a hue rotation (`HueRotate`).
+pub enum HueRotateParam {
+    /// 回す角度 (度)。
+    ///
+    /// The angle to rotate by, in degrees.
+    Angle,
+}
+
+impl HueRotate {
+    /// 色相を `angle` だけ回す。
+    ///
+    /// Rotates the hue by `angle`.
+    pub fn new(angle: Angle) -> Self { Self { angle = angle } }
+}
+
+impl HueRotate: Effect {
+    type Param = HueRotateParam;
+
+    fn effect_spec(self) -> EffectSpec { EffectSpec { kind = EffectKind::HueRotate(self.angle) } }
+}
+
+impl HueRotateParam: EffectParamKind {
+    fn effect_slot(self) -> EffectSlot { EffectSlot { slot = EffectSlotKind::Amount } }
+}
+
+// ---- ぼかし・モザイク ----
+
+/// ガウスぼかし。横と縦の標準偏差を決める。ぼけた分は物体の外へ広がる。パラメータは `BlurParam`。
+///
+/// A Gaussian blur with horizontal and vertical standard deviations. The blur spreads outside the object. Its
+/// parameters are `BlurParam`.
+pub struct Blur {
+    width: Cw,
+    height: Ch,
+}
+
+/// ぼかし (`Blur`) のパラメータ (canvas の単位)。
+///
+/// The parameters of a blur (`Blur`), in Canvas units.
+pub enum BlurParam {
+    /// 横の標準偏差。
+    ///
+    /// The horizontal standard deviation.
+    Width,
+    /// 縦の標準偏差。
+    ///
+    /// The vertical standard deviation.
+    Height,
+}
+
+impl Blur {
+    /// 横 `width`・縦 `height` の標準偏差でぼかす。
+    ///
+    /// Blurs with the standard deviations `width` horizontally and `height` vertically.
+    pub fn new(width: Cw, height: Ch) -> Self { Self { width = width, height = height } }
+}
+
+impl Blur: Effect {
+    type Param = BlurParam;
+
+    fn effect_spec(self) -> EffectSpec { EffectSpec { kind = EffectKind::Blur(self.width, self.height) } }
+}
+
+impl BlurParam: EffectParamKind {
+    fn effect_slot(self) -> EffectSlot {
+        match self {
+            BlurParam::Width => EffectSlot { slot = EffectSlotKind::Width },
+            BlurParam::Height => EffectSlot { slot = EffectSlotKind::Height },
+        }
+    }
+}
+
+/// モザイク。ブロックの幅と高さを決める。格子は物体の軸の点に揃う。パラメータは `MosaicParam`。
+///
+/// A mosaic with the block width and height. The grid is aligned to the object's anchor point. Its parameters are
+/// `MosaicParam`.
+pub struct Mosaic {
+    width: Cw,
+    height: Ch,
+}
+
+/// モザイク (`Mosaic`) のパラメータ (canvas の単位)。
+///
+/// The parameters of a mosaic (`Mosaic`), in Canvas units.
+pub enum MosaicParam {
+    /// ブロックの幅。
+    ///
+    /// The block width.
+    Width,
+    /// ブロックの高さ。
+    ///
+    /// The block height.
+    Height,
+}
+
+impl Mosaic {
+    /// 幅 `width`・高さ `height` のブロックにする。
+    ///
+    /// Makes blocks of width `width` and height `height`.
+    pub fn new(width: Cw, height: Ch) -> Self { Self { width = width, height = height } }
+}
+
+impl Mosaic: Effect {
+    type Param = MosaicParam;
+
+    fn effect_spec(self) -> EffectSpec { EffectSpec { kind = EffectKind::Mosaic(self.width, self.height) } }
+}
+
+impl MosaicParam: EffectParamKind {
+    fn effect_slot(self) -> EffectSlot {
+        match self {
+            MosaicParam::Width => EffectSlot { slot = EffectSlotKind::Width },
+            MosaicParam::Height => EffectSlot { slot = EffectSlotKind::Height },
+        }
+    }
+}
+
+// ---- 色の行列 ----
+
+/// 色の行列の出す成分 (行)。
+///
+/// The output component of a color matrix (a row).
+pub enum MatrixOutput {
+    /// 赤。
+    ///
+    /// Red.
+    R,
+    /// 緑。
+    ///
+    /// Green.
+    G,
+    /// 青。
+    ///
+    /// Blue.
+    B,
+    /// 不透明度。
+    ///
+    /// Opacity.
+    A,
+}
+
+/// 色の行列の入る成分 (列)。`Offset` は足す値。
+///
+/// The input component of a color matrix (a column). `Offset` is the value added.
+pub enum MatrixInput {
+    /// 赤の係数。
+    ///
+    /// The coefficient of red.
+    R,
+    /// 緑の係数。
+    ///
+    /// The coefficient of green.
+    G,
+    /// 青の係数。
+    ///
+    /// The coefficient of blue.
+    B,
+    /// 不透明度の係数。
+    ///
+    /// The coefficient of opacity.
+    A,
+    /// 足す値 (0〜1)。
+    ///
+    /// The value added (0 to 1).
+    Offset,
+}
+
+/// 色の行列 (`ColorMatrix`) のパラメータ: 行列の要素 1 つ。
+///
+/// The parameter of a color matrix (`ColorMatrix`): one element of the matrix.
+pub struct MatrixEntry {
+    output: MatrixOutput,
+    input: MatrixInput,
+}
+
+impl MatrixEntry {
+    /// 成分 `output` の行の、`input` の列の要素。
+    ///
+    /// The element in the row of `output` and the column of `input`.
+    pub fn new(output: MatrixOutput, input: MatrixInput) -> Self { Self { output = output, input = input } }
+}
+
+impl MatrixEntry: EffectParamKind {
+    fn effect_slot(self) -> EffectSlot { EffectSlot { slot = EffectSlotKind::Matrix(self.output, self.input) } }
+}
+
+impl ColorMatrix: Effect {
+    type Param = MatrixEntry;
+
+    fn effect_spec(self) -> EffectSpec { EffectSpec { kind = EffectKind::Matrix(self) } }
+}
+
+// ---- 式の効果 ----
+
+/// ピクセルの式で、出すピクセルごとの色を決める効果 (ゆらぎ・波紋・色の置き換えなど)。式は `PixelColor::sample` で
+/// 物体の絵を読める。パラメータは式の中の変数 (`EffectVar`)。runtime が式から shader を作る (同じ形の式は使い回す)。
+///
+/// ```biwa
+/// // 横に揺れる波: 元の絵の u を sin でずらして読む。強さは変数 amp で、0 から 1 へ動かす。
+/// #let amp = EffectVar::new("amp", 0.0)
+/// #let wave = PixelExpr::var(amp).mul(PixelExpr::sin(PixelExpr::v().div(PixelExpr::num(6.0)).add(PixelExpr::time().div(PixelExpr::num(300.0)))))
+/// #let haze = bg.add_effect(PixelShader::new(PixelColor::sample(PixelVec2::new(PixelExpr::u().add(wave), PixelExpr::v()))))
+/// #haze.animate_with(EffectAnimation::new(amp, Composite::Replace, Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(800))))
+/// ```
+///
+/// An effect that decides the color of each output pixel with a pixel expression (shimmering, ripples, color
+/// replacement, ..). The expression can read the object's picture with `PixelColor::sample`. Its parameters are the
+/// variables (`EffectVar`) in the expression. The runtime makes a shader from the expression (expressions of the same
+/// shape share one).
+///
+/// ```biwa
+/// // A horizontal wave: read the original picture with u shifted by a sine. The strength is the variable amp, animated
+/// // from 0 to 1.
+/// #let amp = EffectVar::new("amp", 0.0)
+/// #let wave = PixelExpr::var(amp).mul(PixelExpr::sin(PixelExpr::v().div(PixelExpr::num(6.0)).add(PixelExpr::time().div(PixelExpr::num(300.0)))))
+/// #let haze = bg.add_effect(PixelShader::new(PixelColor::sample(PixelVec2::new(PixelExpr::u().add(wave), PixelExpr::v()))))
+/// #haze.animate_with(EffectAnimation::new(amp, Composite::Replace, Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(800))))
+/// ```
+pub struct PixelShader {
+    color: PixelColor,
+}
+
+impl PixelShader {
+    /// 出すピクセルの色を `color` にする。
+    ///
+    /// Makes `color` the color of each output pixel.
+    pub fn new(color: PixelColor) -> Self { Self { color = color } }
+}
+
+impl PixelShader: Effect {
+    type Param = EffectVar;
+
+    fn effect_spec(self) -> EffectSpec { EffectSpec { kind = EffectKind::Pixel(self.color) } }
+}
+
+impl MeshWarp: Effect {
+    type Param = EffectVar;
+
+    fn effect_spec(self) -> EffectSpec { EffectSpec { kind = EffectKind::Mesh(self) } }
+}
+
+impl Shatter: Effect {
+    type Param = EffectVar;
+
+    fn effect_spec(self) -> EffectSpec { EffectSpec { kind = EffectKind::Shatter(self) } }
+}
+
+impl EffectVar: EffectParamKind {
+    fn effect_slot(self) -> EffectSlot { EffectSlot { slot = EffectSlotKind::Var(self) } }
+}
+
+/// メッシュの効果。物体をメッシュ (格子) にして、頂点を式で動かす (旗のはためき・布の揺れ・ふくらみなど)。パラメータは式の中の変数 (`EffectVar`)。
+/// 頂点 (`u`, `v`) を `position` の位置へ動かす (どちらも `Ox` / `Oy` と同じ単位)。
+///
+/// A mesh effect: makes the object a mesh (a grid) and moves its vertices with expressions (a flag flapping, cloth
+/// swaying, bulging, ..). Its parameters are the variables (`EffectVar`) in the expressions. It moves the vertex (`u`, `v`) to `position` (both in the same unit as
 /// `Ox` / `Oy`).
 pub struct MeshWarp {
     position: MeshVec2,
@@ -1172,7 +1542,7 @@ impl MeshWarp {
     /// ```biwa
     /// // 横に波打つ: v に応じて u をずらす。
     /// #let flap = MeshExpr::num(3.0).mul(MeshExpr::sin(MeshExpr::v().div(MeshExpr::num(8.0)).add(MeshExpr::time().div(MeshExpr::num(200.0)))))
-    /// #flag.add_effect(Effect::Mesh(MeshWarp::new(MeshVec2::new(MeshExpr::u().add(flap), MeshExpr::v()))))
+    /// #flag.add_effect(MeshWarp::new(MeshVec2::new(MeshExpr::u().add(flap), MeshExpr::v())))
     /// ```
     ///
     /// Makes a mesh that moves each vertex to `position`. The grid density is automatic (every 16 px, up to 128 × 128).
@@ -1180,7 +1550,7 @@ impl MeshWarp {
     /// ```biwa
     /// // Wave sideways: shift u by v.
     /// #let flap = MeshExpr::num(3.0).mul(MeshExpr::sin(MeshExpr::v().div(MeshExpr::num(8.0)).add(MeshExpr::time().div(MeshExpr::num(200.0)))))
-    /// #flag.add_effect(Effect::Mesh(MeshWarp::new(MeshVec2::new(MeshExpr::u().add(flap), MeshExpr::v()))))
+    /// #flag.add_effect(MeshWarp::new(MeshVec2::new(MeshExpr::u().add(flap), MeshExpr::v())))
     /// ```
     pub fn new(position: MeshVec2) -> Self {
         Self { position = position, cols = 0, rows = 0, margin_w = Cw::cw(0.0), margin_h = Ch::ch(0.0) }
@@ -1269,10 +1639,12 @@ impl ShardPolygon {
     pub(super) fn points(self) -> Vec[ShardPoint] { self.points }
 }
 
-/// 破片の効果 (`Effect::Shatter`) の中身。破片ごとに、ずれ (`offset`)・回転 (`angle`、度、反時計回りが正)・
+/// 破片の効果。物体を破片に分けて、破片ごとに式で動かす (割れて散る・崩れる・組み上がるなど)。パラメータは式の中の変数
+/// (`EffectVar`)。破片ごとに、ずれ (`offset`)・回転 (`angle`、度、反時計回りが正)・
 /// 拡大率 (`scale`)・不透明度 (`alpha`、0〜1) を式で決める。回転と拡大は破片の中心のまわりに掛かる。
 ///
-/// The contents of a shatter effect (`Effect::Shatter`): for each shard, expressions decide the offset (`offset`), the
+/// A shatter effect: splits the object into shards and moves each with expressions (shattering and scattering, crumbling,
+/// assembling, ..). Its parameters are the variables (`EffectVar`) in the expressions. For each shard, expressions decide the offset (`offset`), the
 /// rotation (`angle`, in degrees, counterclockwise positive), the scale (`scale`) and the opacity (`alpha`, 0 to 1).
 /// Rotation and scaling apply around the shard's center.
 pub struct Shatter {
@@ -1289,23 +1661,25 @@ impl Shatter {
     /// 形 `pattern` の破片に分ける。初めは動かない (ずれ 0・回転 0・拡大率 1・不透明度 1)。
     ///
     /// ```biwa
-    /// // 割れて、破片ごとの向きへ散る (param 0 を 0 から 1 へ動かす)。
-    /// #let t = ShardExpr::param(0)
+    /// // 割れて、破片ごとの向きへ散る (変数 t を 0 から 1 へ動かす)。
+    /// #let progress = EffectVar::new("t", 0.0)
+    /// #let t = ShardExpr::var(progress)
     /// #let away = ShardVec2::new(ShardExpr::center_x(), ShardExpr::center_y()).scale(t.mul(ShardExpr::num(2.0)))
     /// #let turn = t.mul(ShardExpr::rand(1.0, 7.0)).mul(ShardExpr::num(180.0))
     /// #let shards = Shatter::new(ShardPattern::Voronoi(40, 7.0)).offset(away).angle(turn).alpha(ShardExpr::num(1.0).sub(t))
-    /// #let glass = bg.add_effect(Effect::Shatter(shards))
+    /// #let glass = bg.add_effect(shards)
     /// ```
     ///
     /// Splits it into shards of the shape `pattern`. At first they do not move (offset 0, rotation 0, scale 1, opacity 1).
     ///
     /// ```biwa
-    /// // Shatter and scatter each shard in its own direction (animate param 0 from 0 to 1).
-    /// #let t = ShardExpr::param(0)
+    /// // Shatter and scatter each shard in its own direction (animate the variable t from 0 to 1).
+    /// #let progress = EffectVar::new("t", 0.0)
+    /// #let t = ShardExpr::var(progress)
     /// #let away = ShardVec2::new(ShardExpr::center_x(), ShardExpr::center_y()).scale(t.mul(ShardExpr::num(2.0)))
     /// #let turn = t.mul(ShardExpr::rand(1.0, 7.0)).mul(ShardExpr::num(180.0))
     /// #let shards = Shatter::new(ShardPattern::Voronoi(40, 7.0)).offset(away).angle(turn).alpha(ShardExpr::num(1.0).sub(t))
-    /// #let glass = bg.add_effect(Effect::Shatter(shards))
+    /// #let glass = bg.add_effect(shards)
     /// ```
     pub fn new(pattern: ShardPattern) -> Self {
         Self {
@@ -1388,31 +1762,35 @@ pub struct ParticleEmitter {
     scale: ParticleExpr,
     angle: ParticleExpr,
     alpha: ParticleExpr,
+    tint: ParticleColor,
+    softness: ParticleExpr,
 }
 
 impl ParticleEmitter {
     /// `interval` ごとに生まれ `lifetime` で消える粒を作る。初めは発生源に止まっている (位置 0・拡大率 1・回転 0・不透明度 1)。
-    /// 粒の高さは canvas の高さの 3% (幅は画像の縦横比)。
+    /// 粒の高さは canvas の高さの 3% (幅は元の箱の縦横比)。
     ///
     /// ```biwa
     /// // 舞い落ちる花びら: 番号ごとの乱数で横の位置と揺れを変える。
     /// #let x = ParticleExpr::rand(1.0, 3.0).sub(ParticleExpr::num(0.5)).mul(ParticleExpr::num(100.0))
     /// #let y = ParticleExpr::num(55.0).sub(ParticleExpr::life().mul(ParticleExpr::num(110.0)))
     /// #let sway = ParticleExpr::num(4.0).mul(ParticleExpr::sin(ParticleExpr::age().div(ParticleExpr::num(400.0))))
-    /// #g.canvas().particles(Image::new("images/petal.png"), z_index(3), cx(0.0), cy(0.0),
+    /// #let petal = g.canvas().image_reference(Image::new("images/petal.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(3.0)), Alpha::opaque())
+    /// #g.canvas().particles(petal, z_index(3), cx(0.0), cy(0.0),
     ///     ParticleEmitter::new(ms(120), ms(5000)).position(ParticleVec2::new(x.add(sway), y)))
     /// ```
     ///
     /// Makes particles born every `interval` that disappear after `lifetime`. At first they stay at the emitter
     /// (position 0, scale 1, rotation 0, opacity 1). A particle is 3% of the Canvas height tall (its width follows the
-    /// image's aspect ratio).
+    /// aspect ratio of the source's box).
     ///
     /// ```biwa
     /// // Falling petals: random per number for the horizontal position and the sway.
     /// #let x = ParticleExpr::rand(1.0, 3.0).sub(ParticleExpr::num(0.5)).mul(ParticleExpr::num(100.0))
     /// #let y = ParticleExpr::num(55.0).sub(ParticleExpr::life().mul(ParticleExpr::num(110.0)))
     /// #let sway = ParticleExpr::num(4.0).mul(ParticleExpr::sin(ParticleExpr::age().div(ParticleExpr::num(400.0))))
-    /// #g.canvas().particles(Image::new("images/petal.png"), z_index(3), cx(0.0), cy(0.0),
+    /// #let petal = g.canvas().image_reference(Image::new("images/petal.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(3.0)), Alpha::opaque())
+    /// #g.canvas().particles(petal, z_index(3), cx(0.0), cy(0.0),
     ///     ParticleEmitter::new(ms(120), ms(5000)).position(ParticleVec2::new(x.add(sway), y)))
     /// ```
     pub fn new(interval: Duration, lifetime: Duration) -> Self {
@@ -1425,49 +1803,51 @@ impl ParticleEmitter {
             scale = ParticleExpr::num(1.0),
             angle = ParticleExpr::num(0.0),
             alpha = ParticleExpr::num(1.0),
+            tint = Color4::new(ParticleExpr::num(1.0), ParticleExpr::num(1.0), ParticleExpr::num(1.0), ParticleExpr::num(1.0)),
+            softness = ParticleExpr::num(0.0),
         }
     }
 
-    /// 粒の高さを `h` にした版 (幅は画像の縦横比)。
+    /// 粒の高さを `h` にした版 (幅は元の箱の縦横比)。
     ///
-    /// A version whose particles are `h` tall (the width follows the image's aspect ratio).
+    /// A version whose particles are `h` tall (the width follows the aspect ratio of the source's box).
     pub fn height(self, h: Ch) -> Self {
-        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = h, position = self.position, scale = self.scale, angle = self.angle, alpha = self.alpha }
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = h, position = self.position, scale = self.scale, angle = self.angle, alpha = self.alpha, tint = self.tint, softness = self.softness }
     }
 
     /// `d` の間だけ生み、その後は今ある粒が消えるのを待つ版。
     ///
     /// A version that emits only for `d`, then lets the existing particles fade out.
     pub fn emit_for(self, d: Duration) -> Self {
-        Self { interval = self.interval, lifetime = self.lifetime, emit_for = Some(d), height = self.height, position = self.position, scale = self.scale, angle = self.angle, alpha = self.alpha }
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = Some(d), height = self.height, position = self.position, scale = self.scale, angle = self.angle, alpha = self.alpha, tint = self.tint, softness = self.softness }
     }
 
     /// 位置を `position` にした版。
     ///
     /// A version with the position `position`.
     pub fn position(self, position: ParticleVec2) -> Self {
-        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = position, scale = self.scale, angle = self.angle, alpha = self.alpha }
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = position, scale = self.scale, angle = self.angle, alpha = self.alpha, tint = self.tint, softness = self.softness }
     }
 
     /// 拡大率を `scale` にした版。
     ///
     /// A version with the scale `scale`.
     pub fn scale(self, scale: ParticleExpr) -> Self {
-        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = self.position, scale = scale, angle = self.angle, alpha = self.alpha }
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = self.position, scale = scale, angle = self.angle, alpha = self.alpha, tint = self.tint, softness = self.softness }
     }
 
     /// 回転 (度) を `angle` にした版。
     ///
     /// A version with the rotation (degrees) `angle`.
     pub fn angle(self, angle: ParticleExpr) -> Self {
-        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = self.position, scale = self.scale, angle = angle, alpha = self.alpha }
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = self.position, scale = self.scale, angle = angle, alpha = self.alpha, tint = self.tint, softness = self.softness }
     }
 
     /// 不透明度 (0〜1) を `alpha` にした版。
     ///
     /// A version with the opacity (0 to 1) `alpha`.
     pub fn alpha(self, alpha: ParticleExpr) -> Self {
-        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = self.position, scale = self.scale, angle = self.angle, alpha = alpha }
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = self.position, scale = self.scale, angle = self.angle, alpha = alpha, tint = self.tint, softness = self.softness }
     }
 
     pub(super) fn interval(self) -> Duration { self.interval }
@@ -1478,92 +1858,98 @@ impl ParticleEmitter {
 
     pub(super) fn height_raw(self) -> Ch { self.height }
 
-    pub(super) fn outputs(self) -> Vec[ParticleExpr] {
-        Vec::vec(self.position.x(), self.position.y(), self.scale, self.angle, self.alpha)
+    /// 粒の色に掛けるもの (r・g・b・a。どれも 0〜1。既定は 1) を `tint` にした版。白い元を色付けするのにも使う。
+    ///
+    /// A version that multiplies the particles' color by `tint` (r, g, b and a, each 0 to 1; 1 by default). Also used to
+    /// color a white source.
+    pub fn tint(self, tint: ParticleColor) -> Self {
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = self.position, scale = self.scale, angle = self.angle, alpha = self.alpha, tint = tint, softness = self.softness }
     }
-}
 
-/// 置いたパーティクルの発生源へのハンドル。発生源そのものは位置・不透明度・回転などを持つ物体で、チェーンで動かせる。
-///
-/// A handle to an emitter of particles that was put. The emitter itself is an object with a position, opacity, rotation
-/// and so on, and chains move it.
-pub struct CanvasParticles {
-    object: CanvasObject,
+    /// 粒のふちのぼかし (canvas の高さの単位。標準偏差) を `softness` にした版。粒の元が楕円の図形 (塗りだけで効果もマスクも無い)
+    /// のときだけ効く (粒ごとに shader で計算する)。ほかの元をぼかすなら、元にぼかしを掛ける。
+    ///
+    /// A version with the soft edge of the particles `softness` (a standard deviation in Canvas height units). It works
+    /// only when the source is an ellipse figure (fill only, without effects or masks), computed per particle in the
+    /// shader. To soften other sources, blur the source itself.
+    pub fn softness(self, softness: ParticleExpr) -> Self {
+        Self { interval = self.interval, lifetime = self.lifetime, emit_for = self.emit_for, height = self.height, position = self.position, scale = self.scale, angle = self.angle, alpha = self.alpha, tint = self.tint, softness = softness }
+    }
+
+    pub(super) fn outputs(self) -> Vec[ParticleExpr] {
+        Vec::vec(self.position.x(), self.position.y(), self.scale, self.angle, self.alpha, self.tint.r(), self.tint.g(), self.tint.b(),
+            self.tint.a(), self.softness)
+    }
 }
 
 impl CanvasParticles {
-    pub(super) fn create(
-        image: Image, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY,
+    pub(super) fn create_particles(
+        source: CanvasNodeRef, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY,
         emitter: ParticleEmitter,
     ) -> Self {
-        let id = runtime::canvas::canvas_particles_create(canvas, parent, image.path(), z_index, x, y, emitter);
-        Self { object = CanvasObject::made(id, canvas) }
-    }
-
-    /// 粒の合わせ方を変える (光の粒なら `Blend::Add`)。
-    ///
-    /// Changes how the particles are blended (`Blend::Add` for particles of light).
-    pub fn set_blend(self, blend: Blend) -> Self {
-        self.object.set_blend(blend);
-        self
-    }
-
-    /// 式のパラメータ `index` (0〜15) をすぐ `value` にする (式の `ParticleExpr::param` が読む)。
-    ///
-    /// Sets the expression parameter `index` (0 to 15) to `value` at once (read by `ParticleExpr::param`).
-    pub fn set_param(self, index: Uint, value: Float) -> Self {
-        runtime::canvas::canvas_particles_set_param(self.object.id, index, value);
-        self
-    }
-
-    /// 式のパラメータのアニメーションを一斉に始める (`EffectParam::Entry(i)` が式の `param(i)`)。物語の進行に結びつける。
-    ///
-    /// Starts animations of the expression parameters together (`EffectParam::Entry(i)` is `param(i)` in the expressions),
-    /// tied to the story.
-    pub fn animate_params_with(self, animations: EffectAnimation...) -> CanvasAnimationHandle {
-        let ids: Vec[CanvasAnimationId] = Vec::new();
-        for a in Vec::vec(animations...) {
-            ids.push(runtime::canvas::canvas_particles_animation_attach(self.object.id, a));
+        let nodes: Vec[ExprNode] = Vec::new();
+        for out in emitter.outputs() {
+            nodes.push(out.node());
         }
-        runtime::timeline::timeline_fire(TimelineSync::Sync);
-        CanvasAnimationHandle::new(ids)
+        let vars = runtime::animation::expr_vars(nodes);
+        let id = runtime::canvas::canvas_particles_create(canvas, parent, source.id(), z_index, x, y, emitter, vars);
+        CanvasLeaf { node = CanvasNodeRef::new(id, canvas), kind = ParticlesObject { vars = vars } }
     }
 
-    /// 発生源の位置などのアニメーションを一斉に始める (`CanvasObject::animate_with` と同じ)。
+    /// 式の変数 `var` をすぐ `value` にする (式で使っていない変数なら何もしない)。
     ///
-    /// Starts animations of the emitter's position and so on together (as `CanvasObject::animate_with`).
-    pub fn animate_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
-        let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
-        runtime::timeline::timeline_fire(TimelineSync::Sync);
-        handle
+    /// Sets the expression variable `var` to `value` at once (does nothing for a variable the expressions do not use).
+    pub fn set_var(self, var: EffectVar, value: Float) -> Self {
+        runtime::canvas::canvas_particles_set_var(self.node.id(), self.kind.vars, var, value);
+        self
+    }
+
+    /// 式の変数のアニメーションを一斉に始める。物語の進行に結びつける。式で使っていない変数のアニメーションは始まらない。
+    ///
+    /// ```biwa
+    /// #let wind = EffectVar::new("wind", 0.0)
+    /// // .. 粒の位置の式に ParticleExpr::var(wind) を使う ..
+    /// #snow.animate_vars_with(EffectAnimation::new(wind, Composite::Replace, Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(2000))))
+    /// ```
+    ///
+    /// Starts animations of the expression variables together, tied to the story. Animations of variables the
+    /// expressions do not use do not start.
+    ///
+    /// ```biwa
+    /// #let wind = EffectVar::new("wind", 0.0)
+    /// // .. use ParticleExpr::var(wind) in the particles' position ..
+    /// #snow.animate_vars_with(EffectAnimation::new(wind, Composite::Replace, Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(2000))))
+    /// ```
+    pub fn animate_vars_with(self, animations: EffectAnimation[EffectVar]...) -> CanvasAnimationHandle {
+        self.attach_vars(Vec::vec(animations...), TimelineSync::Sync)
+    }
+
+    /// `animate_vars_with` と同じだが、物語の進行とは無関係に始める。
+    ///
+    /// Like `animate_vars_with`, but independent of the story.
+    pub fn animate_vars_free_with(self, animations: EffectAnimation[EffectVar]...) -> CanvasAnimationHandle {
+        self.attach_vars(Vec::vec(animations...), TimelineSync::Free)
+    }
+
+    fn attach_vars(self, animations: Vec[EffectAnimation[EffectVar]], sync: TimelineSync) -> CanvasAnimationHandle {
+        let ids: Vec[CanvasAnimationId] = Vec::new();
+        for a in animations {
+            match runtime::canvas::canvas_particles_var_animation_attach(
+                self.node.id(), self.kind.vars, a.param(), a.composite(), a.expr(), a.delay(), a.lasting()) {
+                Some(id) => { ids.push(id); },
+                None => {},
+            }
+        }
+        runtime::timeline::timeline_fire(sync);
+        CanvasAnimationHandle::new(ids)
     }
 
     /// 発生源ごと (粒も全部) 消す。
     ///
     /// Removes the emitter together with all its particles.
     pub fn delete(self, after: Duration) {
-        self.object.delete(after);
+        self.node.delete(after);
     }
-
-    /// 複数のパラメータを一斉に動かすチェーン (`CanvasObject::and` と同じ)。
-    ///
-    /// A chain that animates several parameters together (as `CanvasObject::and`).
-    pub fn and(self) -> ObjectBatchChain { self.object.and() }
-
-    /// x 座標のチェーン (`CanvasObject::x_then` と同じ)。
-    ///
-    /// The chain for the x coordinate (as `CanvasObject::x_then`).
-    pub fn x_then(self) -> ObjectParamXChain { self.object.x_then() }
-
-    /// y 座標のチェーン (`CanvasObject::y_then` と同じ)。
-    ///
-    /// The chain for the y coordinate (as `CanvasObject::y_then`).
-    pub fn y_then(self) -> ObjectParamYChain { self.object.y_then() }
-
-    /// 不透明度のチェーン (`CanvasObject::alpha_then` と同じ)。
-    ///
-    /// The chain for the opacity (as `CanvasObject::alpha_then`).
-    pub fn alpha_then(self) -> ObjectParamAlphaChain { self.object.alpha_then() }
 }
 
 // --- 文字 ---------------------------------------------------------------------------
@@ -1586,7 +1972,7 @@ impl CanvasTextStyle {
     /// ```biwa
     /// #let title = g.canvas().text("第一章", z_index(5), cx(0.0), cy(10.0),
     ///     CanvasTextStyle::new(ch(9.0)).weight(TextWeight::bold()).align(TextAlign::Center))
-    /// #title.add_effect(Effect::Blur(cw(0.3), ch(0.3)))
+    /// #title.add_effect(Blur::new(cw(0.3), ch(0.3)))
     /// ```
     ///
     /// Text of size `size` (white, normal weight, the default font, no wrapping, aligned left).
@@ -1594,7 +1980,7 @@ impl CanvasTextStyle {
     /// ```biwa
     /// #let title = g.canvas().text("Chapter 1", z_index(5), cx(0.0), cy(10.0),
     ///     CanvasTextStyle::new(ch(9.0)).weight(TextWeight::bold()).align(TextAlign::Center))
-    /// #title.add_effect(Effect::Blur(cw(0.3), ch(0.3)))
+    /// #title.add_effect(Blur::new(cw(0.3), ch(0.3)))
     /// ```
     pub fn new(size: Ch) -> Self {
         Self { size = size, color = Color::white(), weight = TextWeight::normal(), font = None, max_width = None, align = TextAlign::Left }
@@ -1648,139 +2034,29 @@ impl CanvasTextStyle {
     pub(super) fn align_raw(self) -> TextAlign { self.align }
 }
 
-/// 置いた文字へのハンドル。文字の外は透明な画像と同じで、効果・マスク・合成・アニメーションを画像と同じに掛けられる。
-/// 箱は整形した文字の大きさで、位置は軸 (既定は中央) を指す。
-///
-/// A handle to text that was put. It acts like an image that is transparent outside the glyphs: effects, masks, blend
-/// modes and animations apply as to images. Its box is the size of the shaped text, and its position refers to the anchor
-/// (the center by default).
-pub struct CanvasText {
-    object: CanvasObject,
-}
-
 impl CanvasText {
-    pub(super) fn create(
+    pub(super) fn create_text(
         text: String, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY,
-        style: CanvasTextStyle,
+        style: CanvasTextStyle, reference: Bool,
     ) -> Self {
-        let id = runtime::canvas::canvas_text_create(canvas, parent, text, z_index, x, y, style);
-        Self { object = CanvasObject::made(id, canvas) }
+        let id = runtime::canvas::canvas_text_create(canvas, parent, text, z_index, x, y, style, reference);
+        CanvasLeaf { node = CanvasNodeRef::new(id, canvas), kind = TextObject {} }
     }
 
     /// 文字列を `text` に変える (書式はそのまま。箱は新しい文字列の大きさになる)。
     ///
     /// Changes the string to `text` (the style stays; the box becomes the size of the new string).
     pub fn set_text(self, text: String) -> Self {
-        runtime::canvas::canvas_text_set(self.object.id, text);
+        runtime::canvas::canvas_text_set(self.node.id(), text);
         self
     }
 
-    /// 効果を足す (`CanvasObject::add_effect` と同じ)。
+    /// 文字を `after` 経ってから消す。
     ///
-    /// Adds an effect (as `CanvasObject::add_effect`).
-    pub fn add_effect(self, effect: Effect) -> CanvasEffect { self.object.add_effect(effect) }
-
-    /// マスクを置く (`CanvasObject::mask_with` と同じ)。
-    ///
-    /// Puts a mask (as `CanvasObject::mask_with`).
-    pub fn mask_with[X: Into[PosX], Y: Into[PosY]](self, mask: Mask, x: X, y: Y, size: CanvasSize) -> CanvasMask {
-        self.object.mask_with(mask, x, y, size)
-    }
-
-    /// 箱いっぱいのマスクを置く (`CanvasObject::mask_fill` と同じ)。
-    ///
-    /// Puts a mask that fills the box (as `CanvasObject::mask_fill`).
-    pub fn mask_fill(self, mask: Mask) -> CanvasMask { self.object.mask_fill(mask) }
-
-    /// 合わせ方を変える (`CanvasObject::set_blend` と同じ)。
-    ///
-    /// Changes the blend mode (as `CanvasObject::set_blend`).
-    pub fn set_blend(self, blend: Blend) -> Self {
-        self.object.set_blend(blend);
-        self
-    }
-
-    /// 軸をすぐ変える (`CanvasObject::set_anchor` と同じ)。
-    ///
-    /// Changes the anchor at once (as `CanvasObject::set_anchor`).
-    pub fn set_anchor(self, x: Ox, y: Oy) -> Self {
-        self.object.set_anchor(x, y);
-        self
-    }
-
-    /// 横の軸のまわりの回転をすぐ変える (`CanvasObject::set_phi` と同じ)。
-    ///
-    /// Changes the rotation around the horizontal axis at once (as `CanvasObject::set_phi`).
-    pub fn set_phi(self, phi: Theta) -> Self {
-        self.object.set_phi(phi);
-        self
-    }
-
-    /// 縦の軸のまわりの回転をすぐ変える (`CanvasObject::set_psi` と同じ)。
-    ///
-    /// Changes the rotation around the vertical axis at once (as `CanvasObject::set_psi`).
-    pub fn set_psi(self, psi: Theta) -> Self {
-        self.object.set_psi(psi);
-        self
-    }
-
-    /// せん断をすぐ変える (`CanvasObject::set_shear` と同じ)。
-    ///
-    /// Changes the shear at once (as `CanvasObject::set_shear`).
-    pub fn set_shear(self, x: Theta, y: Theta) -> Self {
-        self.object.set_shear(x, y);
-        self
-    }
-
-    /// アニメーションを一斉に始める (`CanvasObject::animate_with` と同じ)。
-    ///
-    /// Starts animations together (as `CanvasObject::animate_with`).
-    pub fn animate_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
-        let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
-        runtime::timeline::timeline_fire(TimelineSync::Sync);
-        handle
-    }
-
-    /// 物語の進行とは無関係にアニメーションを始める (`CanvasObject::animate_free_with` と同じ)。
-    ///
-    /// Starts animations independently of the story (as `CanvasObject::animate_free_with`).
-    pub fn animate_free_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
-        let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
-        runtime::timeline::timeline_fire(TimelineSync::Free);
-        handle
-    }
-
-    /// 消す。
-    ///
-    /// Removes it.
+    /// Removes the text after `after`.
     pub fn delete(self, after: Duration) {
-        self.object.delete(after);
+        self.node.delete(after);
     }
-
-    /// 複数のパラメータを一斉に動かすチェーン (`CanvasObject::and` と同じ)。
-    ///
-    /// A chain that animates several parameters together (as `CanvasObject::and`).
-    pub fn and(self) -> ObjectBatchChain { self.object.and() }
-
-    /// x 座標のチェーン (`CanvasObject::x_then` と同じ)。
-    ///
-    /// The chain for the x coordinate (as `CanvasObject::x_then`).
-    pub fn x_then(self) -> ObjectParamXChain { self.object.x_then() }
-
-    /// y 座標のチェーン (`CanvasObject::y_then` と同じ)。
-    ///
-    /// The chain for the y coordinate (as `CanvasObject::y_then`).
-    pub fn y_then(self) -> ObjectParamYChain { self.object.y_then() }
-
-    /// 不透明度のチェーン (`CanvasObject::alpha_then` と同じ)。
-    ///
-    /// The chain for the opacity (as `CanvasObject::alpha_then`).
-    pub fn alpha_then(self) -> ObjectParamAlphaChain { self.object.alpha_then() }
-
-    /// 回転の角度のチェーン (`CanvasObject::theta_then` と同じ)。
-    ///
-    /// The chain for the angle of rotation (as `CanvasObject::theta_then`).
-    pub fn theta_then(self) -> ObjectParamThetaChain { self.object.theta_then() }
 }
 
 // --- 動画 ---------------------------------------------------------------------------
@@ -1855,32 +2131,23 @@ impl VideoPlayback {
     pub fn forever() -> Self { Self { repetition = SoundRepetition::Infinite, offset = Duration::ms(0) } }
 }
 
-/// 置いた動画へのハンドル。画像と同じく効果・マスク・合成・アニメーションを掛けられる。流すまでは 1 枚目を見せる。
-///
-/// A handle to a video that was put. Effects, masks, blend modes and animations apply as to images. It shows the first
-/// picture until it plays.
-pub struct CanvasVideo {
-    object: CanvasObject,
-    audio: Option[SoundObjectId],
-}
-
 impl CanvasVideo {
-    pub(super) fn create(
+    pub(super) fn create_video(
         video: Video, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY,
-        size: CanvasSize,
+        size: CanvasSize, reference: Bool,
     ) -> Self {
-        let id = runtime::canvas::canvas_video_create(canvas, parent, video.path, z_index, x, y, size, Alpha::opaque());
+        let id = runtime::canvas::canvas_video_create(canvas, parent, video.path, z_index, x, y, size, Alpha::opaque(), reference);
         let audio = match video.bus {
             Some(bus) => Some(runtime::sound::sound_object_create(
                 video.path, bus.id(), video.volume, SoundPosition::center(), SoundLoopRange::whole(), Loudness::AsIs)),
             None => None,
         };
-        Self { object = CanvasObject::made(id, canvas), audio = audio }
+        CanvasLeaf { node = CanvasNodeRef::new(id, canvas), kind = VideoObject { audio = audio } }
     }
 
     fn queue_start(self, playback: VideoPlayback) {
-        runtime::canvas::canvas_video_add_start(self.object.id, Duration::ms(0), playback.offset, playback.repetition);
-        match self.audio {
+        runtime::canvas::canvas_video_add_start(self.node.id(), Duration::ms(0), playback.offset, playback.repetition);
+        match self.kind.audio {
             Some(a) => { runtime::sound::sound_object_add_start(a, Duration::ms(0), playback.offset, playback.repetition); },
             None => {},
         }
@@ -1910,8 +2177,8 @@ impl CanvasVideo {
     ///
     /// Stops it after `after` (it stays on that picture; the audio stops too).
     pub fn stop_after(self, after: Duration) -> Self {
-        runtime::canvas::canvas_video_add_stop(self.object.id, after);
-        match self.audio {
+        runtime::canvas::canvas_video_add_stop(self.node.id(), after);
+        match self.kind.audio {
             Some(a) => { runtime::sound::sound_object_add_stop(a, after); },
             None => {},
         }
@@ -1924,72 +2191,19 @@ impl CanvasVideo {
     /// Stops it at once.
     pub fn stop(self) -> Self { self.stop_after(Duration::ms(0)) }
 
-    /// 効果を足す (`CanvasObject::add_effect` と同じ)。
-    ///
-    /// Adds an effect (as `CanvasObject::add_effect`).
-    pub fn add_effect(self, effect: Effect) -> CanvasEffect { self.object.add_effect(effect) }
-
-    /// マスクを置く (`CanvasObject::mask_with` と同じ)。
-    ///
-    /// Puts a mask (as `CanvasObject::mask_with`).
-    pub fn mask_with[X: Into[PosX], Y: Into[PosY]](self, mask: Mask, x: X, y: Y, size: CanvasSize) -> CanvasMask {
-        self.object.mask_with(mask, x, y, size)
-    }
-
-    /// 箱いっぱいのマスクを置く (`CanvasObject::mask_fill` と同じ)。
-    ///
-    /// Puts a mask that fills the box (as `CanvasObject::mask_fill`).
-    pub fn mask_fill(self, mask: Mask) -> CanvasMask { self.object.mask_fill(mask) }
-
-    /// 合わせ方を変える (`CanvasObject::set_blend` と同じ)。
-    ///
-    /// Changes the blend mode (as `CanvasObject::set_blend`).
-    pub fn set_blend(self, blend: Blend) -> Self {
-        self.object.set_blend(blend);
-        self
-    }
-
-    /// アニメーションを一斉に始める (`CanvasObject::animate_with` と同じ)。
-    ///
-    /// Starts animations together (as `CanvasObject::animate_with`).
-    pub fn animate_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
-        let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
-        runtime::timeline::timeline_fire(TimelineSync::Sync);
-        handle
-    }
-
-    /// 物語の進行とは無関係にアニメーションを始める (`CanvasObject::animate_free_with` と同じ)。
-    ///
-    /// Starts animations independently of the story (as `CanvasObject::animate_free_with`).
-    pub fn animate_free_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
-        let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
-        runtime::timeline::timeline_fire(TimelineSync::Free);
-        handle
-    }
-
     /// 消す (音も止める)。
     ///
     /// Removes it (and stops the audio).
     pub fn delete(self, after: Duration) {
-        match self.audio {
+        match self.kind.audio {
             Some(a) => {
                 runtime::sound::sound_object_add_stop(a, after);
                 runtime::timeline::timeline_fire(TimelineSync::Free);
             },
             None => {},
         }
-        self.object.delete(after);
+        self.node.delete(after);
     }
-
-    /// 複数のパラメータを一斉に動かすチェーン (`CanvasObject::and` と同じ)。
-    ///
-    /// A chain that animates several parameters together (as `CanvasObject::and`).
-    pub fn and(self) -> ObjectBatchChain { self.object.and() }
-
-    /// 不透明度のチェーン (`CanvasObject::alpha_then` と同じ)。
-    ///
-    /// The chain for the opacity (as `CanvasObject::alpha_then`).
-    pub fn alpha_then(self) -> ObjectParamAlphaChain { self.object.alpha_then() }
 }
 
 /// 足した効果 1 つの番号 (vm が採番。物体と同じ空間)。中身を取り出すのは `mod runtime` だけである。
@@ -2003,48 +2217,24 @@ impl CanvasEffectId {
     pub(super) fn as_raw(self) -> Uint { self.value }
 }
 
-/// 物体に足した効果へのハンドル。パラメータを変えたり動かしたり、外したりする。
+/// 物体に足した効果へのハンドル。パラメータを変えたり動かしたり、外したりする。`P` は効果のパラメータの型
+/// (`Effect::Param`) で、その型のパラメータしか受け取らない。
 ///
-/// A handle to an effect added to an object, to change, animate or remove its parameters.
-pub struct CanvasEffect {
+/// A handle to an effect added to an object, to change, animate or remove its parameters. `P` is the type of the
+/// effect's parameters (`Effect::Param`); it takes parameters of that type only.
+pub struct CanvasEffect[P] {
     id: CanvasEffectId,
+    /// 式の変数 (番号の順)。式を持たない効果なら空。
+    vars: Vec[EffectVar],
+    param: ParamMarker[P],
 }
 
-impl CanvasEffect {
-    pub(super) fn new(id: CanvasEffectId) -> Self { Self { id = id } }
+/// パラメータの型の印 (値は持たない)。
+struct ParamMarker[P] {}
 
-    /// パラメータ `param` をすぐ `value` にする。
-    ///
-    /// Sets the parameter `param` to `value` at once.
-    pub fn set(self, param: EffectParam, value: Float) -> Self {
-        runtime::canvas::canvas_effect_set(self.id, param, value);
-        self
-    }
-
-    /// パラメータのアニメーションを一斉に始める (物語の進行に結びつける。`CanvasObject::animate_with` と同じ)。
-    ///
-    /// Starts animations of its parameters together, tied to the story (as `CanvasObject::animate_with`).
-    pub fn animate_with(self, animations: EffectAnimation...) -> CanvasAnimationHandle {
-        let handle = CanvasEffect::attach_all(self.id, Vec::vec(animations...));
-        runtime::timeline::timeline_fire(TimelineSync::Sync);
-        handle
-    }
-
-    /// `animate_with` と同じだが、物語の進行とは無関係に始める。
-    ///
-    /// Like `animate_with`, but independent of the story.
-    pub fn animate_free_with(self, animations: EffectAnimation...) -> CanvasAnimationHandle {
-        let handle = CanvasEffect::attach_all(self.id, Vec::vec(animations...));
-        runtime::timeline::timeline_fire(TimelineSync::Free);
-        handle
-    }
-
-    fn attach_all(id: CanvasEffectId, animations: Vec[EffectAnimation]) -> CanvasAnimationHandle {
-        let ids: Vec[CanvasAnimationId] = Vec::new();
-        for a in animations {
-            ids.push(runtime::canvas::canvas_effect_animation_attach(id, a));
-        }
-        CanvasAnimationHandle::new(ids)
+impl[P] CanvasEffect[P] {
+    pub(super) fn new(id: CanvasEffectId, vars: Vec[EffectVar]) -> Self {
+        Self { id = id, vars = vars, param = ParamMarker {} }
     }
 
     /// 効果を外す。
@@ -2055,129 +2245,1275 @@ impl CanvasEffect {
     }
 }
 
-// --- マスク ---------------------------------------------------------------------------
+impl[P: EffectParamKind] CanvasEffect[P] {
+    /// パラメータ `param` をすぐ `value` にする (式で使っていない変数なら何もしない)。
+    ///
+    /// Sets the parameter `param` to `value` at once (does nothing for a variable the expressions do not use).
+    pub fn set(self, param: P, value: Float) -> Self {
+        runtime::canvas::canvas_effect_set(self.id, self.vars, param.effect_slot(), value);
+        self
+    }
 
-/// マスクの種類。`Mask::luminance(image)` のように作る。
+    /// パラメータのアニメーションを一斉に始める (物語の進行に結びつける。`CanvasImage::animate_with` と同じ)。
+    /// 式で使っていない変数のアニメーションは始まらない。
+    ///
+    /// Starts animations of its parameters together, tied to the story (as `CanvasImage::animate_with`). Animations of
+    /// variables the expressions do not use do not start.
+    pub fn animate_with(self, animations: EffectAnimation[P]...) -> CanvasAnimationHandle {
+        self.attach_all(Vec::vec(animations...), TimelineSync::Sync)
+    }
+
+    /// `animate_with` と同じだが、物語の進行とは無関係に始める。
+    ///
+    /// Like `animate_with`, but independent of the story.
+    pub fn animate_free_with(self, animations: EffectAnimation[P]...) -> CanvasAnimationHandle {
+        self.attach_all(Vec::vec(animations...), TimelineSync::Free)
+    }
+
+    fn attach_all(self, animations: Vec[EffectAnimation[P]], sync: TimelineSync) -> CanvasAnimationHandle {
+        let ids: Vec[CanvasAnimationId] = Vec::new();
+        for a in animations {
+            let slot = a.param().effect_slot();
+            match runtime::canvas::canvas_effect_animation_attach(
+                self.id, self.vars, slot, a.composite(), a.expr(), a.delay(), a.lasting()) {
+                Some(id) => { ids.push(id); },
+                None => {},
+            }
+        }
+        runtime::timeline::timeline_fire(sync);
+        CanvasAnimationHandle::new(ids)
+    }
+}
+
+// --- 図形 ---------------------------------------------------------------------------
+//
+// 図形は canvas の物体 (`CanvasFigure`) で、形 (`Figure`) と書式 (`FigureStyle`) から作る。形の点や中心は親 (canvas か
+// グループ) の座標で決め、図形の位置は形の外接矩形の中心 (円・楕円・矩形・扇形は決めた中心) になる。runtime にはその位置からの
+// ずれを、値ごとの長さの単位 (`CanvasLength`) で渡す。
+
+/// 長さ (半径・幅・線の太さなど)。canvas の幅・高さ (`cw` / `ch`) か、入っているグループの箱の幅・高さ (`gw` / `gh`) の単位で、
+/// `Cw` / `Ch` / `Gw` / `Gh` が `Into` で変わる。円の半径はどの単位でも円のままである (縦と横に同じ長さを使うため)。
 ///
-/// A kind of mask. Make one as in `Mask::luminance(image)`.
-pub struct Mask {
-    kind: MaskKind,
+/// A length (a radius, a width, a stroke width, ..). It is in units of the Canvas width or height (`cw` / `ch`) or of the
+/// containing group's box (`gw` / `gh`); a `Cw` / `Ch` / `Gw` / `Gh` turns into it with `Into`. A circle stays round in
+/// any unit (the same length is used vertically and horizontally).
+pub enum CanvasLength {
+    /// canvas の幅の 1/100 が 1。
+    ///
+    /// 1 is 1/100 of the Canvas width.
+    CanvasWidth(Cw),
+    /// canvas の高さの 1/100 が 1。
+    ///
+    /// 1 is 1/100 of the Canvas height.
+    CanvasHeight(Ch),
+    /// 入っているグループの箱の幅の 1/100 が 1。
+    ///
+    /// 1 is 1/100 of the width of the containing group's box.
+    GroupWidth(Gw),
+    /// 入っているグループの箱の高さの 1/100 が 1。
+    ///
+    /// 1 is 1/100 of the height of the containing group's box.
+    GroupHeight(Gh),
+}
+
+impl CanvasLength {
+    /// 同じ単位で `k` 倍した長さ。
+    pub(package) fn scaled(self, k: Float) -> CanvasLength {
+        let v = self.amount() * k;
+        match self {
+            CanvasLength::CanvasWidth(_) => CanvasLength::CanvasWidth(Cw::cw(v)),
+            CanvasLength::CanvasHeight(_) => CanvasLength::CanvasHeight(Ch::ch(v)),
+            CanvasLength::GroupWidth(_) => CanvasLength::GroupWidth(Gw::gw(v)),
+            CanvasLength::GroupHeight(_) => CanvasLength::GroupHeight(Gh::gh(v)),
+        }
+    }
+
+    /// 値 (単位はそのまま)。
+    pub(package) fn amount(self) -> Float {
+        match self {
+            CanvasLength::CanvasWidth(v) => v.into(),
+            CanvasLength::CanvasHeight(v) => v.into(),
+            CanvasLength::GroupWidth(v) => v.into(),
+            CanvasLength::GroupHeight(v) => v.into(),
+        }
+    }
+}
+
+impl Cw: Into[CanvasLength] {
+    fn into(self) -> CanvasLength { CanvasLength::CanvasWidth(self) }
+}
+
+impl Ch: Into[CanvasLength] {
+    fn into(self) -> CanvasLength { CanvasLength::CanvasHeight(self) }
+}
+
+impl Gw: Into[CanvasLength] {
+    fn into(self) -> CanvasLength { CanvasLength::GroupWidth(self) }
+}
+
+impl Gh: Into[CanvasLength] {
+    fn into(self) -> CanvasLength { CanvasLength::GroupHeight(self) }
+}
+
+impl CanvasLength: Into[CanvasLength] {
+    fn into(self) -> CanvasLength { self }
+}
+
+/// 図形の点 (canvas の単位)。`CanvasPoint::new(cx(10.0), cy(-5.0))` のように作る。
+///
+/// A point of a figure in Canvas units. Make one as in `CanvasPoint::new(cx(10.0), cy(-5.0))`.
+pub struct CanvasPoint {
+    x: Cx,
+    y: Cy,
+}
+
+impl CanvasPoint {
+    /// 点を作る。
+    ///
+    /// Makes a point.
+    pub fn new(x: Cx, y: Cy) -> Self { Self { x = x, y = y } }
+}
+
+/// 図形の点 (グループの単位。グループの箱が基準)。`GroupPoint::new(gx(10.0), gy(-5.0))` のように作る。
+///
+/// A point of a figure in group units (relative to the group's box). Make one as in `GroupPoint::new(gx(10.0), gy(-5.0))`.
+pub struct GroupPoint {
+    x: Gx,
+    y: Gy,
+}
+
+impl GroupPoint {
+    /// 点を作る。
+    ///
+    /// Makes a point.
+    pub fn new(x: Gx, y: Gy) -> Self { Self { x = x, y = y } }
+}
+
+/// 図形の点の型 (`CanvasPoint` / `GroupPoint`) が実装する。1 つの形の点は同じ型にそろう (外接矩形をその単位で求めるため)。
+///
+/// Implemented by the point types of figures (`CanvasPoint` / `GroupPoint`). The points of one shape share one type (so its
+/// bounding rectangle is found in that unit).
+pub trait FigurePoint {
+    /// 点の中身 (std が使う)。
+    ///
+    /// The contents of the point (used by std).
+    fn figure_point(self) -> FigurePointSpec;
+}
+
+/// 図形の点の中身。中身は見えない。
+///
+/// The contents of a figure point. They are opaque.
+pub struct FigurePointSpec {
+    x: Float,
+    y: Float,
+    group: Bool,
+}
+
+impl CanvasPoint: FigurePoint {
+    fn figure_point(self) -> FigurePointSpec { FigurePointSpec { x = self.x.into(), y = self.y.into(), group = FALSE } }
+}
+
+impl GroupPoint: FigurePoint {
+    fn figure_point(self) -> FigurePointSpec { FigurePointSpec { x = self.x.into(), y = self.y.into(), group = TRUE } }
+}
+
+/// 図形の位置からのずれ (長さの単位つき)。
+pub(package) struct FigureOffset {
+    x: CanvasLength,
+    y: CanvasLength,
+}
+
+impl FigureOffset {
+    pub(package) fn x(self) -> CanvasLength { self.x }
+
+    pub(package) fn y(self) -> CanvasLength { self.y }
+}
+
+/// 箱の半分の幅と高さ。
+pub(package) struct FigureHalf {
+    width: CanvasLength,
+    height: CanvasLength,
+}
+
+impl FigureHalf {
+    pub(package) fn width(self) -> CanvasLength { self.width }
+
+    pub(package) fn height(self) -> CanvasLength { self.height }
+}
+
+/// 図形のパスの命令 (図形の位置からのずれ)。
+pub(package) enum FigureCmd {
+    Move(FigureOffset),
+    Line(FigureOffset),
+    Quad(FigureOffset, FigureOffset),
+    Cubic(FigureOffset, FigureOffset, FigureOffset),
+    /// 行き先・半径 (横・縦)・大きい方の弧か・画面で時計回りか。
+    Arc(FigureOffset, CanvasLength, CanvasLength, Bool, Bool),
+    Close,
+}
+
+/// 円弧のどちらの弧を通るか (`FigurePath::arc_to`)。
+///
+/// Which of the two arcs to take (`FigurePath::arc_to`).
+pub enum ArcSize {
+    /// 180 度までの小さい方。
+    ///
+    /// The smaller one, up to 180 degrees.
+    Small,
+    /// 180 度より大きい方。
+    ///
+    /// The larger one, over 180 degrees.
+    Large,
+}
+
+/// 円弧の回る向き (画面の上で)。
+///
+/// The direction an arc turns on screen.
+pub enum ArcDirection {
+    /// 時計回り。
+    ///
+    /// Clockwise.
+    Clockwise,
+    /// 反時計回り。
+    ///
+    /// Counterclockwise.
+    Counterclockwise,
+}
+
+/// 図形のパス (`Figure::path`)。点は親の座標で、型 `P` (`CanvasPoint` / `GroupPoint`) にそろえる。`start` で始め、
+/// 直線・2 次と 3 次のベジェ曲線・円弧をつなぐ。`close` で閉じ、`move_to` で別の輪郭を始める (穴は塗りの規則で決まる)。
+///
+/// ```biwa
+/// // しずくの形。
+/// #let drop = FigurePath::start(CanvasPoint::new(cx(0.0), cy(20.0))).
+///     cubic_to(CanvasPoint::new(cx(10.0), cy(0.0)), CanvasPoint::new(cx(8.0), cy(-15.0)), CanvasPoint::new(cx(0.0), cy(-15.0))).
+///     cubic_to(CanvasPoint::new(cx(-8.0), cy(-15.0)), CanvasPoint::new(cx(-10.0), cy(0.0)), CanvasPoint::new(cx(0.0), cy(20.0))).
+///     close()
+/// #g.canvas().figure(Figure::path(drop), z_index(3), FigureStyle::fill(Color::aqua()), Alpha::opaque())
+/// ```
+///
+/// A path of a figure (`Figure::path`). Its points are in the parent's coordinates and share the type `P` (`CanvasPoint`
+/// / `GroupPoint`). Begin it with `start`, then join straight lines, quadratic and cubic Bézier curves and arcs. `close`
+/// closes it and `move_to` begins another contour (holes follow the fill rule).
+///
+/// ```biwa
+/// // A drop.
+/// #let drop = FigurePath::start(CanvasPoint::new(cx(0.0), cy(20.0))).
+///     cubic_to(CanvasPoint::new(cx(10.0), cy(0.0)), CanvasPoint::new(cx(8.0), cy(-15.0)), CanvasPoint::new(cx(0.0), cy(-15.0))).
+///     cubic_to(CanvasPoint::new(cx(-8.0), cy(-15.0)), CanvasPoint::new(cx(-10.0), cy(0.0)), CanvasPoint::new(cx(0.0), cy(20.0))).
+///     close()
+/// #g.canvas().figure(Figure::path(drop), z_index(3), FigureStyle::fill(Color::aqua()), Alpha::opaque())
+/// ```
+pub struct FigurePath[P] {
+    cmds: Vec[PathStep],
+    marker: PointMarker[P],
+}
+
+/// 点の型の印 (値は持たない)。
+struct PointMarker[P] {}
+
+/// 親の座標のままのパスの命令。
+enum PathStep {
+    Move(FigurePointSpec),
+    Line(FigurePointSpec),
+    Quad(FigurePointSpec, FigurePointSpec),
+    Cubic(FigurePointSpec, FigurePointSpec, FigurePointSpec),
+    Arc(FigurePointSpec, CanvasLength, CanvasLength, Bool, Bool),
+    Close,
+}
+
+impl[P: FigurePoint] FigurePath[P] {
+    /// 点 `p` から始める。
+    ///
+    /// Begins at the point `p`.
+    pub fn start(p: P) -> Self {
+        Self { cmds = Vec::vec(PathStep::Move(p.figure_point())), marker = PointMarker {} }
+    }
+
+    fn with(self, step: PathStep) -> Self {
+        let cmds: Vec[PathStep] = Vec::new();
+        for c in self.cmds {
+            cmds.push(c);
+        }
+        cmds.push(step);
+        Self { cmds = cmds, marker = PointMarker {} }
+    }
+
+    /// 点 `p` から別の輪郭を始める。
+    ///
+    /// Begins another contour at the point `p`.
+    pub fn move_to(self, p: P) -> Self { self.with(PathStep::Move(p.figure_point())) }
+
+    /// 点 `p` まで直線を引く。
+    ///
+    /// Draws a straight line to the point `p`.
+    pub fn line_to(self, p: P) -> Self { self.with(PathStep::Line(p.figure_point())) }
+
+    /// 制御点 `c` の 2 次ベジェ曲線で点 `p` まで引く。
+    ///
+    /// Draws a quadratic Bézier curve with the control point `c` to the point `p`.
+    pub fn quad_to(self, c: P, p: P) -> Self { self.with(PathStep::Quad(c.figure_point(), p.figure_point())) }
+
+    /// 制御点 `c1` / `c2` の 3 次ベジェ曲線で点 `p` まで引く。
+    ///
+    /// Draws a cubic Bézier curve with the control points `c1` / `c2` to the point `p`.
+    pub fn cubic_to(self, c1: P, c2: P, p: P) -> Self {
+        self.with(PathStep::Cubic(c1.figure_point(), c2.figure_point(), p.figure_point()))
+    }
+
+    /// 横の半径 `rx`・縦の半径 `ry` の楕円の弧で点 `p` まで引く (SVG の `A`)。半径が届かなければ届くまで広げる。
+    ///
+    /// Draws an arc of the ellipse with the horizontal radius `rx` and the vertical radius `ry` to the point `p` (as SVG
+    /// `A`). Radii too small to reach are enlarged until they reach.
+    pub fn arc_to[RX: Into[CanvasLength], RY: Into[CanvasLength]](
+        self, p: P, rx: RX, ry: RY, size: ArcSize, direction: ArcDirection,
+    ) -> Self {
+        let large = match size {
+            ArcSize::Small => FALSE,
+            ArcSize::Large => TRUE,
+        };
+        let clockwise = match direction {
+            ArcDirection::Clockwise => TRUE,
+            ArcDirection::Counterclockwise => FALSE,
+        };
+        self.with(PathStep::Arc(p.figure_point(), rx.into(), ry.into(), large, clockwise))
+    }
+
+    /// 今の輪郭を閉じる (始めの点へ直線を引く)。
+    ///
+    /// Closes the current contour (draws a straight line back to its first point).
+    pub fn close(self) -> Self { self.with(PathStep::Close) }
+}
+
+/// 図形の形。`Figure::circle(cx(0.0), cy(0.0), ch(10.0))` のように作る。値で、置くまで何も起きない。
+///
+/// 位置・大きさは親 (canvas かグループ) の座標で決める。図形の箱は形の外接矩形 (線とぼかしは外へはみ出す) で、
+/// 図形の位置はその中心になる (円・楕円・矩形・扇形は決めた中心。扇形の箱は円全体)。パスの曲線と円弧は、点と制御点の外接矩形を箱にする。
+///
+/// The shape of a figure. Make one as in `Figure::circle(cx(0.0), cy(0.0), ch(10.0))`. It is a value; nothing happens
+/// until it is put.
+///
+/// Positions and sizes are in the parent's (the Canvas's or a group's) coordinates. The figure's box is the bounding
+/// rectangle of the shape (strokes and soft edges stick out of it), and the figure's position is its center (the given
+/// center for circles, ellipses, rectangles and sectors; a sector's box is the whole circle). For the curves and arcs of
+/// paths, the box is the bounding rectangle of the points and control points.
+pub struct Figure {
+    x: PosX,
+    y: PosY,
+    half: FigureHalf,
+    cmds: Vec[FigureCmd],
+    ellipse: Bool,
+}
+
+/// 矩形の角 (中心から横 `sx` × `hw`、縦 `sy` × `hh`)。
+fn corner_of(hw: CanvasLength, hh: CanvasLength, sx: Float, sy: Float) -> FigureOffset {
+    FigureOffset { x = hw.scaled(sx), y = hh.scaled(sy) }
+}
+
+/// 半径 `r` の円の上の、角度 `deg` (度。右が 0、反時計回りが正) の点 (中心からのずれ)。
+fn on_circle(r: CanvasLength, deg: Float) -> FigureOffset {
+    let a = deg * 3.141592653589793 / 180.0;
+    FigureOffset { x = r.scaled(cos(a)), y = r.scaled(sin(a)) }
+}
+
+/// sin (ラジアン)。[-π, π] に寄せてからテイラー展開する (扇形の端の点にだけ使う)。
+fn sin(x: Float) -> Float {
+    let tau = 6.283185307179586;
+    let pi = 3.141592653589793;
+    let t = x - tau * floor((x + pi) / tau);
+    // 項を順に足す (|t| ≤ π なら 20 項で倍精度に足りる)。
+    let term = t;
+    let sum = t;
+    let n: Uint = 1;
+    while n < 20 {
+        let k = (2 * n) as Float;
+        term = -term * t * t / (k * (k + 1.0));
+        sum = sum + term;
+        n = n + 1;
+    }
+    sum
+}
+
+fn cos(x: Float) -> Float { sin(x + 1.5707963267948966) }
+
+/// 床関数 (負の数も小さい方へ)。
+fn floor(x: Float) -> Float {
+    let i = x as Int;
+    let f = i as Float;
+    if f > x { f = f - 1.0; }
+    f
+}
+
+/// 親の座標の点を、中心 (cx, cy) からのずれにする。
+fn offset_of(p: FigurePointSpec, cx: Float, cy: Float) -> FigureOffset {
+    if p.group {
+        FigureOffset { x = Gw::gw(p.x - cx).into(), y = Gh::gh(p.y - cy).into() }
+    } else {
+        FigureOffset { x = Cw::cw(p.x - cx).into(), y = Ch::ch(p.y - cy).into() }
+    }
+}
+
+impl Figure {
+    /// 中心 (`x`, `y`)・半径 `radius` の円。
+    ///
+    /// A circle with the center (`x`, `y`) and the radius `radius`.
+    pub fn circle[X: Into[PosX], Y: Into[PosY], R: Into[CanvasLength]](x: X, y: Y, radius: R) -> Self {
+        let r: CanvasLength = radius.into();
+        Figure::oval(x.into(), y.into(), r, r)
+    }
+
+    /// 中心 (`x`, `y`)・幅 `width`・高さ `height` の楕円。
+    ///
+    /// An ellipse with the center (`x`, `y`), the width `width` and the height `height`.
+    pub fn ellipse[X: Into[PosX], Y: Into[PosY], W: Into[CanvasLength], H: Into[CanvasLength]](x: X, y: Y, width: W, height: H) -> Self {
+        let w: CanvasLength = width.into();
+        let h: CanvasLength = height.into();
+        Figure::oval(x.into(), y.into(), w.scaled(0.5), h.scaled(0.5))
+    }
+
+    /// 半径 `rx` / `ry` の楕円 (中心を通る 2 つの半円の弧)。
+    fn oval(x: PosX, y: PosY, rx: CanvasLength, ry: CanvasLength) -> Self {
+        let zero_x = rx.scaled(0.0);
+        let zero_y = ry.scaled(0.0);
+        let right = FigureOffset { x = rx, y = zero_y };
+        let left = FigureOffset { x = rx.scaled(-1.0), y = zero_y };
+        Self {
+            x = x,
+            y = y,
+            half = FigureHalf { width = rx, height = ry },
+            cmds = Vec::vec(
+                FigureCmd::Move(right),
+                FigureCmd::Arc(left, rx, ry, FALSE, TRUE),
+                FigureCmd::Arc(right, rx, ry, FALSE, TRUE),
+                FigureCmd::Close,
+            ),
+            ellipse = TRUE,
+        }
+    }
+
+    /// 中心 (`x`, `y`)・幅 `width`・高さ `height` の矩形 (角を丸めるなら `FigureStyle::corner_radius`)。
+    ///
+    /// A rectangle with the center (`x`, `y`), the width `width` and the height `height` (round its corners with
+    /// `FigureStyle::corner_radius`).
+    pub fn rect[X: Into[PosX], Y: Into[PosY], W: Into[CanvasLength], H: Into[CanvasLength]](x: X, y: Y, width: W, height: H) -> Self {
+        let w: CanvasLength = width.into();
+        let h: CanvasLength = height.into();
+        let hw = w.scaled(0.5);
+        let hh = h.scaled(0.5);
+        Self {
+            x = x.into(),
+            y = y.into(),
+            half = FigureHalf { width = hw, height = hh },
+            cmds = Vec::vec(
+                FigureCmd::Move(corner_of(hw, hh, -1.0, 1.0)),
+                FigureCmd::Line(corner_of(hw, hh, 1.0, 1.0)),
+                FigureCmd::Line(corner_of(hw, hh, 1.0, -1.0)),
+                FigureCmd::Line(corner_of(hw, hh, -1.0, -1.0)),
+                FigureCmd::Close,
+            ),
+            ellipse = FALSE,
+        }
+    }
+
+    /// 中心 (`x`, `y`)・半径 `radius` の扇形。角度 `start` (右が 0、反時計回りが正) から `sweep` だけ回る。
+    /// `inner` が 0 より大きければ、その半径の内側をくり抜く (ドーナツ状)。`sweep` が 360 度なら円 (か輪)。箱は円全体。
+    ///
+    /// A sector with the center (`x`, `y`) and the radius `radius`, turning by `sweep` from the angle `start` (0 to the
+    /// right, counterclockwise positive). If `inner` is above 0, the inside of that radius is cut out (a ring segment).
+    /// A `sweep` of 360 degrees gives a circle (or a ring). Its box is the whole circle.
+    pub fn sector[X: Into[PosX], Y: Into[PosY], R: Into[CanvasLength]](x: X, y: Y, radius: R, inner: R, start: Angle, sweep: Angle) -> Self {
+        let r: CanvasLength = radius.into();
+        let i: CanvasLength = inner.into();
+        let a0: Float = start.into();
+        let s: Float = sweep.into();
+        let cmds: Vec[FigureCmd] = Vec::new();
+        let has_inner = i.amount() > 0.0;
+        if s >= 360.0 || s <= -360.0 {
+            // 円 (か輪): 半円を 2 つ。内側は逆に回る輪郭にしてくり抜く。
+            cmds.push(FigureCmd::Move(on_circle(r, 0.0)));
+            cmds.push(FigureCmd::Arc(on_circle(r, 180.0), r, r, FALSE, FALSE));
+            cmds.push(FigureCmd::Arc(on_circle(r, 0.0), r, r, FALSE, FALSE));
+            cmds.push(FigureCmd::Close);
+            if has_inner {
+                cmds.push(FigureCmd::Move(on_circle(i, 0.0)));
+                cmds.push(FigureCmd::Arc(on_circle(i, 180.0), i, i, FALSE, TRUE));
+                cmds.push(FigureCmd::Arc(on_circle(i, 0.0), i, i, FALSE, TRUE));
+                cmds.push(FigureCmd::Close);
+            }
+        } else {
+            let a1 = a0 + s;
+            let large = s > 180.0 || s < -180.0;
+            // 角度は反時計回りが正 (上が正の座標)。画面の上でも反時計回りなので、正の向きは時計回りでない。
+            let clockwise = s < 0.0;
+            if has_inner {
+                cmds.push(FigureCmd::Move(on_circle(r, a0)));
+                cmds.push(FigureCmd::Arc(on_circle(r, a1), r, r, large, clockwise));
+                cmds.push(FigureCmd::Line(on_circle(i, a1)));
+                cmds.push(FigureCmd::Arc(on_circle(i, a0), i, i, large, !clockwise));
+            } else {
+                cmds.push(FigureCmd::Move(FigureOffset { x = r.scaled(0.0), y = r.scaled(0.0) }));
+                cmds.push(FigureCmd::Line(on_circle(r, a0)));
+                cmds.push(FigureCmd::Arc(on_circle(r, a1), r, r, large, clockwise));
+            }
+            cmds.push(FigureCmd::Close);
+        }
+        Self { x = x.into(), y = y.into(), half = FigureHalf { width = r, height = r }, cmds = cmds, ellipse = FALSE }
+    }
+
+    /// 頂点 `points` を順に結んで閉じた多角形 (角を丸めるなら `FigureStyle::corner_radius`)。
+    ///
+    /// A polygon joining the vertices `points` in order and closed (round its corners with `FigureStyle::corner_radius`).
+    pub fn polygon[P: FigurePoint](points: P...) -> Self {
+        let path: Vec[PathStep] = Vec::new();
+        let first = TRUE;
+        for p in Vec::vec(points...) {
+            if first {
+                path.push(PathStep::Move(p.figure_point()));
+                first = FALSE;
+            } else {
+                path.push(PathStep::Line(p.figure_point()));
+            }
+        }
+        path.push(PathStep::Close);
+        Figure::of_steps(path)
+    }
+
+    /// 頂点 `points` を順に結んだ、閉じない折れ線 (線の書式で描く。塗るなら最初と最後の点を結んだ形が塗られる)。
+    ///
+    /// An open polyline joining the vertices `points` in order (drawn with the stroke style; a fill fills the shape closed
+    /// between the first and last points).
+    pub fn polyline[P: FigurePoint](points: P...) -> Self {
+        let path: Vec[PathStep] = Vec::new();
+        let first = TRUE;
+        for p in Vec::vec(points...) {
+            if first {
+                path.push(PathStep::Move(p.figure_point()));
+                first = FALSE;
+            } else {
+                path.push(PathStep::Line(p.figure_point()));
+            }
+        }
+        Figure::of_steps(path)
+    }
+
+    /// パス `path` の形。
+    ///
+    /// The shape of the path `path`.
+    pub fn path[P: FigurePoint](path: FigurePath[P]) -> Self { Figure::of_steps(path.cmds) }
+
+    /// 親の座標のパスから、外接矩形の中心を位置にして作る。
+    fn of_steps(steps: Vec[PathStep]) -> Self {
+        // 点と制御点の外接矩形 (点はどれも同じ単位)。
+        let x0 = 0.0;
+        let x1 = 0.0;
+        let y0 = 0.0;
+        let y1 = 0.0;
+        let any = FALSE;
+        let group = FALSE;
+        let points: Vec[FigurePointSpec] = Vec::new();
+        for s in steps {
+            match s {
+                PathStep::Move(p) => { points.push(p); },
+                PathStep::Line(p) => { points.push(p); },
+                PathStep::Quad(c, p) => {
+                    points.push(c);
+                    points.push(p);
+                },
+                PathStep::Cubic(c1, c2, p) => {
+                    points.push(c1);
+                    points.push(c2);
+                    points.push(p);
+                },
+                PathStep::Arc(p, _, _, _, _) => { points.push(p); },
+                PathStep::Close => {},
+            }
+        }
+        for p in points {
+            if !any {
+                x0 = p.x;
+                x1 = p.x;
+                y0 = p.y;
+                y1 = p.y;
+                group = p.group;
+                any = TRUE;
+            } else {
+                if p.x < x0 { x0 = p.x; }
+                if p.x > x1 { x1 = p.x; }
+                if p.y < y0 { y0 = p.y; }
+                if p.y > y1 { y1 = p.y; }
+            }
+        }
+        let cx = (x0 + x1) / 2.0;
+        let cy = (y0 + y1) / 2.0;
+        let cmds: Vec[FigureCmd] = Vec::new();
+        for s in steps {
+            cmds.push(match s {
+                PathStep::Move(p) => FigureCmd::Move(offset_of(p, cx, cy)),
+                PathStep::Line(p) => FigureCmd::Line(offset_of(p, cx, cy)),
+                PathStep::Quad(c, p) => FigureCmd::Quad(offset_of(c, cx, cy), offset_of(p, cx, cy)),
+                PathStep::Cubic(c1, c2, p) => FigureCmd::Cubic(offset_of(c1, cx, cy), offset_of(c2, cx, cy), offset_of(p, cx, cy)),
+                PathStep::Arc(p, rx, ry, large, cw) => FigureCmd::Arc(offset_of(p, cx, cy), rx, ry, large, cw),
+                PathStep::Close => FigureCmd::Close,
+            });
+        }
+        if group {
+            Self {
+                x = Gx::gx(cx).into(),
+                y = Gy::gy(cy).into(),
+                half = FigureHalf { width = Gw::gw((x1 - x0) / 2.0).into(), height = Gh::gh((y1 - y0) / 2.0).into() },
+                cmds = cmds,
+                ellipse = FALSE,
+            }
+        } else {
+            Self {
+                x = Cx::cx(cx).into(),
+                y = Cy::cy(cy).into(),
+                half = FigureHalf { width = Cw::cw((x1 - x0) / 2.0).into(), height = Ch::ch((y1 - y0) / 2.0).into() },
+                cmds = cmds,
+                ellipse = FALSE,
+            }
+        }
+    }
+
+    pub(package) fn position_x(self) -> PosX { self.x }
+
+    pub(package) fn position_y(self) -> PosY { self.y }
+
+    pub(package) fn half(self) -> FigureHalf { self.half }
+
+    pub(package) fn commands(self) -> Vec[FigureCmd] { self.cmds }
+
+    pub(package) fn is_ellipse(self) -> Bool { self.ellipse }
+}
+
+/// 塗りの規則 (自分と交わる形・穴のある形の塗り方)。
+///
+/// The fill rule (how self-intersecting shapes and shapes with holes are filled).
+pub enum FillRule {
+    /// 輪郭の向きで決める (既定。逆向きの輪郭が穴になる)。
+    ///
+    /// Decided by the contours' directions (the default; contours in the opposite direction are holes).
+    NonZero,
+    /// 重なりの数が奇数の所を塗る。
+    ///
+    /// Fills where the number of overlaps is odd.
+    EvenOdd,
+}
+
+/// 線の端の形。
+///
+/// The shape of the ends of a line.
+pub enum LineCap {
+    /// 端点で切る (既定。端点が短い辺の中央の長方形)。
+    ///
+    /// Cut at the end point (the default; a rectangle whose short side has the end point at its middle).
+    Butt,
+    /// 半円を付ける。
+    ///
+    /// Adds a half circle.
+    Round,
+    /// 太さの半分だけ外へ伸ばす。
+    ///
+    /// Extends outward by half the width.
+    Square,
+}
+
+/// 線の角の形。
+///
+/// The shape of the corners of a line.
+pub enum LineJoin {
+    /// 両辺の延長が交わる角 (既定)。尖りが `miter_limit` × 太さを超えたら切り落とす。
+    ///
+    /// The corner where the two sides' extensions meet (the default). It is cut off when the point exceeds
+    /// `miter_limit` × the width.
+    Miter,
+    /// 丸い角。
+    ///
+    /// A round corner.
+    Round,
+    /// 切り落とした角。
+    ///
+    /// A cut-off corner.
+    Bevel,
+}
+
+/// 図形の書式 (塗り・線・角・ぼかし)。`FigureStyle::fill(Color::white())` か `FigureStyle::stroke(ch(0.5), Color::red())` で
+/// 作り、`with_stroke` / `with_fill` などで足す。色は後から動かせる (`CanvasFigure::fill_color_to` など)。
+///
+/// ```biwa
+/// #let style = FigureStyle::fill(Color::white()).with_stroke(ch(0.4), Color::black()).corner_radius(ch(2.0))
+/// #g.canvas().figure(Figure::rect(cx(0.0), cy(0.0), cw(40.0), ch(20.0)), z_index(2), style, Alpha::opaque())
+/// ```
+///
+/// The style of a figure (fill, stroke, corners and soft edges). Make one with `FigureStyle::fill(Color::white())` or
+/// `FigureStyle::stroke(ch(0.5), Color::red())`, and add to it with `with_stroke` / `with_fill` and the like. The colors
+/// can be animated later (`CanvasFigure::fill_color_to` and so on).
+///
+/// ```biwa
+/// #let style = FigureStyle::fill(Color::white()).with_stroke(ch(0.4), Color::black()).corner_radius(ch(2.0))
+/// #g.canvas().figure(Figure::rect(cx(0.0), cy(0.0), cw(40.0), ch(20.0)), z_index(2), style, Alpha::opaque())
+/// ```
+pub struct FigureStyle {
+    fill: Option[Color],
+    fill_rule: FillRule,
+    stroke_width: Option[CanvasLength],
+    stroke_color: Option[Color],
+    cap: LineCap,
+    join: LineJoin,
+    miter_limit: Float,
+    corner_radius: CanvasLength,
+    softness: CanvasLength,
+}
+
+impl FigureStyle {
+    fn of(fill: Option[Color], stroke_width: Option[CanvasLength], stroke_color: Option[Color]) -> Self {
+        Self {
+            fill = fill,
+            fill_rule = FillRule::NonZero,
+            stroke_width = stroke_width,
+            stroke_color = stroke_color,
+            cap = LineCap::Butt,
+            join = LineJoin::Miter,
+            miter_limit = 4.0,
+            corner_radius = Ch::ch(0.0).into(),
+            softness = Ch::ch(0.0).into(),
+        }
+    }
+
+    fn copy(self) -> Self {
+        Self {
+            fill = self.fill,
+            fill_rule = self.fill_rule,
+            stroke_width = self.stroke_width,
+            stroke_color = self.stroke_color,
+            cap = self.cap,
+            join = self.join,
+            miter_limit = self.miter_limit,
+            corner_radius = self.corner_radius,
+            softness = self.softness,
+        }
+    }
+
+    /// 色 `color` で塗るだけの書式 (線は引かない)。
+    ///
+    /// A style that only fills with `color` (no stroke).
+    pub fn fill(color: Color) -> Self { FigureStyle::of(Some(color), None, None) }
+
+    /// 太さ `width`・色 `color` の線を引くだけの書式 (塗らない)。線は輪郭の上に (中心に) 引く。
+    ///
+    /// A style that only strokes with the width `width` and the color `color` (no fill). The stroke is centered on the
+    /// outline.
+    pub fn stroke[W: Into[CanvasLength]](width: W, color: Color) -> Self { FigureStyle::of(None, Some(width.into()), Some(color)) }
+
+    /// 塗りの色を `color` にした版。
+    ///
+    /// A version filled with `color`.
+    pub fn with_fill(self, color: Color) -> Self {
+        let s = self.copy();
+        s.fill = Some(color);
+        s
+    }
+
+    /// 太さ `width`・色 `color` の線を引く版。
+    ///
+    /// A version stroked with the width `width` and the color `color`.
+    pub fn with_stroke[W: Into[CanvasLength]](self, width: W, color: Color) -> Self {
+        let s = self.copy();
+        s.stroke_width = Some(width.into());
+        s.stroke_color = Some(color);
+        s
+    }
+
+    /// 塗りの規則を `rule` にした版 (既定は `FillRule::NonZero`)。
+    ///
+    /// A version with the fill rule `rule` (`FillRule::NonZero` by default).
+    pub fn fill_rule(self, rule: FillRule) -> Self {
+        let s = self.copy();
+        s.fill_rule = rule;
+        s
+    }
+
+    /// 線の端の形を `cap` にした版 (既定は `LineCap::Butt`)。
+    ///
+    /// A version with the line cap `cap` (`LineCap::Butt` by default).
+    pub fn cap(self, cap: LineCap) -> Self {
+        let s = self.copy();
+        s.cap = cap;
+        s
+    }
+
+    /// 線の角の形を `join` にした版 (既定は `LineJoin::Miter`)。
+    ///
+    /// A version with the line join `join` (`LineJoin::Miter` by default).
+    pub fn join(self, join: LineJoin) -> Self {
+        let s = self.copy();
+        s.join = join;
+        s
+    }
+
+    /// miter の角を切り落とす尖りの長さ (線の太さに対する比。既定は 4) を `limit` にした版。
+    ///
+    /// A version whose miter corners are cut off beyond `limit` times the line width (4 by default).
+    pub fn miter_limit(self, limit: Float) -> Self {
+        let s = self.copy();
+        s.miter_limit = limit;
+        s
+    }
+
+    /// 角 (直線と直線の継ぎ目) を半径 `radius` で丸めた版。半径は両辺の半分までに縮む。曲線の角と閉じない線の端は丸めない。
+    ///
+    /// A version whose corners (where straight lines meet) are rounded with the radius `radius`. The radius shrinks to half
+    /// the sides at most. Corners at curves and the ends of open lines are not rounded.
+    pub fn corner_radius[R: Into[CanvasLength]](self, radius: R) -> Self {
+        let s = self.copy();
+        s.corner_radius = radius.into();
+        s
+    }
+
+    /// ふちを、標準偏差 `softness` のガウスぼかしでぼかした版 (雪の粒・光など)。ぼけた分は箱の外へ広がる。
+    ///
+    /// A version whose edges are softened with a Gaussian blur of the standard deviation `softness` (snowflakes, lights,
+    /// ..). The blur spreads outside the box.
+    pub fn softness[S: Into[CanvasLength]](self, softness: S) -> Self {
+        let s = self.copy();
+        s.softness = softness.into();
+        s
+    }
+
+    pub(package) fn fill_color(self) -> Option[Color] { self.fill }
+
+    pub(package) fn rule(self) -> FillRule { self.fill_rule }
+
+    pub(package) fn stroke_width(self) -> Option[CanvasLength] { self.stroke_width }
+
+    pub(package) fn stroke_color(self) -> Option[Color] { self.stroke_color }
+
+    pub(package) fn line_cap(self) -> LineCap { self.cap }
+
+    pub(package) fn line_join(self) -> LineJoin { self.join }
+
+    pub(package) fn miter(self) -> Float { self.miter_limit }
+
+    pub(package) fn corner(self) -> CanvasLength { self.corner_radius }
+
+    pub(package) fn soft(self) -> CanvasLength { self.softness }
+}
+
+/// 図形だけが持つパラメータ: 塗りと線の色の成分 (0〜255)。`FigureAnimation` で動かす (`CanvasFigure::animate_figure_with`)。
+/// 色をまとめて変えるなら `CanvasFigure::fill_color_to` / `stroke_color_to`。
+///
+/// The parameters only figures have: the components of the fill and stroke colors (0 to 255). Drive them with a
+/// `FigureAnimation` (`CanvasFigure::animate_figure_with`). To change a whole color, use `CanvasFigure::fill_color_to` /
+/// `stroke_color_to`.
+pub enum FigureParam {
+    /// 塗りの赤。
+    ///
+    /// The red of the fill.
+    FillRed,
+    /// 塗りの緑。
+    ///
+    /// The green of the fill.
+    FillGreen,
+    /// 塗りの青。
+    ///
+    /// The blue of the fill.
+    FillBlue,
+    /// 塗りの不透明度。
+    ///
+    /// The opacity of the fill.
+    FillAlpha,
+    /// 線の赤。
+    ///
+    /// The red of the stroke.
+    StrokeRed,
+    /// 線の緑。
+    ///
+    /// The green of the stroke.
+    StrokeGreen,
+    /// 線の青。
+    ///
+    /// The blue of the stroke.
+    StrokeBlue,
+    /// 線の不透明度。
+    ///
+    /// The opacity of the stroke.
+    StrokeAlpha,
+}
+
+/// 図形のパラメータ (`FigureParam`) のアニメーション。`CanvasFigure::animate_figure_with` で始める。
+///
+/// An animation of a figure's parameter (`FigureParam`). Start it with `CanvasFigure::animate_figure_with`.
+pub type FigureAnimation = Animation[FigureParam];
+
+/// 塗りか線か。
+pub(package) enum FigureColorTarget {
+    Fill,
+    Stroke,
+}
+
+// --- マスク ---------------------------------------------------------------------------
+//
+// マスクは 2 種類ある。画像でそのまま切る `Mask` (alpha / luminance) と、進み具合を動かして現していく `RevealMask`
+// (rule / wipe)。付けたマスクのハンドルも別の型 (`CanvasMask` / `CanvasRevealMask`) で、進み具合を動かせるのは後者だけ。
+
+/// マスクの種類が実装する (`Mask` / `RevealMask`)。`mask_with` / `mask_fill` が受け取り、付けたマスクのハンドルの型
+/// (`Handle`) を決める。
+///
+/// Implemented by the kinds of masks (`Mask` / `RevealMask`). `mask_with` / `mask_fill` take it, and it decides the type
+/// of the handle to the attached mask (`Handle`).
+pub trait CanvasMaskKind {
+    /// 付けたマスクのハンドルの型。
+    ///
+    /// The type of the handle to the attached mask.
+    type Handle;
+
+    /// マスクの中身 (std が使う)。
+    ///
+    /// The contents of the mask (used by std).
+    fn mask_spec(self) -> MaskSpec;
+
+    /// 付けたマスクのハンドルを作る (std が使う)。
+    ///
+    /// Makes the handle to the attached mask (used by std).
+    fn mask_handle(self, node: CanvasNodeRef) -> Self::Handle;
+}
+
+/// マスクの中身。中身は見えない。
+///
+/// The contents of a mask. They are opaque.
+pub struct MaskSpec {
+    kind: MaskSpecKind,
     invert: Bool,
 }
 
+impl MaskSpec {
+    pub(super) fn kind(self) -> MaskSpecKind { self.kind }
+
+    pub(super) fn invert(self) -> Bool { self.invert }
+}
+
 /// マスクの値の取り方。
-pub(package) enum MaskKind {
+pub(package) enum MaskSpecKind {
     Alpha(Image),
     Luminance(Image),
     Rule(Image, Float),
     Wipe(Float),
 }
 
+/// 画像でそのまま切るマスク。`Mask::luminance(image)` のように作る。付けると `CanvasMask` が返る。
+///
+/// A mask that cuts with an image as it is. Make one as in `Mask::luminance(image)`. Attaching it returns a `CanvasMask`.
+pub struct Mask {
+    kind: MaskSpecKind,
+    invert: Bool,
+}
+
 impl Mask {
     /// 画像の不透明度で切る (不透明な所が見える)。
     ///
     /// Masks by the image's opacity (opaque parts are shown).
-    pub fn alpha(image: Image) -> Self { Self { kind = MaskKind::Alpha(image), invert = FALSE } }
+    pub fn alpha(image: Image) -> Self { Self { kind = MaskSpecKind::Alpha(image), invert = FALSE } }
 
     /// 画像の明るさで切る (白い所が見え、黒い所が隠れ、灰色は半透明。吉里吉里やティラノのマスク画像と同じ)。
     ///
     /// Masks by the image's brightness (white is shown, black is hidden, gray is translucent; as the mask images of
     /// Kirikiri and TyranoScript).
-    pub fn luminance(image: Image) -> Self { Self { kind = MaskKind::Luminance(image), invert = FALSE } }
-
-    /// ルール画像のマスク。進み具合 (`MaskParam::Progress`) を 0 から 1 へ動かすと、画像の暗い所から先に見えていく。
-    /// `vague` は境目のぼかし (0〜1)。
-    ///
-    /// A rule-image mask. Moving the progress (`MaskParam::Progress`) from 0 to 1 reveals the darker parts of the image
-    /// first. `vague` is the softness of the boundary (0 to 1).
-    pub fn rule(image: Image, vague: Float) -> Self { Self { kind = MaskKind::Rule(image, vague), invert = FALSE } }
-
-    /// ワイプのマスク。進み具合を 0 から 1 へ動かすと、マスクの物体の左から右へ見えていく (回せば向きが変わる)。
-    ///
-    /// A wipe mask. Moving the progress from 0 to 1 reveals from the left of the mask object to its right (rotate it
-    /// to change the direction).
-    pub fn wipe(vague: Float) -> Self { Self { kind = MaskKind::Wipe(vague), invert = FALSE } }
+    pub fn luminance(image: Image) -> Self { Self { kind = MaskSpecKind::Luminance(image), invert = FALSE } }
 
     /// 見える所と隠れる所を入れ替えた版を返す。
     ///
     /// Returns a version with the shown and hidden parts swapped.
     pub fn inverted(self) -> Self { Self { kind = self.kind, invert = !self.invert } }
-
-    pub(super) fn kind(self) -> MaskKind { self.kind }
-
-    pub(super) fn invert(self) -> Bool { self.invert }
 }
 
-/// 物体に付けたマスクへのハンドル。マスクは物体の中の座標に置かれる物体で、それ自体は描かれない。
+impl Mask: CanvasMaskKind {
+    type Handle = CanvasMask;
+
+    fn mask_spec(self) -> MaskSpec { MaskSpec { kind = self.kind, invert = self.invert } }
+
+    fn mask_handle(self, node: CanvasNodeRef) -> CanvasMask { CanvasMask::new(node) }
+}
+
+/// 進み具合 (`RevealParam::Progress`) を 0 から 1 へ動かして現していくマスク。`RevealMask::rule(image, 0.1)` のように作る。
+/// 付けると `CanvasRevealMask` が返る。
 ///
-/// A handle to a mask attached to an object. A mask is an object placed in the object's own coordinates; it is not drawn
-/// itself.
+/// A mask that reveals as its progress (`RevealParam::Progress`) moves from 0 to 1. Make one as in
+/// `RevealMask::rule(image, 0.1)`. Attaching it returns a `CanvasRevealMask`.
+pub struct RevealMask {
+    kind: MaskSpecKind,
+    invert: Bool,
+}
+
+impl RevealMask {
+    /// ルール画像のマスク。進み具合を 0 から 1 へ動かすと、画像の暗い所から先に見えていく。
+    /// `vague` は境目のぼかし (0〜1)。
+    ///
+    /// A rule-image mask. Moving the progress from 0 to 1 reveals the darker parts of the image first. `vague` is the
+    /// softness of the boundary (0 to 1).
+    pub fn rule(image: Image, vague: Float) -> Self { Self { kind = MaskSpecKind::Rule(image, vague), invert = FALSE } }
+
+    /// ワイプのマスク。進み具合を 0 から 1 へ動かすと、マスクの物体の左から右へ見えていく (回せば向きが変わる)。
+    ///
+    /// A wipe mask. Moving the progress from 0 to 1 reveals from the left of the mask object to its right (rotate it
+    /// to change the direction).
+    pub fn wipe(vague: Float) -> Self { Self { kind = MaskSpecKind::Wipe(vague), invert = FALSE } }
+
+    /// 見える所と隠れる所を入れ替えた版を返す。
+    ///
+    /// Returns a version with the shown and hidden parts swapped.
+    pub fn inverted(self) -> Self { Self { kind = self.kind, invert = !self.invert } }
+}
+
+impl RevealMask: CanvasMaskKind {
+    type Handle = CanvasRevealMask;
+
+    fn mask_spec(self) -> MaskSpec { MaskSpec { kind = self.kind, invert = self.invert } }
+
+    fn mask_handle(self, node: CanvasNodeRef) -> CanvasRevealMask { CanvasRevealMask::new(node) }
+}
+
+/// 物体を元にしたマスク (`mask_by`) の値の取り方。`MaskValue::alpha()` のように作る。
+///
+/// How a mask made from an object (`mask_by`) takes its value. Make one as in `MaskValue::alpha()`.
+pub struct MaskValue {
+    mode: MaskValueMode,
+    invert: Bool,
+}
+
+/// 物体を元にしたマスクの値の取り方の種類。
+pub(package) enum MaskValueMode {
+    Alpha,
+    Luminance,
+    ColorKey(ColorKey),
+}
+
+impl MaskValue {
+    /// 元の不透明度 (元の不透明な所が見える)。
+    ///
+    /// The source's opacity (where the source is opaque is shown).
+    pub fn alpha() -> Self { Self { mode = MaskValueMode::Alpha, invert = FALSE } }
+
+    /// 元の明るさ (白い所が見え、黒い所と透明な所が隠れる)。
+    ///
+    /// The source's brightness (white is shown; black and transparent parts are hidden).
+    pub fn luminance() -> Self { Self { mode = MaskValueMode::Luminance, invert = FALSE } }
+
+    /// 元の色がキー `key` に近い所が見える (反転すれば、その色以外の所が見える)。
+    ///
+    /// Where the source's color is close to the key `key` is shown (inverted, everything but that color is shown).
+    pub fn color_key(key: ColorKey) -> Self { Self { mode = MaskValueMode::ColorKey(key), invert = FALSE } }
+
+    /// 見える所と隠れる所を入れ替えた版を返す。
+    ///
+    /// Returns a version with the shown and hidden parts swapped.
+    pub fn inverted(self) -> Self { Self { mode = self.mode, invert = !self.invert } }
+
+    pub(package) fn mode(self) -> MaskValueMode { self.mode }
+
+    pub(package) fn is_inverted(self) -> Bool { self.invert }
+}
+
+/// 色キー: 色と不透明度の 2 つの軸で、キーにどれだけ近いかを測る。`ColorKey::new(Color::white())` のように作る。
+///
+/// - 色の距離は sRGB の値 (0〜1) の距離を √3 で割ったもの (0〜1)。不透明度の距離は不透明度の差 (0〜1)。
+/// - どちらの軸も、距離がしきい値 (`*_range`) までなら一致、そこからぼかしの幅 (`*_softness`) で一致しなくなる。
+///   見える量は 2 つの軸の一致の積。
+/// - ピクセルかキーのどちらかが透明なら、色の距離は見ず、不透明度の距離だけで決める (透明な所の色には意味が無いため)。
+///   なので不透明な色をキーにすれば、透明な所は一致しない (反転すれば見える側になる)。
+/// - 既定は色のしきい値 0.1・不透明度のしきい値 0.05・ぼかしの幅 0。
+///
+/// ```biwa
+/// // 緑の背景 (クロマキー) の所だけを隠す。
+/// #movie.mask_by(green_screen, MaskValue::color_key(ColorKey::new(Color::rgb(0, 255, 0)).color_range(0.25).color_softness(0.1)).inverted())
+/// ```
+///
+/// A color key: measures how close a pixel is to the key along two axes, color and opacity. Make one as in
+/// `ColorKey::new(Color::white())`.
+///
+/// - The color distance is the distance of the sRGB values (0 to 1) divided by √3 (0 to 1). The opacity distance is the
+///   difference of the opacities (0 to 1).
+/// - Along each axis, distances up to the threshold (`*_range`) match, and the match falls off over the softness width
+///   (`*_softness`). The amount shown is the product of the two matches.
+/// - If either the pixel or the key is transparent, the color distance is ignored and only the opacity distance decides
+///   (the color of transparent pixels means nothing). So with an opaque key color, transparent parts do not match (they are
+///   shown when inverted).
+/// - The defaults are a color threshold of 0.1, an opacity threshold of 0.05 and no softness.
+///
+/// ```biwa
+/// // Hide only the green background (a chroma key).
+/// #movie.mask_by(green_screen, MaskValue::color_key(ColorKey::new(Color::rgb(0, 255, 0)).color_range(0.25).color_softness(0.1)).inverted())
+/// ```
+pub struct ColorKey {
+    color: Color,
+    color_range: Float,
+    alpha_range: Float,
+    color_softness: Float,
+    alpha_softness: Float,
+}
+
+impl ColorKey {
+    /// キーの色 `color` (不透明度も軸の 1 つ)。
+    ///
+    /// The key color `color` (its opacity is one of the axes).
+    pub fn new(color: Color) -> Self {
+        Self { color = color, color_range = 0.1, alpha_range = 0.05, color_softness = 0.0, alpha_softness = 0.0 }
+    }
+
+    fn copy(self) -> Self {
+        Self {
+            color = self.color,
+            color_range = self.color_range,
+            alpha_range = self.alpha_range,
+            color_softness = self.color_softness,
+            alpha_softness = self.alpha_softness,
+        }
+    }
+
+    /// 色の距離のしきい値 (0〜1) を `range` にした版。
+    ///
+    /// A version with the color distance threshold (0 to 1) `range`.
+    pub fn color_range(self, range: Float) -> Self {
+        let k = self.copy();
+        k.color_range = range;
+        k
+    }
+
+    /// 不透明度の距離のしきい値 (0〜1) を `range` にした版。
+    ///
+    /// A version with the opacity distance threshold (0 to 1) `range`.
+    pub fn alpha_range(self, range: Float) -> Self {
+        let k = self.copy();
+        k.alpha_range = range;
+        k
+    }
+
+    /// 色の軸のぼかしの幅 (0〜1) を `width` にした版。
+    ///
+    /// A version with the softness width (0 to 1) `width` along the color axis.
+    pub fn color_softness(self, width: Float) -> Self {
+        let k = self.copy();
+        k.color_softness = width;
+        k
+    }
+
+    /// 不透明度の軸のぼかしの幅 (0〜1) を `width` にした版。
+    ///
+    /// A version with the softness width (0 to 1) `width` along the opacity axis.
+    pub fn alpha_softness(self, width: Float) -> Self {
+        let k = self.copy();
+        k.alpha_softness = width;
+        k
+    }
+
+    pub(package) fn key_color(self) -> Color { self.color }
+
+    pub(package) fn key_color_range(self) -> Float { self.color_range }
+
+    pub(package) fn key_alpha_range(self) -> Float { self.alpha_range }
+
+    pub(package) fn key_color_softness(self) -> Float { self.color_softness }
+
+    pub(package) fn key_alpha_softness(self) -> Float { self.alpha_softness }
+}
+
+/// 物体に付けたマスク (`Mask` か、物体を元にしたマスク `mask_by`) へのハンドル。画像のマスクは物体の中の座標に置かれる物体で、
+/// 物体を元にしたマスクは元の描かれた位置に追従する。どちらもそれ自体は描かれない。
+///
+/// A handle to a mask attached to an object (a `Mask`, or a mask made from an object with `mask_by`). An image mask is an
+/// object placed in the object's own coordinates, and a mask made from an object follows where the source is drawn.
+/// Neither is drawn itself.
 pub struct CanvasMask {
-    object: CanvasObject,
+    node: CanvasNodeRef,
 }
 
 impl CanvasMask {
-    pub(super) fn new(object: CanvasObject) -> Self { Self { object = object } }
+    pub(super) fn new(node: CanvasNodeRef) -> Self { Self { node = node } }
 
-    /// マスクの位置・大きさ・回転などのアニメーションを一斉に始める (`CanvasObject::animate_with` と同じ)。
+    /// マスクの位置・大きさ・回転などのアニメーションを一斉に始める (`CanvasImage::animate_with` と同じ)。
     ///
-    /// Starts animations of the mask's position, size, rotation and so on together (as `CanvasObject::animate_with`).
+    /// Starts animations of the mask's position, size, rotation and so on together (as `CanvasImage::animate_with`).
     pub fn animate_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
-        let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
-        runtime::timeline::timeline_fire(TimelineSync::Sync);
-        handle
+        self.node.animate(Vec::vec(animations...), TimelineSync::Sync)
     }
 
     /// `animate_with` と同じだが、物語の進行とは無関係に始める。
     ///
     /// Like `animate_with`, but independent of the story.
     pub fn animate_free_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
-        let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
-        runtime::timeline::timeline_fire(TimelineSync::Free);
-        handle
+        self.node.animate(Vec::vec(animations...), TimelineSync::Free)
+    }
+
+    /// マスクを `after` 経ってから外す (物体は全部見えるようになる)。
+    ///
+    /// Removes the mask after `after` (the object becomes fully visible).
+    pub fn delete(self, after: Duration) {
+        self.node.delete(after);
+    }
+}
+
+/// 物体に付けた、現していくマスク (`RevealMask`) へのハンドル。`CanvasMask` の操作に加えて、進み具合とぼかしを動かせる。
+///
+/// A handle to a revealing mask (`RevealMask`) attached to an object. Besides the operations of `CanvasMask`, its progress
+/// and softness can be animated.
+pub struct CanvasRevealMask {
+    node: CanvasNodeRef,
+}
+
+impl CanvasRevealMask {
+    pub(super) fn new(node: CanvasNodeRef) -> Self { Self { node = node } }
+
+    /// マスクの位置・大きさ・回転などのアニメーションを一斉に始める (`CanvasImage::animate_with` と同じ)。
+    ///
+    /// Starts animations of the mask's position, size, rotation and so on together (as `CanvasImage::animate_with`).
+    pub fn animate_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
+        self.node.animate(Vec::vec(animations...), TimelineSync::Sync)
+    }
+
+    /// `animate_with` と同じだが、物語の進行とは無関係に始める。
+    ///
+    /// Like `animate_with`, but independent of the story.
+    pub fn animate_free_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
+        self.node.animate(Vec::vec(animations...), TimelineSync::Free)
     }
 
     /// 進み具合・ぼかしのアニメーションを一斉に始める (物語の進行に結びつける)。
     ///
     /// Starts animations of the progress and softness together, tied to the story.
-    pub fn animate_mask_with(self, animations: MaskAnimation...) -> CanvasAnimationHandle {
-        let handle = CanvasMask::attach_all(self.object.id, Vec::vec(animations...));
-        runtime::timeline::timeline_fire(TimelineSync::Sync);
-        handle
+    pub fn animate_reveal_with(self, animations: RevealAnimation...) -> CanvasAnimationHandle {
+        self.attach_all(Vec::vec(animations...), TimelineSync::Sync)
     }
 
-    /// `animate_mask_with` と同じだが、物語の進行とは無関係に始める。
+    /// `animate_reveal_with` と同じだが、物語の進行とは無関係に始める。
     ///
-    /// Like `animate_mask_with`, but independent of the story.
-    pub fn animate_mask_free_with(self, animations: MaskAnimation...) -> CanvasAnimationHandle {
-        let handle = CanvasMask::attach_all(self.object.id, Vec::vec(animations...));
-        runtime::timeline::timeline_fire(TimelineSync::Free);
-        handle
+    /// Like `animate_reveal_with`, but independent of the story.
+    pub fn animate_reveal_free_with(self, animations: RevealAnimation...) -> CanvasAnimationHandle {
+        self.attach_all(Vec::vec(animations...), TimelineSync::Free)
     }
 
-    fn attach_all(id: CanvasObjectId, animations: Vec[MaskAnimation]) -> CanvasAnimationHandle {
+    fn attach_all(self, animations: Vec[RevealAnimation], sync: TimelineSync) -> CanvasAnimationHandle {
         let ids: Vec[CanvasAnimationId] = Vec::new();
         for a in animations {
-            ids.push(runtime::canvas::canvas_mask_animation_attach(id, a));
+            ids.push(runtime::canvas::canvas_reveal_animation_attach(self.node.id(), a));
         }
+        runtime::timeline::timeline_fire(sync);
         CanvasAnimationHandle::new(ids)
     }
 
-    /// rule / wipe のマスクを、`duration` かけて一定の速さで全部見えるまで進める (物語の進行に結びつける)。
+    /// `duration` かけて一定の速さで全部見えるまで進める (物語の進行に結びつける)。
     ///
-    /// Advances a rule / wipe mask at a constant speed until everything is shown, over `duration` (tied to the story).
+    /// Advances it at a constant speed until everything is shown, over `duration` (tied to the story).
     pub fn reveal(self, duration: Duration) -> CanvasAnimationHandle {
-        self.animate_mask_with(MaskAnimation::new(
-            MaskParam::Progress, Composite::Replace,
+        self.animate_reveal_with(RevealAnimation::new(
+            RevealParam::Progress, Composite::Replace,
             Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(duration)))
     }
 
-    /// rule / wipe のマスクを、`duration` かけて一定の速さで全部隠れるまで戻す (物語の進行に結びつける)。
+    /// `duration` かけて一定の速さで全部隠れるまで戻す (物語の進行に結びつける)。
     ///
-    /// Moves a rule / wipe mask back at a constant speed until everything is hidden, over `duration` (tied to the story).
+    /// Moves it back at a constant speed until everything is hidden, over `duration` (tied to the story).
     pub fn conceal(self, duration: Duration) -> CanvasAnimationHandle {
-        self.animate_mask_with(MaskAnimation::new(
-            MaskParam::Progress, Composite::Replace,
+        self.animate_reveal_with(RevealAnimation::new(
+            RevealParam::Progress, Composite::Replace,
             Expr::mix(Expr::start_value(), Expr::num(0.0), Expr::progress()), Lasting::For(duration)))
     }
 
@@ -2185,7 +3521,7 @@ impl CanvasMask {
     ///
     /// Sets the progress to `progress` (0 to 1) at once.
     pub fn set_progress(self, progress: Float) -> Self {
-        runtime::canvas::canvas_mask_set(self.object.id, MaskParam::Progress, progress);
+        runtime::canvas::canvas_reveal_set(self.node.id(), RevealParam::Progress, progress);
         self
     }
 
@@ -2193,7 +3529,7 @@ impl CanvasMask {
     ///
     /// Removes the mask after `after` (the object becomes fully visible).
     pub fn delete(self, after: Duration) {
-        self.object.delete(after);
+        self.node.delete(after);
     }
 }
 
@@ -2208,9 +3544,15 @@ pub(super) type CanvasObjectYTransition = Transition[PosY, SizeH];
 pub(super) type CanvasObjectWTransition = Transition[SizeW, SizeW];
 pub(super) type CanvasObjectHTransition = Transition[SizeH, SizeH];
 pub(super) type CanvasObjectAlphaTransition = Transition[Alpha, Alpha];
-pub(super) type CanvasObjectThetaTransition = Transition[Theta, Theta];
+pub(super) type CanvasObjectThetaTransition = Transition[Angle, Angle];
 
-// --- canvas 上のオブジェクト -----------------------------------------------
+// --- canvas の木: 物体とグループ ----------------------------------------------
+//
+// canvas の中身は木になっている。枝がグループ (`CanvasGroup`)、葉が物体 (`CanvasLeaf` の別名の `CanvasImage`・`CanvasText`
+// など) で、どちらも `CanvasNode` である。物体だけが `CanvasObject` でもある。
+// 物体の型は `CanvasLeaf[K]` 1 つで、`K` (種類の印) が持てる操作を分ける: どの物体にもある操作は `impl[K]`、
+// 絵を持つ物体 (効果・マスク・軸) は `K: CanvasSurfaceKind`、大きさを動かせる物体は `K: CanvasSizedKind`、
+// 種類だけの操作 (`set_text`・`play` など) はその別名の impl に置く。
 
 /// canvas のオブジェクトの id (UI Element と同じ空間で vm が採番)。素の `Uint` と取り違えないよう包んである。
 /// 中身を取り出すのはエンジンとの境界 (`mod runtime`) だけである。
@@ -2224,86 +3566,224 @@ impl CanvasObjectId {
     pub(super) fn as_raw(self) -> Uint { self.value }
 }
 
-/// Canvas に置いた物体 (画像・単色の面) へのハンドル。`CanvasHandle::show` などで置く。
+/// canvas の木の節 (物体かグループ) への、中身の見えない参照。std が `CanvasNode` / `CanvasObject` を受け取る所で使う
+/// (ゲームから使える操作は無い)。
 ///
-/// 常に Canvas 上に実在する物体を指す。消すのは `delete`。今の位置などの値は持たない (動いている途中の値は
-/// runtime にしか無い)。
-///
-/// A handle to an object (an image or a solid-color rectangle) put on the Canvas, with `CanvasHandle::show` and so on.
-///
-/// It always refers to an object that exists on the Canvas. Remove it with `delete`. It holds no current values such
-/// as the position (values in the middle of an animation exist only in the runtime).
-pub struct CanvasObject {
+/// An opaque reference to a node of the Canvas tree (an object or a group). std uses it where it takes a `CanvasNode` /
+/// `CanvasObject`; it has no operations for games.
+pub struct CanvasNodeRef {
     id: CanvasObjectId,
     /// 置いた先の Canvas。グループの中身を置くときに使う。
     canvas: CanvasHandle,
 }
 
-impl CanvasObject {
-    pub(super) fn create(
-        image: Image, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY,
-        size: CanvasSize, alpha: Alpha,
-    ) -> Self {
-        let id = runtime::canvas::canvas_object_create(canvas, parent, image.path(), z_index, x, y, size, alpha);
-        Self { id = id, canvas = canvas }
-    }
+impl CanvasNodeRef {
+    pub(package) fn new(id: CanvasObjectId, canvas: CanvasHandle) -> Self { Self { id = id, canvas = canvas } }
 
-    pub(super) fn create_color(
-        color: Color, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY,
-        w: SizeW, h: SizeH, alpha: Alpha,
-    ) -> Self {
-        let id = runtime::canvas::canvas_color_create(canvas, parent, color, z_index, x, y, w, h, alpha);
-        Self { id = id, canvas = canvas }
-    }
+    pub(package) fn id(self) -> CanvasObjectId { self.id }
 
-    pub(super) fn made(id: CanvasObjectId, canvas: CanvasHandle) -> Self {
-        Self { id = id, canvas = canvas }
-    }
+    pub(package) fn canvas(self) -> CanvasHandle { self.canvas }
 
-    pub(super) fn id(self) -> CanvasObjectId { self.id }
-
-    /// 下に描いてあるものとの合わせ方を `blend` にする。
-    ///
-    /// Sets how the object is blended with what is below it to `blend`.
-    pub fn set_blend(self, blend: Blend) -> Self {
+    pub(package) fn set_blend(self, blend: Blend) {
         runtime::canvas::canvas_object_set_blend(self.id, blend);
+    }
+
+    pub(package) fn add_effect[E: Effect](self, effect: E) -> CanvasEffect[E::Param] {
+        let spec = effect.effect_spec();
+        let vars = runtime::animation::expr_vars(spec.expressions());
+        CanvasEffect::new(runtime::canvas::canvas_effect_create(self.id, spec, vars), vars)
+    }
+
+    pub(package) fn mask_with[M: CanvasMaskKind](self, mask: M, x: PosX, y: PosY, size: CanvasSize) -> M::Handle {
+        let id = runtime::canvas::canvas_mask_create(self.id, mask.mask_spec(), x, y, size);
+        mask.mask_handle(CanvasNodeRef::new(id, self.canvas))
+    }
+
+    pub(package) fn mask_by(self, source: CanvasNodeRef, value: MaskValue) -> CanvasMask {
+        let id = runtime::canvas::canvas_mask_node_create(self.id, source.id(), value);
+        CanvasMask::new(CanvasNodeRef::new(id, self.canvas))
+    }
+
+    pub(package) fn mask_fill[M: CanvasMaskKind](self, mask: M) -> M::Handle {
+        self.mask_with(mask, Gx::gx(0.0).into(), Gy::gy(0.0).into(), CanvasSize::exact(Gw::gw(100.0), Gh::gh(100.0)))
+    }
+
+    /// アニメーションを積み、`sync` で発火する。
+    pub(super) fn animate(self, animations: Vec[CanvasAnimation], sync: TimelineSync) -> CanvasAnimationHandle {
+        let ids: Vec[CanvasAnimationId] = Vec::new();
+        for a in animations {
+            ids.push(runtime::canvas::canvas_animation_attach(self.id, a, FALSE));
+        }
+        runtime::timeline::timeline_fire(sync);
+        CanvasAnimationHandle::new(ids)
+    }
+
+    pub(package) fn set_anchor(self, x: Ox, y: Oy) {
+        runtime::canvas::canvas_object_set_anchor(self.id, x, y);
+    }
+
+    pub(package) fn set_phi(self, phi: Angle) {
+        runtime::canvas::canvas_object_set_param(self.id, CanvasParam::Phi, phi.into());
+    }
+
+    pub(package) fn set_psi(self, psi: Angle) {
+        runtime::canvas::canvas_object_set_param(self.id, CanvasParam::Psi, psi.into());
+    }
+
+    pub(package) fn set_shear(self, x: Angle, y: Angle) {
+        runtime::canvas::canvas_object_set_param(self.id, CanvasParam::ShearX, x.into());
+        runtime::canvas::canvas_object_set_param(self.id, CanvasParam::ShearY, y.into());
+    }
+
+    pub(package) fn delete(self, after: Duration) {
+        runtime::canvas::canvas_object_delete(self.id, after);
+    }
+}
+
+/// canvas の木の節: 物体 (`CanvasImage` など) とグループ (`CanvasGroup`)。マスクやパーティクルの元など、
+/// 物体でもグループでもよい所がこの trait で受け取る。
+///
+/// A node of the Canvas tree: an object (`CanvasImage` and so on) or a group (`CanvasGroup`). Places that accept either,
+/// such as the source of a mask or of particles, take this trait.
+pub trait CanvasNode {
+    /// 節への参照 (std が使う)。
+    ///
+    /// The reference to the node (used by std).
+    fn canvas_node(self) -> CanvasNodeRef;
+}
+
+/// canvas の物体 (グループでない節): `CanvasImage`・`CanvasText`・`CanvasVideo`・`CanvasFigure`・`CanvasParticles`。
+/// これを実装する型は `CanvasNode` も実装する。
+///
+/// An object of the Canvas (a node that is not a group): `CanvasImage`, `CanvasText`, `CanvasVideo`, `CanvasFigure` and
+/// `CanvasParticles`. Every type implementing it implements `CanvasNode` too.
+pub trait CanvasObject {
+    /// 物体への参照 (std が使う)。
+    ///
+    /// The reference to the object (used by std).
+    fn canvas_object(self) -> CanvasNodeRef;
+}
+
+/// 絵を持つ物体の種類の印。この種類の物体には効果 (`add_effect`)・マスク (`mask_with`)・軸 (`set_anchor`)・
+/// 回転の残り 2 軸とせん断 (`set_phi` など) を掛けられる。
+///
+/// The marker of kinds of objects that have a picture. Objects of these kinds take effects (`add_effect`), masks
+/// (`mask_with`), the anchor (`set_anchor`) and the other two rotations and the shear (`set_phi` and so on).
+pub trait CanvasSurfaceKind {}
+
+/// 大きさを動かせる物体の種類の印 (`w_then` / `h_then`)。
+///
+/// The marker of kinds of objects whose size can be animated (`w_then` / `h_then`).
+pub trait CanvasSizedKind {}
+
+/// canvas の物体。`K` は種類の印 (`ImageObject` など) で、ふつうは別名 (`CanvasImage` など) で使う。
+///
+/// 常に Canvas 上に実在する物体を指す。消すのは `delete`。今の位置などの値は持たない (動いている途中の値は
+/// runtime にしか無い)。
+///
+/// An object of the Canvas. `K` is the marker of its kind (`ImageObject` and so on); it is usually used through an alias
+/// (`CanvasImage` and so on).
+///
+/// It always refers to an object that exists on the Canvas. Remove it with `delete`. It holds no current values such
+/// as the position (values in the middle of an animation exist only in the runtime).
+pub struct CanvasLeaf[K] {
+    node: CanvasNodeRef,
+    kind: K,
+}
+
+/// 画像の物体の印 (`CanvasImage`)。
+///
+/// The marker of image objects (`CanvasImage`).
+pub struct ImageObject {}
+
+/// 図形の物体の印 (`CanvasFigure`)。
+///
+/// The marker of figure objects (`CanvasFigure`).
+pub struct FigureObject {}
+
+/// 文字の物体の印 (`CanvasText`)。
+///
+/// The marker of text objects (`CanvasText`).
+pub struct TextObject {}
+
+/// 動画の物体の印 (`CanvasVideo`)。動画の音を持つ。
+///
+/// The marker of video objects (`CanvasVideo`). It holds the video's audio.
+pub struct VideoObject {
+    audio: Option[SoundObjectId],
+}
+
+/// パーティクルの発生源の印 (`CanvasParticles`)。
+///
+/// The marker of particle emitters (`CanvasParticles`).
+pub struct ParticlesObject {
+    /// 式の変数 (番号の順)。
+    vars: Vec[EffectVar],
+}
+
+impl ImageObject: CanvasSurfaceKind {}
+
+impl FigureObject: CanvasSurfaceKind {}
+
+impl TextObject: CanvasSurfaceKind {}
+
+impl VideoObject: CanvasSurfaceKind {}
+
+impl ImageObject: CanvasSizedKind {}
+
+impl VideoObject: CanvasSizedKind {}
+
+/// 置いた画像。`CanvasHandle::image` などで置く。
+///
+/// An image that was put, with `CanvasHandle::image` and so on.
+pub type CanvasImage = CanvasLeaf[ImageObject];
+
+/// 置いた図形。`CanvasHandle::figure` などで置く。効果・マスク・合成・アニメーションは画像と同じに掛けられ、
+/// 塗りと線の色は `fill_color_to` / `stroke_color_to` などで動かせる。
+///
+/// A figure that was put, with `CanvasHandle::figure` and so on. Effects, masks, blend modes and animations apply as to
+/// images, and the fill and stroke colors animate with `fill_color_to` / `stroke_color_to` and the like.
+pub type CanvasFigure = CanvasLeaf[FigureObject];
+
+/// 置いた文字。文字の外は透明な画像と同じで、効果・マスク・合成・アニメーションを画像と同じに掛けられる。
+/// 箱は整形した文字の大きさで、位置は軸 (既定は中央) を指す。`CanvasHandle::text` などで置く。
+///
+/// Text that was put. It acts like an image that is transparent outside the glyphs: effects, masks, blend modes and
+/// animations apply as to images. Its box is the size of the shaped text, and its position refers to the anchor (the
+/// center by default). Put it with `CanvasHandle::text` and so on.
+pub type CanvasText = CanvasLeaf[TextObject];
+
+/// 置いた動画。画像と同じく効果・マスク・合成・アニメーションを掛けられる。流すまでは 1 枚目を見せる。
+/// `CanvasHandle::video` などで置く。
+///
+/// A video that was put. Effects, masks, blend modes and animations apply as to images. It shows the first picture until
+/// it plays. Put it with `CanvasHandle::video` and so on.
+pub type CanvasVideo = CanvasLeaf[VideoObject];
+
+/// 置いたパーティクルの発生源。発生源そのものは位置・不透明度・回転などを持つ物体で、チェーンで動かせる。
+/// `CanvasHandle::particles` などで置く。
+///
+/// An emitter of particles that was put. The emitter itself is an object with a position, opacity, rotation and so on,
+/// and chains move it. Put it with `CanvasHandle::particles` and so on.
+pub type CanvasParticles = CanvasLeaf[ParticlesObject];
+
+impl[K] CanvasLeaf[K]: CanvasNode {
+    fn canvas_node(self) -> CanvasNodeRef { self.node }
+}
+
+impl[K] CanvasLeaf[K]: CanvasObject {
+    fn canvas_object(self) -> CanvasNodeRef { self.node }
+}
+
+impl[K] CanvasLeaf[K] {
+    pub(package) fn node_ref(self) -> CanvasNodeRef { self.node }
+
+    /// 下に描いてあるものとの合わせ方を `blend` にする (光の粒なら `Blend::Add`)。
+    ///
+    /// Sets how the object is blended with what is below it to `blend` (`Blend::Add` for particles of light).
+    pub fn set_blend(self, blend: Blend) -> Self {
+        self.node.set_blend(blend);
         self
-    }
-
-    /// 効果 `effect` を、効果の列の最後に足す (足した順に掛かる)。返すハンドルで動かしたり外したりできる。
-    ///
-    /// ```biwa
-    /// #let sepia = bg.add_effect(Effect::Sepia(0.0))
-    /// #sepia.animate_with(EffectAnimation::new(EffectParam::Amount, Composite::Replace, Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(800))))
-    /// ```
-    ///
-    /// Adds the effect `effect` at the end of the list of effects (they apply in the order added). The returned handle
-    /// animates or removes it.
-    ///
-    /// ```biwa
-    /// #let sepia = bg.add_effect(Effect::Sepia(0.0))
-    /// #sepia.animate_with(EffectAnimation::new(EffectParam::Amount, Composite::Replace, Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(800))))
-    /// ```
-    pub fn add_effect(self, effect: Effect) -> CanvasEffect {
-        CanvasEffect::new(runtime::canvas::canvas_effect_create(self.id, effect))
-    }
-
-    /// マスク `mask` を、物体の中の位置 `x` / `y` に大きさ `size` で付ける (前のマスクは外れる)。
-    /// グループの単位 (`gx` / `gw` など) は、この物体の矩形が基準になる。
-    ///
-    /// Attaches the mask `mask` at `x` / `y` within the object, with the size `size` (a previous mask is removed).
-    /// Group units (`gx`, `gw`, ..) are relative to this object's rectangle.
-    pub fn mask_with[X: Into[PosX], Y: Into[PosY]](self, mask: Mask, x: X, y: Y, size: CanvasSize) -> CanvasMask {
-        let id = runtime::canvas::canvas_mask_create(self.id, mask, x.into(), y.into(), size);
-        CanvasMask::new(CanvasObject::made(id, self.canvas))
-    }
-
-    /// マスク `mask` を、物体の矩形いっぱいに付ける (`mask_with(mask, gx(0.0), gy(0.0), CanvasSize::exact(gw(100.0), gh(100.0)))`)。
-    ///
-    /// Attaches the mask `mask` over the whole rectangle of the object
-    /// (`mask_with(mask, gx(0.0), gy(0.0), CanvasSize::exact(gw(100.0), gh(100.0)))`).
-    pub fn mask_fill(self, mask: Mask) -> CanvasMask {
-        self.mask_with(mask, Gx::gx(0.0), Gy::gy(0.0), CanvasSize::exact(Gw::gw(100.0), Gh::gh(100.0)))
     }
 
     // ---- 式のアニメーション ----
@@ -2316,9 +3796,7 @@ impl CanvasObject {
     /// the end, and `Game::pause_story_until_presentations_end` waits for them (except `Lasting::Forever` ones).
     /// The returned handle refers to all of them (`split` gives them in the order of `animations`).
     pub fn animate_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
-        let handle = CanvasObject::attach_all(self.id, Vec::vec(animations...));
-        runtime::timeline::timeline_fire(TimelineSync::Sync);
-        handle
+        self.node.animate(Vec::vec(animations...), TimelineSync::Sync)
     }
 
     /// `animate_with` と同じだが、物語の進行とは無関係に始める。「進む」操作で飛ばず、待たれもしない。
@@ -2326,18 +3804,117 @@ impl CanvasObject {
     /// Like `animate_with`, but independent of the story: the "advance" action does not skip them and nothing
     /// waits for them.
     pub fn animate_free_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
-        let handle = CanvasObject::attach_all(self.id, Vec::vec(animations...));
-        runtime::timeline::timeline_fire(TimelineSync::Free);
-        handle
+        self.node.animate(Vec::vec(animations...), TimelineSync::Free)
     }
 
-    pub(super) fn attach_all(id: CanvasObjectId, animations: Vec[CanvasAnimation]) -> CanvasAnimationHandle {
-        let ids: Vec[CanvasAnimationId] = Vec::new();
-        for a in animations {
-            ids.push(runtime::canvas::canvas_animation_attach(id, a, FALSE));
-        }
-        CanvasAnimationHandle::new(ids)
+    // --- チェーンの入口 ---
+    //
+    // 複数のパラメータを同じ時間で一斉に動かすときは `and()`。
+    // 1 つのパラメータを連続して動かすときは `*_then()`。
+    // どちらも `animate()` 系を呼ぶまで何も起きない (syscall も発行しない)。
+
+    /// 複数のパラメータを同じ時間で一斉に動かすチェーンを始める。`animate_for` を呼ぶまで何も起きない。
+    ///
+    /// ```biwa
+    /// #pic.and().x_easeout_and(cx(22.0)).fade_to_and(Alpha::opaque()).animate_for(ms(1200))
+    /// ```
+    ///
+    /// Begins a chain that animates several parameters together over the same duration. Nothing happens until
+    /// `animate_for` is called.
+    ///
+    /// ```biwa
+    /// #pic.and().x_easeout_and(cx(22.0)).fade_to_and(Alpha::opaque()).animate_for(ms(1200))
+    /// ```
+    pub fn and(self) -> ObjectBatchChain[CanvasLeaf[K]] {
+        ObjectBatchChain::new(self, self.node)
     }
+
+    /// x 座標を、遷移を続けて積んで動かすチェーンを始める。`animate` を呼ぶまで何も起きない。
+    ///
+    /// Begins a chain that animates the x coordinate by queuing transitions one after another. Nothing happens
+    /// until `animate` is called.
+    pub fn x_then(self) -> ObjectParamXChain[CanvasLeaf[K]] {
+        ObjectParamChain::new(self, self.node)
+    }
+
+    /// y 座標を、遷移を続けて積んで動かすチェーンを始める。`animate` を呼ぶまで何も起きない。
+    ///
+    /// Begins a chain that animates the y coordinate by queuing transitions one after another. Nothing happens
+    /// until `animate` is called.
+    pub fn y_then(self) -> ObjectParamYChain[CanvasLeaf[K]] {
+        ObjectParamChain::new(self, self.node)
+    }
+
+    /// 不透明度を、遷移を続けて積んで動かすチェーンを始める。`animate` を呼ぶまで何も起きない。
+    ///
+    /// Begins a chain that animates the opacity by queuing transitions one after another. Nothing happens
+    /// until `animate` is called.
+    pub fn alpha_then(self) -> ObjectParamAlphaChain[CanvasLeaf[K]] {
+        ObjectParamChain::new(self, self.node)
+    }
+
+    /// 回転の角度を、遷移を続けて積んで動かすチェーンを始める。`animate` を呼ぶまで何も起きない。
+    ///
+    /// Begins a chain that animates the angle of rotation by queuing transitions one after another. Nothing happens
+    /// until `animate` is called.
+    pub fn theta_then(self) -> ObjectParamThetaChain[CanvasLeaf[K]] {
+        ObjectParamChain::new(self, self.node)
+    }
+}
+
+impl[K: CanvasSurfaceKind] CanvasLeaf[K] {
+    /// 効果 `effect` を、効果の列の最後に足す (足した順に掛かる)。返すハンドルで動かしたり外したりできる。
+    ///
+    /// ```biwa
+    /// #let sepia = bg.add_effect(ColorFilter::sepia(0.0))
+    /// #sepia.animate_with(EffectAnimation::new(ColorFilterParam::Amount, Composite::Replace, Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(800))))
+    /// ```
+    ///
+    /// Adds the effect `effect` at the end of the list of effects (they apply in the order added). The returned handle
+    /// animates or removes it.
+    ///
+    /// ```biwa
+    /// #let sepia = bg.add_effect(ColorFilter::sepia(0.0))
+    /// #sepia.animate_with(EffectAnimation::new(ColorFilterParam::Amount, Composite::Replace, Expr::mix(Expr::start_value(), Expr::num(1.0), Expr::progress()), Lasting::For(ms(800))))
+    /// ```
+    pub fn add_effect[E: Effect](self, effect: E) -> CanvasEffect[E::Param] { self.node.add_effect(effect) }
+
+    /// マスク `mask` を、物体の中の位置 `x` / `y` に大きさ `size` で付ける (前のマスクは外れる)。
+    /// グループの単位 (`gx` / `gw` など) は、この物体の矩形が基準になる。
+    ///
+    /// Attaches the mask `mask` at `x` / `y` within the object, with the size `size` (a previous mask is removed).
+    /// Group units (`gx`, `gw`, ..) are relative to this object's rectangle.
+    pub fn mask_with[M: CanvasMaskKind, X: Into[PosX], Y: Into[PosY]](self, mask: M, x: X, y: Y, size: CanvasSize) -> M::Handle {
+        self.node.mask_with(mask, x.into(), y.into(), size)
+    }
+
+    /// 物体 `source` (同じ canvas の物体かグループ。参照でもよい) を元にしたマスクを付ける (前のマスクは外れる)。元が描かれた
+    /// 位置と姿 (効果・マスク込み) のまま重ね、`value` (不透明度・明るさ・色キー) で切る。元が動けばマスクも追従し、元が消えると
+    /// マスクは外れる。自分と自分の祖先は元にできない。
+    ///
+    /// ```biwa
+    /// // 影絵: 立ち絵の形の所だけ黒い面を見せ、右上へずらす。
+    /// #let shade = world.figure(Figure::rect(cx(1.5), cy(1.5), cw(100.0), ch(100.0)), z_index(0), FigureStyle::fill(Color::black()), Alpha::alpha(150))
+    /// #shade.mask_by(pic, MaskValue::alpha())
+    /// ```
+    ///
+    /// Attaches a mask made from the object `source` (an object or group on the same Canvas; a reference is fine), replacing
+    /// a previous mask. The source is laid over as it is drawn (with its effects and mask) and cut by `value` (opacity,
+    /// brightness or a color key). The mask follows the source when it moves and goes away when the source is removed. The
+    /// object itself and its ancestors cannot be the source.
+    ///
+    /// ```biwa
+    /// // A silhouette: show a black rectangle only in the shape of the sprite.
+    /// #let shade = world.figure(Figure::rect(cx(1.5), cy(1.5), cw(100.0), ch(100.0)), z_index(0), FigureStyle::fill(Color::black()), Alpha::alpha(150))
+    /// #shade.mask_by(pic, MaskValue::alpha())
+    /// ```
+    pub fn mask_by[N: CanvasNode](self, source: N, value: MaskValue) -> CanvasMask { self.node.mask_by(source.canvas_node(), value) }
+
+    /// マスク `mask` を、物体の矩形いっぱいに付ける (`mask_with(mask, gx(0.0), gy(0.0), CanvasSize::exact(gw(100.0), gh(100.0)))`)。
+    ///
+    /// Attaches the mask `mask` over the whole rectangle of the object
+    /// (`mask_with(mask, gx(0.0), gy(0.0), CanvasSize::exact(gw(100.0), gh(100.0)))`).
+    pub fn mask_fill[M: CanvasMaskKind](self, mask: M) -> M::Handle { self.node.mask_fill(mask) }
 
     /// 軸 (位置・回転・拡大の基準になる点) をすぐ変える。物体の中央が 0、端が ±50。
     ///
@@ -2350,7 +3927,7 @@ impl CanvasObject {
     /// The position (`x` / `y`) refers to the anchor point. For a character sprite, `set_anchor(ox(0.0), oy(-50.0))`
     /// puts the anchor at the feet, so the position points at the feet and they stay in place when it stretches.
     pub fn set_anchor(self, x: Ox, y: Oy) -> Self {
-        runtime::canvas::canvas_object_set_anchor(self.id, x, y);
+        self.node.set_anchor(x, y);
         self
     }
 
@@ -2372,16 +3949,16 @@ impl CanvasObject {
     /// #card.animate_with(CanvasAnimation::new(CanvasParam::Psi, Composite::Replace,
     ///     Expr::mix(Expr::start_value(), Expr::num(180.0), Expr::ease_in_out(Expr::progress())), Lasting::For(ms(800))))
     /// ```
-    pub fn set_phi(self, phi: Theta) -> Self {
-        runtime::canvas::canvas_object_set_param(self.id, CanvasParam::Phi, phi.into());
+    pub fn set_phi(self, phi: Angle) -> Self {
+        self.node.set_phi(phi);
         self
     }
 
     /// 縦の軸のまわりの回転 (`CanvasParam::Psi`) をすぐ変える。正で右端が奥へ行く。
     ///
     /// Changes the rotation around the vertical axis (`CanvasParam::Psi`) at once: positive turns the right edge away.
-    pub fn set_psi(self, psi: Theta) -> Self {
-        runtime::canvas::canvas_object_set_param(self.id, CanvasParam::Psi, psi.into());
+    pub fn set_psi(self, psi: Angle) -> Self {
+        self.node.set_psi(psi);
         self
     }
 
@@ -2389,87 +3966,135 @@ impl CanvasObject {
     ///
     /// Changes the shear (`CanvasParam::ShearX` / `ShearY`) at once: a positive `x` leans the top to the right and a
     /// positive `y` raises the right side, around the anchor.
-    pub fn set_shear(self, x: Theta, y: Theta) -> Self {
-        runtime::canvas::canvas_object_set_param(self.id, CanvasParam::ShearX, x.into());
-        runtime::canvas::canvas_object_set_param(self.id, CanvasParam::ShearY, y.into());
+    pub fn set_shear(self, x: Angle, y: Angle) -> Self {
+        self.node.set_shear(x, y);
         self
     }
+}
 
-    /// 物体を `after` 経ってから消す。
-    ///
-    /// Removes the object after `after`.
-    pub fn delete(self, after: Duration) {
-        runtime::canvas::canvas_object_delete(self.id, after);
-    }
-
-    // --- チェーンの入口 ---
-    //
-    // 複数のパラメータを同じ時間で一斉に動かすときは `and()`。
-    // 1 つのパラメータを連続して動かすときは `*_then()`。
-    // どちらも `animate()` 系を呼ぶまで何も起きない (syscall も発行しない)。
-
-    /// 複数のパラメータを同じ時間で一斉に動かすチェーンを始める。`animate_for` を呼ぶまで何も起きない。
-    ///
-    /// ```biwa
-    /// #pic.and().x_easeout_and(cx(22.0)).fade_to_and(Alpha::opaque()).animate_for(ms(1200))
-    /// ```
-    ///
-    /// Begins a chain that animates several parameters together over the same duration. Nothing happens until
-    /// `animate_for` is called.
-    ///
-    /// ```biwa
-    /// #pic.and().x_easeout_and(cx(22.0)).fade_to_and(Alpha::opaque()).animate_for(ms(1200))
-    /// ```
-    pub fn and(self) -> ObjectBatchChain {
-        ObjectBatchChain::new(self)
-    }
-
-    /// x 座標を、遷移を続けて積んで動かすチェーンを始める。`animate` を呼ぶまで何も起きない。
-    ///
-    /// Begins a chain that animates the x coordinate by queuing transitions one after another. Nothing happens
-    /// until `animate` is called.
-    pub fn x_then(self) -> ObjectParamXChain {
-        ObjectParamXChain::new(self)
-    }
-
-    /// y 座標を、遷移を続けて積んで動かすチェーンを始める。`animate` を呼ぶまで何も起きない。
-    ///
-    /// Begins a chain that animates the y coordinate by queuing transitions one after another. Nothing happens
-    /// until `animate` is called.
-    pub fn y_then(self) -> ObjectParamYChain {
-        ObjectParamYChain::new(self)
-    }
-
+impl[K: CanvasSizedKind] CanvasLeaf[K] {
     /// 幅を、遷移を続けて積んで動かすチェーンを始める。`animate` を呼ぶまで何も起きない。
     ///
     /// Begins a chain that animates the width by queuing transitions one after another. Nothing happens
     /// until `animate` is called.
-    pub fn w_then(self) -> ObjectParamWChain {
-        ObjectParamWChain::new(self)
+    pub fn w_then(self) -> ObjectParamWChain[CanvasLeaf[K]] {
+        ObjectParamChain::new(self, self.node)
     }
 
     /// 高さを、遷移を続けて積んで動かすチェーンを始める。`animate` を呼ぶまで何も起きない。
     ///
     /// Begins a chain that animates the height by queuing transitions one after another. Nothing happens
     /// until `animate` is called.
-    pub fn h_then(self) -> ObjectParamHChain {
-        ObjectParamHChain::new(self)
+    pub fn h_then(self) -> ObjectParamHChain[CanvasLeaf[K]] {
+        ObjectParamChain::new(self, self.node)
+    }
+}
+
+impl CanvasImage {
+    pub(super) fn create_image(
+        image: Image, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY,
+        size: CanvasSize, alpha: Alpha, reference: Bool,
+    ) -> Self {
+        let id = runtime::canvas::canvas_object_create(canvas, parent, image.path(), z_index, x, y, size, alpha, reference);
+        CanvasLeaf { node = CanvasNodeRef::new(id, canvas), kind = ImageObject {} }
     }
 
-    /// 不透明度を、遷移を続けて積んで動かすチェーンを始める。`animate` を呼ぶまで何も起きない。
+    /// 画像を `after` 経ってから消す。
     ///
-    /// Begins a chain that animates the opacity by queuing transitions one after another. Nothing happens
-    /// until `animate` is called.
-    pub fn alpha_then(self) -> ObjectParamAlphaChain {
-        ObjectParamAlphaChain::new(self)
+    /// Removes the image after `after`.
+    pub fn delete(self, after: Duration) {
+        self.node.delete(after);
+    }
+}
+
+impl CanvasFigure {
+    pub(super) fn create_figure(
+        figure: Figure, canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, style: FigureStyle, alpha: Alpha,
+        reference: Bool,
+    ) -> Self {
+        let id = runtime::canvas::canvas_figure_create(canvas, parent, z_index, figure, style, alpha, reference);
+        CanvasLeaf { node = CanvasNodeRef::new(id, canvas), kind = FigureObject {} }
     }
 
-    /// 回転の角度を、遷移を続けて積んで動かすチェーンを始める。`animate` を呼ぶまで何も起きない。
+    /// 塗りの色をすぐ `color` にする。
     ///
-    /// Begins a chain that animates the angle of rotation by queuing transitions one after another. Nothing happens
-    /// until `animate` is called.
-    pub fn theta_then(self) -> ObjectParamThetaChain {
-        ObjectParamThetaChain::new(self)
+    /// Sets the fill color to `color` at once.
+    pub fn set_fill_color(self, color: Color) -> Self {
+        runtime::canvas::canvas_figure_set_color(self.node.id(), FigureColorTarget::Fill, color);
+        self
+    }
+
+    /// 線の色をすぐ `color` にする。
+    ///
+    /// Sets the stroke color to `color` at once.
+    pub fn set_stroke_color(self, color: Color) -> Self {
+        runtime::canvas::canvas_figure_set_color(self.node.id(), FigureColorTarget::Stroke, color);
+        self
+    }
+
+    /// 塗りの色を `duration` かけて一定の速さで `color` にする (物語の進行に結びつける)。
+    ///
+    /// ```biwa
+    /// #circle.fill_color_to(Color::red(), ms(600))
+    /// ```
+    ///
+    /// Changes the fill color to `color` at a constant speed over `duration` (tied to the story).
+    ///
+    /// ```biwa
+    /// #circle.fill_color_to(Color::red(), ms(600))
+    /// ```
+    pub fn fill_color_to(self, color: Color, duration: Duration) -> CanvasAnimationHandle {
+        self.color_to(FigureColorTarget::Fill, color, duration, TimelineSync::Sync)
+    }
+
+    /// 線の色を `duration` かけて一定の速さで `color` にする (物語の進行に結びつける)。
+    ///
+    /// Changes the stroke color to `color` at a constant speed over `duration` (tied to the story).
+    pub fn stroke_color_to(self, color: Color, duration: Duration) -> CanvasAnimationHandle {
+        self.color_to(FigureColorTarget::Stroke, color, duration, TimelineSync::Sync)
+    }
+
+    fn color_to(self, target: FigureColorTarget, color: Color, duration: Duration, sync: TimelineSync) -> CanvasAnimationHandle {
+        let params = runtime::canvas::figure_color_params(target);
+        let values = Vec::vec(color.r() as Float, color.g() as Float, color.b() as Float, color.a() as Float);
+        let animations: Vec[FigureAnimation] = Vec::new();
+        let i: Uint = 0;
+        while i < 4 {
+            animations.push(FigureAnimation::new(params.get(i).unwrap(), Composite::Replace,
+                Expr::mix(Expr::start_value(), Expr::num(values.get(i).unwrap()), Expr::progress()), Lasting::For(duration)));
+            i = i + 1;
+        }
+        self.attach_figure(animations, sync)
+    }
+
+    /// 図形だけが持つパラメータ (`FigureParam`: 色の成分) のアニメーションを一斉に始める (物語の進行に結びつける)。
+    ///
+    /// Starts animations of the parameters only figures have (`FigureParam`: color components) together, tied to the story.
+    pub fn animate_figure_with(self, animations: FigureAnimation...) -> CanvasAnimationHandle {
+        self.attach_figure(Vec::vec(animations...), TimelineSync::Sync)
+    }
+
+    /// `animate_figure_with` と同じだが、物語の進行とは無関係に始める。
+    ///
+    /// Like `animate_figure_with`, but independent of the story.
+    pub fn animate_figure_free_with(self, animations: FigureAnimation...) -> CanvasAnimationHandle {
+        self.attach_figure(Vec::vec(animations...), TimelineSync::Free)
+    }
+
+    fn attach_figure(self, animations: Vec[FigureAnimation], sync: TimelineSync) -> CanvasAnimationHandle {
+        let ids: Vec[CanvasAnimationId] = Vec::new();
+        for a in animations {
+            ids.push(runtime::canvas::canvas_figure_animation_attach(self.node.id(), a));
+        }
+        runtime::timeline::timeline_fire(sync);
+        CanvasAnimationHandle::new(ids)
+    }
+
+    /// 図形を `after` 経ってから消す。
+    ///
+    /// Removes the figure after `after`.
+    pub fn delete(self, after: Duration) {
+        self.node.delete(after);
     }
 }
 
@@ -2488,7 +4113,7 @@ pub struct SizedArea {}
 /// グループ (物体の入れ物)。`A` は箱の決まり方の印 (`AutoArea` / `SizedArea`) で、ふつうは別名
 /// (`AutoCanvasGroup` / `SizedCanvasGroup`) で使う。
 ///
-/// 中身は `show` / `fill` / `group` / `sized_group` で置く。グループの回転・拡大・不透明度が中身にも掛かる
+/// 中身は `image` / `figure` / `text` / `video` / `particles` / `group` / `sized_group` (と描かない `*_reference`) で置く。グループの回転・拡大・不透明度が中身にも掛かる
 /// (画面全体を揺らす、立ち絵の部品をまとめて動かすなど)。中身はグループの重なりの順の位置にまとめて描かれ、
 /// 中身どうしの前後は中身の `ZIndex` で決まる。不透明度は中身をまとめてから掛かるので、重なった所が二重に透けない。
 ///
@@ -2497,7 +4122,7 @@ pub struct SizedArea {}
 /// A group (a container of objects). `A` is the marker of how its box is decided (`AutoArea` / `SizedArea`); it is
 /// usually used through an alias (`AutoCanvasGroup` / `SizedCanvasGroup`).
 ///
-/// Put its contents with `show` / `fill` / `group` / `sized_group`. The group's rotation, scale and opacity apply to them
+/// Put its contents with `image` / `figure` / `text` / `video` / `particles` / `group` / `sized_group` (and the undrawn `*_reference`). The group's rotation, scale and opacity apply to them
 /// too (to shake the whole screen, move the parts of a sprite together, ..). The contents are drawn together at the
 /// group's place in the stacking order, and their order among themselves follows their own `ZIndex`. The opacity
 /// applies after the contents are put together, so overlaps do not show through twice.
@@ -2505,7 +4130,7 @@ pub struct SizedArea {}
 /// Positions of the contents are measured from the group's position in Canvas units, and from the center of the box in
 /// group units.
 pub struct CanvasGroup[A] {
-    object: CanvasObject,
+    node: CanvasNodeRef,
     area: A,
 }
 
@@ -2524,108 +4149,226 @@ pub type AutoCanvasGroup = CanvasGroup[AutoArea];
 /// Put one with `CanvasHandle::sized_group`.
 pub type SizedCanvasGroup = CanvasGroup[SizedArea];
 
+impl[A] CanvasGroup[A]: CanvasNode {
+    fn canvas_node(self) -> CanvasNodeRef { self.node }
+}
+
 impl AutoCanvasGroup {
-    pub(super) fn create_auto(canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY) -> Self {
-        AutoCanvasGroup::create_with_alpha(canvas, parent, z_index, x, y, Alpha::opaque())
+    pub(super) fn create_auto(
+        canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY, reference: Bool,
+    ) -> Self {
+        AutoCanvasGroup::create_with_alpha(canvas, parent, z_index, x, y, Alpha::opaque(), reference)
     }
 
     pub(super) fn create_with_alpha(
-        canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY, alpha: Alpha,
+        canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY, alpha: Alpha, reference: Bool,
     ) -> Self {
-        let id = runtime::canvas::canvas_group_create(canvas, parent, z_index, x, y, alpha);
-        CanvasGroup { object = CanvasObject::made(id, canvas), area = AutoArea {} }
+        let id = runtime::canvas::canvas_group_create(canvas, parent, z_index, x, y, alpha, reference);
+        CanvasGroup { node = CanvasNodeRef::new(id, canvas), area = AutoArea {} }
     }
 }
 
 impl SizedCanvasGroup {
     pub(super) fn create_sized(
         canvas: CanvasHandle, parent: Option[CanvasObjectId], z_index: ZIndex, x: PosX, y: PosY, w: SizeW, h: SizeH,
+        reference: Bool,
     ) -> Self {
-        let id = runtime::canvas::canvas_sized_group_create(canvas, parent, z_index, x, y, w, h);
-        CanvasGroup { object = CanvasObject::made(id, canvas), area = SizedArea {} }
+        let id = runtime::canvas::canvas_sized_group_create(canvas, parent, z_index, x, y, w, h, reference);
+        CanvasGroup { node = CanvasNodeRef::new(id, canvas), area = SizedArea {} }
     }
 
     /// 箱の幅を、遷移を続けて積んで動かすチェーンを始める。グループの単位で置いた中身も追従する。
     ///
     /// Begins a chain that animates the width of the box by queuing transitions. Contents put in group units follow it.
-    pub fn w_then(self) -> ObjectParamWChain { self.object.w_then() }
+    pub fn w_then(self) -> ObjectParamWChain[SizedCanvasGroup] { ObjectParamChain::new(self, self.node) }
 
     /// 箱の高さを、遷移を続けて積んで動かすチェーンを始める。グループの単位で置いた中身も追従する。
     ///
     /// Begins a chain that animates the height of the box by queuing transitions. Contents put in group units follow it.
-    pub fn h_then(self) -> ObjectParamHChain { self.object.h_then() }
+    pub fn h_then(self) -> ObjectParamHChain[SizedCanvasGroup] { ObjectParamChain::new(self, self.node) }
 
-    /// 軸をすぐ変える (`CanvasObject::set_anchor` と同じ。箱の中の位置)。
+    /// 軸をすぐ変える (`CanvasImage::set_anchor` と同じ。箱の中の位置)。
     ///
-    /// Changes the anchor at once (as `CanvasObject::set_anchor`; a position within the box).
+    /// Changes the anchor at once (as `CanvasImage::set_anchor`; a position within the box).
     pub fn set_anchor(self, x: Ox, y: Oy) -> Self {
-        self.object.set_anchor(x, y);
+        self.node.set_anchor(x, y);
         self
     }
 }
 
 impl[A] CanvasGroup[A] {
+    pub(package) fn node_ref(self) -> CanvasNodeRef { self.node }
+
     // ---- 中身 ----
+    //
+    // どれも `*_reference` 版を持つ (ただしパーティクルは除く)。参照の物体は描かれず (グループなら中身も)、マスク (`mask_by`) や
+    // パーティクルの元にだけ使う。描く物体と同じく位置・効果・マスク・アニメーションを持ち、元にしたときはその姿が使われる。
 
-    /// 画像を中身として置く。引数は `CanvasHandle::show` と同じ (グループの単位は、このグループの箱が基準)。
+    /// 画像 `image` を置き、置いた物体を返す (グループの単位は、このグループの箱が基準)。
     ///
-    /// Puts an image as content. The arguments are the same as for `CanvasHandle::show` (group units are relative to
-    /// this group's box).
-    pub fn show[X: Into[PosX], Y: Into[PosY]](self, image: Image, z_index: ZIndex, x: X, y: Y, size: CanvasSize, alpha: Alpha) -> CanvasObject {
-        CanvasObject::create(image, self.object.canvas, Some(self.object.id), z_index, x.into(), y.into(), size, alpha)
+    /// - `z_index`: 前後の順。大きいほど手前。
+    /// - `x` / `y`: 位置 (中央が 0、端が ±50。`cx` でも `gx` でもよい)。物体の軸 (既定は中央) がここに来る。
+    /// - `size`: 大きさ (`CanvasSize`)。`CanvasSize::height(ch(100.0))` のように片方だけ決めると画像の縦横比を保つ。
+    /// - `alpha`: 不透明度。透明で置いておき、後でアニメーションで現すこともできる。
+    ///
+    /// ```biwa
+    /// #let bg = g.canvas().image(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(100.0)), Alpha::opaque())
+    /// ```
+    ///
+    /// Puts the image `image` and returns the object (group units are relative to this group's box).
+    ///
+    /// - `z_index`: the stacking order; larger is in front.
+    /// - `x` / `y`: the position (0 at the center, ±50 at the edges; `cx` or `gx` alike). The object's anchor (the center by
+    ///   default) is placed here.
+    /// - `size`: the size (`CanvasSize`). Giving only one side, as in `CanvasSize::height(ch(100.0))`, keeps the image's
+    ///   aspect ratio.
+    /// - `alpha`: the opacity. You can put it transparent and reveal it later with an animation.
+    ///
+    /// ```biwa
+    /// #let bg = g.canvas().image(Image::new("images/bg.png"), z_index(0), cx(0.0), cy(0.0), CanvasSize::height(ch(100.0)), Alpha::opaque())
+    /// ```
+    pub fn image[X: Into[PosX], Y: Into[PosY]](self, image: Image, z_index: ZIndex, x: X, y: Y, size: CanvasSize, alpha: Alpha) -> CanvasImage {
+        CanvasImage::create_image(image, self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), size, alpha, FALSE)
     }
 
-    /// 単色の面を中身として置く。引数は `CanvasHandle::fill` と同じ。
+    /// 描かない画像 (参照) を置く。引数は `image` と同じ。マスクやパーティクルの元に使う。
     ///
-    /// Puts a solid-color rectangle as content. The arguments are the same as for `CanvasHandle::fill`.
-    pub fn fill[X: Into[PosX], Y: Into[PosY], W: Into[SizeW], H: Into[SizeH]](
-        self, color: Color, z_index: ZIndex, x: X, y: Y, w: W, h: H, alpha: Alpha,
-    ) -> CanvasObject {
-        CanvasObject::create_color(
-            color, self.object.canvas, Some(self.object.id), z_index, x.into(), y.into(), w.into(), h.into(), alpha)
+    /// Puts an image that is not drawn (a reference). The arguments are the same as for `image`. Use it as the source of
+    /// masks and particles.
+    pub fn image_reference[X: Into[PosX], Y: Into[PosY]](
+        self, image: Image, z_index: ZIndex, x: X, y: Y, size: CanvasSize, alpha: Alpha,
+    ) -> CanvasImage {
+        CanvasImage::create_image(image, self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), size, alpha, TRUE)
     }
 
-    /// 箱が中身から決まるグループを入れ子にする。
+    /// 図形 `figure` を書式 `style` で置く (円・楕円・矩形・多角形・折れ線・扇形・パス)。位置と大きさは `figure` が決め、
+    /// `alpha` は物体の不透明度。
     ///
-    /// Nests a group whose box comes from its contents.
+    /// ```biwa
+    /// #let sun = g.canvas().figure(Figure::circle(cx(30.0), cy(30.0), ch(8.0)), z_index(1), FigureStyle::fill(Color::yellow()), Alpha::opaque())
+    /// ```
+    ///
+    /// Puts the figure `figure` with the style `style` (circles, ellipses, rectangles, polygons, polylines, sectors and
+    /// paths). `figure` decides its position and size, and `alpha` is the object's opacity.
+    ///
+    /// ```biwa
+    /// #let sun = g.canvas().figure(Figure::circle(cx(30.0), cy(30.0), ch(8.0)), z_index(1), FigureStyle::fill(Color::yellow()), Alpha::opaque())
+    /// ```
+    pub fn figure(self, figure: Figure, z_index: ZIndex, style: FigureStyle, alpha: Alpha) -> CanvasFigure {
+        CanvasFigure::create_figure(figure, self.node.canvas(), Some(self.node.id()), z_index, style, alpha, FALSE)
+    }
+
+    /// 描かない図形 (参照) を置く。引数は `figure` と同じ。雪の粒 (パーティクルの元) や、図形の形のマスクの元に使う。
+    ///
+    /// Puts a figure that is not drawn (a reference). The arguments are the same as for `figure`. Use it as the source of
+    /// particles (snowflakes) or of masks in the shape of a figure.
+    pub fn figure_reference(self, figure: Figure, z_index: ZIndex, style: FigureStyle, alpha: Alpha) -> CanvasFigure {
+        CanvasFigure::create_figure(figure, self.node.canvas(), Some(self.node.id()), z_index, style, alpha, TRUE)
+    }
+
+    /// 箱が中身から決まるグループ (物体の入れ物) を置く。中身は `CanvasGroup::image` / `figure` / `group` などで置き、
+    /// グループの位置・回転・拡大・不透明度が中身にも掛かる (画面全体を揺らす、立ち絵の部品をまとめて動かすなど)。
+    ///
+    /// Puts a group (a container of objects) whose box comes from its contents. Put its contents with
+    /// `CanvasGroup::image` / `figure` / `group` and the like; the group's position, rotation, scale and opacity apply to
+    /// them too (to shake the whole screen, move the parts of a sprite together, ..).
     pub fn group[X: Into[PosX], Y: Into[PosY]](self, z_index: ZIndex, x: X, y: Y) -> AutoCanvasGroup {
-        AutoCanvasGroup::create_auto(self.object.canvas, Some(self.object.id), z_index, x.into(), y.into())
+        AutoCanvasGroup::create_auto(self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), FALSE)
     }
 
-    /// 大きさを決めたグループを入れ子にする。
+    /// 描かないグループ (参照) を置く。中身はふつうのメソッドで置き、親が描かれないので中身も描かれない。
+    /// 複数の物体を合わせた形をマスクやパーティクルの元にするのに使う。
     ///
-    /// Nests a group with a given size.
+    /// Puts a group that is not drawn (a reference). Put its contents with the usual methods; as the parent is not drawn,
+    /// neither are they. Use it to make several objects together the source of a mask or of particles.
+    pub fn group_reference[X: Into[PosX], Y: Into[PosY]](self, z_index: ZIndex, x: X, y: Y) -> AutoCanvasGroup {
+        AutoCanvasGroup::create_auto(self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), TRUE)
+    }
+
+    /// 大きさ `w` × `h` のグループを置く。中身をグループの単位 (`gx` / `gw` など) で置くと、この箱に合わせて並ぶ。
+    ///
+    /// Puts a group of size `w` × `h`. Contents put in group units (`gx`, `gw`, ..) are laid out along this box.
     pub fn sized_group[X: Into[PosX], Y: Into[PosY], W: Into[SizeW], H: Into[SizeH]](
         self, z_index: ZIndex, x: X, y: Y, w: W, h: H,
     ) -> SizedCanvasGroup {
-        SizedCanvasGroup::create_sized(self.object.canvas, Some(self.object.id), z_index, x.into(), y.into(), w.into(), h.into())
+        SizedCanvasGroup::create_sized(self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), w.into(), h.into(), FALSE)
     }
 
-    /// パーティクルを中身として置く (`CanvasHandle::particles` と同じ)。
+    /// 描かない、大きさを決めたグループ (参照) を置く。引数は `sized_group` と同じ。
     ///
-    /// Puts particles as content (as `CanvasHandle::particles`).
-    pub fn particles[X: Into[PosX], Y: Into[PosY]](
-        self, image: Image, z_index: ZIndex, x: X, y: Y, emitter: ParticleEmitter,
+    /// Puts a group with a given size that is not drawn (a reference). The arguments are the same as for `sized_group`.
+    pub fn sized_group_reference[X: Into[PosX], Y: Into[PosY], W: Into[SizeW], H: Into[SizeH]](
+        self, z_index: ZIndex, x: X, y: Y, w: W, h: H,
+    ) -> SizedCanvasGroup {
+        SizedCanvasGroup::create_sized(self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), w.into(), h.into(), TRUE)
+    }
+
+    /// パーティクル (物体 `source` の姿の粒) の発生源を、位置 `x` / `y` に置く。粒の出し方は `emitter` で決める。
+    /// `source` は同じ canvas の物体かグループ (ふつうは参照) で、その自分の位置・回転を外した姿 (効果・マスクは込み) が粒になる。
+    /// 楕円の図形 (塗りだけ) を元にすれば、粒ごとのぼかし (`ParticleEmitter::softness`) も決められる。
+    ///
+    /// ```biwa
+    /// // 雪: 白い円を粒にして、大きさとぼかしを粒ごとの乱数で変える。
+    /// #let flake = g.canvas().figure_reference(Figure::circle(cx(0.0), cy(0.0), ch(1.0)), z_index(0), FigureStyle::fill(Color::white()), Alpha::opaque())
+    /// #let x = ParticleExpr::rand(1.0, 3.0).sub(ParticleExpr::num(0.5)).mul(ParticleExpr::num(110.0))
+    /// #let y = ParticleExpr::num(55.0).sub(ParticleExpr::life().mul(ParticleExpr::num(110.0)))
+    /// #let emitter = ParticleEmitter::new(ms(40), ms(6000)).height(ch(2.0)).position(ParticleVec2::new(x, y)).
+    ///     scale(ParticleExpr::rand(2.0, 3.0).add(ParticleExpr::num(0.3))).softness(ParticleExpr::rand(3.0, 3.0).mul(ParticleExpr::num(0.4)))
+    /// #g.canvas().particles(flake, z_index(8), cx(0.0), cy(0.0), emitter)
+    /// ```
+    ///
+    /// Puts an emitter of particles (grains looking like the object `source`) at `x` / `y`. `emitter` decides how they are
+    /// emitted. `source` is an object or group on the same Canvas (usually a reference), and it looks as it does without its
+    /// own position and rotation (with its effects and mask). With an ellipse figure (fill only) as the source, a soft edge
+    /// per particle (`ParticleEmitter::softness`) can be given too.
+    ///
+    /// ```biwa
+    /// // Snow: white circles as particles, with a random size and softness per particle.
+    /// #let flake = g.canvas().figure_reference(Figure::circle(cx(0.0), cy(0.0), ch(1.0)), z_index(0), FigureStyle::fill(Color::white()), Alpha::opaque())
+    /// #let x = ParticleExpr::rand(1.0, 3.0).sub(ParticleExpr::num(0.5)).mul(ParticleExpr::num(110.0))
+    /// #let y = ParticleExpr::num(55.0).sub(ParticleExpr::life().mul(ParticleExpr::num(110.0)))
+    /// #let emitter = ParticleEmitter::new(ms(40), ms(6000)).height(ch(2.0)).position(ParticleVec2::new(x, y)).
+    ///     scale(ParticleExpr::rand(2.0, 3.0).add(ParticleExpr::num(0.3))).softness(ParticleExpr::rand(3.0, 3.0).mul(ParticleExpr::num(0.4)))
+    /// #g.canvas().particles(flake, z_index(8), cx(0.0), cy(0.0), emitter)
+    /// ```
+    pub fn particles[N: CanvasNode, X: Into[PosX], Y: Into[PosY]](
+        self, source: N, z_index: ZIndex, x: X, y: Y, emitter: ParticleEmitter,
     ) -> CanvasParticles {
-        CanvasParticles::create(image, self.object.canvas, Some(self.object.id), z_index, x.into(), y.into(), emitter)
+        CanvasParticles::create_particles(source.canvas_node(), self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), emitter)
     }
 
-    /// 動画を中身として置く (`CanvasHandle::video` と同じ)。
+    /// 動画 `video` を位置 `x` / `y`・大きさ `size` で置く (まだ流れない。`CanvasVideo::play` で流す)。
     ///
-    /// Puts a video as content (as `CanvasHandle::video`).
-    pub fn video[X: Into[PosX], Y: Into[PosY]](
-        self, video: Video, z_index: ZIndex, x: X, y: Y, size: CanvasSize,
-    ) -> CanvasVideo {
-        CanvasVideo::create(video, self.object.canvas, Some(self.object.id), z_index, x.into(), y.into(), size)
+    /// Puts the video `video` at `x` / `y` with the size `size` (it does not play yet; play it with `CanvasVideo::play`).
+    pub fn video[X: Into[PosX], Y: Into[PosY]](self, video: Video, z_index: ZIndex, x: X, y: Y, size: CanvasSize) -> CanvasVideo {
+        CanvasVideo::create_video(video, self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), size, FALSE)
     }
 
-    /// 文字を中身として置く (`CanvasHandle::text` と同じ)。
+    /// 描かない動画 (参照) を置く。引数は `video` と同じ。流せば姿が変わるので、動くマスクの元 (動画のルール画像など) に使う。
+    /// 音は `Video::new` なら鳴るので、要らなければ `Video::silent` にする。
     ///
-    /// Puts text as content (as `CanvasHandle::text`).
-    pub fn text[X: Into[PosX], Y: Into[PosY]](
+    /// Puts a video that is not drawn (a reference). The arguments are the same as for `video`. Playing it changes its
+    /// picture, so use it as the source of a moving mask (a video rule image and the like). Its audio plays with
+    /// `Video::new`; use `Video::silent` if it is not wanted.
+    pub fn video_reference[X: Into[PosX], Y: Into[PosY]](self, video: Video, z_index: ZIndex, x: X, y: Y, size: CanvasSize) -> CanvasVideo {
+        CanvasVideo::create_video(video, self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), size, TRUE)
+    }
+
+    /// 文字 `text` を位置 `x` / `y` に置く。書式は `style` で決める。効果・マスク・アニメーションは画像と同じに掛けられる。
+    ///
+    /// Puts the text `text` at `x` / `y`, styled by `style`. Effects, masks and animations apply as to images.
+    pub fn text[X: Into[PosX], Y: Into[PosY]](self, text: String, z_index: ZIndex, x: X, y: Y, style: CanvasTextStyle) -> CanvasText {
+        CanvasText::create_text(text, self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), style, FALSE)
+    }
+
+    /// 描かない文字 (参照) を置く。引数は `text` と同じ。文字の形にくり抜くマスクの元などに使う。
+    ///
+    /// Puts text that is not drawn (a reference). The arguments are the same as for `text`. Use it as the source of a mask
+    /// that cuts out the shape of the letters and the like.
+    pub fn text_reference[X: Into[PosX], Y: Into[PosY]](
         self, text: String, z_index: ZIndex, x: X, y: Y, style: CanvasTextStyle,
     ) -> CanvasText {
-        CanvasText::create(text, self.object.canvas, Some(self.object.id), z_index, x.into(), y.into(), style)
+        CanvasText::create_text(text, self.node.canvas(), Some(self.node.id()), z_index, x.into(), y.into(), style, TRUE)
     }
 
     // ---- グループそのもの ----
@@ -2635,7 +4378,7 @@ impl[A] CanvasGroup[A] {
     /// Changes how it is blended with what is below. With a mode other than `Normal`, the contents are put together
     /// first and blended as one picture.
     pub fn set_blend(self, blend: Blend) -> Self {
-        self.object.set_blend(blend);
+        self.node.set_blend(blend);
         self
     }
 
@@ -2643,78 +4386,114 @@ impl[A] CanvasGroup[A] {
     ///
     /// Changes what happens when the contents stick out of the box (`CanvasOverflow::Visible` by default).
     pub fn set_overflow(self, overflow: CanvasOverflow) -> Self {
-        runtime::canvas::canvas_object_set_overflow(self.object.id, overflow);
+        runtime::canvas::canvas_object_set_overflow(self.node.id(), overflow);
         self
     }
 
-    /// 横の軸のまわりの回転をすぐ変える (`CanvasObject::set_phi` と同じ)。中身は平らなままグループの面と一緒に回る。
+    /// 横の軸のまわりの回転をすぐ変える (`CanvasImage::set_phi` と同じ)。中身は平らなままグループの面と一緒に回る。
     ///
-    /// Changes the rotation around the horizontal axis at once (as `CanvasObject::set_phi`). The contents stay flat and turn
+    /// Changes the rotation around the horizontal axis at once (as `CanvasImage::set_phi`). The contents stay flat and turn
     /// with the group's plane.
-    pub fn set_phi(self, phi: Theta) -> Self {
-        self.object.set_phi(phi);
+    pub fn set_phi(self, phi: Angle) -> Self {
+        self.node.set_phi(phi);
         self
     }
 
-    /// 縦の軸のまわりの回転をすぐ変える (`CanvasObject::set_psi` と同じ)。
+    /// 縦の軸のまわりの回転をすぐ変える (`CanvasImage::set_psi` と同じ)。
     ///
-    /// Changes the rotation around the vertical axis at once (as `CanvasObject::set_psi`).
-    pub fn set_psi(self, psi: Theta) -> Self {
-        self.object.set_psi(psi);
+    /// Changes the rotation around the vertical axis at once (as `CanvasImage::set_psi`).
+    pub fn set_psi(self, psi: Angle) -> Self {
+        self.node.set_psi(psi);
         self
     }
 
-    /// せん断をすぐ変える (`CanvasObject::set_shear` と同じ)。
+    /// せん断をすぐ変える (`CanvasImage::set_shear` と同じ)。
     ///
-    /// Changes the shear at once (as `CanvasObject::set_shear`).
-    pub fn set_shear(self, x: Theta, y: Theta) -> Self {
-        self.object.set_shear(x, y);
+    /// Changes the shear at once (as `CanvasImage::set_shear`).
+    pub fn set_shear(self, x: Angle, y: Angle) -> Self {
+        self.node.set_shear(x, y);
         self
     }
 
     /// 中身の `Phi` / `Psi` の奥行きの付け方 (視点の距離) をすぐ変える。既定は `Perspective::Distance(ch(200.0))`。
-    /// 動かすなら `animate_with(CanvasAnimation::new(CanvasParam::Perspective, ..))`。
+    /// 動かすなら `animate_group_with(GroupAnimation::new(GroupParam::Perspective, ..))`。
     ///
     /// Changes how depth is given to the `Phi` / `Psi` of the contents (the viewing distance) at once. The default is
-    /// `Perspective::Distance(ch(200.0))`. To animate it, use `animate_with(CanvasAnimation::new(CanvasParam::Perspective, ..))`.
+    /// `Perspective::Distance(ch(200.0))`. To animate it, use `animate_group_with(GroupAnimation::new(GroupParam::Perspective, ..))`.
     pub fn set_perspective(self, perspective: Perspective) -> Self {
-        runtime::canvas::canvas_object_set_param(self.object.id, CanvasParam::Perspective, perspective.as_raw());
+        runtime::canvas::canvas_group_set_param(self.node.id(), GroupParam::Perspective, perspective.as_raw());
         self
     }
 
-    /// 中身全体に効果を足す (`CanvasObject::add_effect` と同じ)。
+    /// グループだけが持つパラメータ (`GroupParam`) のアニメーションを一斉に始める (物語の進行に結びつける)。
     ///
-    /// Adds an effect to the whole contents (as `CanvasObject::add_effect`).
-    pub fn add_effect(self, effect: Effect) -> CanvasEffect { self.object.add_effect(effect) }
-
-    /// 中身全体にマスクを付ける (`CanvasObject::mask_with` と同じ。グループの単位は、このグループの箱が基準)。
+    /// ```biwa
+    /// // 視点を近づけて、遠近を強めていく。
+    /// #card.animate_group_with(GroupAnimation::new(GroupParam::Perspective, Composite::Replace,
+    ///     Expr::mix(Expr::start_value(), Expr::num(80.0), Expr::progress()), Lasting::For(ms(1000))))
+    /// ```
     ///
-    /// Attaches a mask to the whole contents (as `CanvasObject::mask_with`; group units are relative to this group's box).
-    pub fn mask_with[X: Into[PosX], Y: Into[PosY]](self, mask: Mask, x: X, y: Y, size: CanvasSize) -> CanvasMask {
-        self.object.mask_with(mask, x, y, size)
+    /// Starts animations of the parameters only groups have (`GroupParam`) together, tied to the story.
+    ///
+    /// ```biwa
+    /// // Bring the viewpoint closer to strengthen the perspective.
+    /// #card.animate_group_with(GroupAnimation::new(GroupParam::Perspective, Composite::Replace,
+    ///     Expr::mix(Expr::start_value(), Expr::num(80.0), Expr::progress()), Lasting::For(ms(1000))))
+    /// ```
+    pub fn animate_group_with(self, animations: GroupAnimation...) -> CanvasAnimationHandle {
+        self.attach_group(Vec::vec(animations...), TimelineSync::Sync)
     }
 
-    /// 中身全体に、箱いっぱいのマスクを付ける (`CanvasObject::mask_fill` と同じ)。
+    /// `animate_group_with` と同じだが、物語の進行とは無関係に始める。
     ///
-    /// Attaches a mask covering the whole box to the contents (as `CanvasObject::mask_fill`).
-    pub fn mask_fill(self, mask: Mask) -> CanvasMask { self.object.mask_fill(mask) }
+    /// Like `animate_group_with`, but independent of the story.
+    pub fn animate_group_free_with(self, animations: GroupAnimation...) -> CanvasAnimationHandle {
+        self.attach_group(Vec::vec(animations...), TimelineSync::Free)
+    }
 
-    /// アニメーションを一斉に始める (`CanvasObject::animate_with` と同じ)。
+    fn attach_group(self, animations: Vec[GroupAnimation], sync: TimelineSync) -> CanvasAnimationHandle {
+        let ids: Vec[CanvasAnimationId] = Vec::new();
+        for a in animations {
+            ids.push(runtime::canvas::canvas_group_animation_attach(self.node.id(), a));
+        }
+        runtime::timeline::timeline_fire(sync);
+        CanvasAnimationHandle::new(ids)
+    }
+
+    /// 中身全体に効果を足す (`CanvasImage::add_effect` と同じ)。
     ///
-    /// Starts the animations together (as `CanvasObject::animate_with`).
+    /// Adds an effect to the whole contents (as `CanvasImage::add_effect`).
+    pub fn add_effect[E: Effect](self, effect: E) -> CanvasEffect[E::Param] { self.node.add_effect(effect) }
+
+    /// 中身全体にマスクを付ける (`CanvasImage::mask_with` と同じ。グループの単位は、このグループの箱が基準)。
+    ///
+    /// Attaches a mask to the whole contents (as `CanvasImage::mask_with`; group units are relative to this group's box).
+    pub fn mask_with[M: CanvasMaskKind, X: Into[PosX], Y: Into[PosY]](self, mask: M, x: X, y: Y, size: CanvasSize) -> M::Handle {
+        self.node.mask_with(mask, x.into(), y.into(), size)
+    }
+
+    /// 中身全体に、物体 `source` を元にしたマスクを付ける (`CanvasImage::mask_by` と同じ)。
+    ///
+    /// Attaches a mask made from the object `source` to the whole contents (as `CanvasImage::mask_by`).
+    pub fn mask_by[N: CanvasNode](self, source: N, value: MaskValue) -> CanvasMask { self.node.mask_by(source.canvas_node(), value) }
+
+    /// 中身全体に、箱いっぱいのマスクを付ける (`CanvasImage::mask_fill` と同じ)。
+    ///
+    /// Attaches a mask covering the whole box to the contents (as `CanvasImage::mask_fill`).
+    pub fn mask_fill[M: CanvasMaskKind](self, mask: M) -> M::Handle { self.node.mask_fill(mask) }
+
+    /// アニメーションを一斉に始める (`CanvasImage::animate_with` と同じ)。
+    ///
+    /// Starts the animations together (as `CanvasImage::animate_with`).
     pub fn animate_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
-        let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
-        runtime::timeline::timeline_fire(TimelineSync::Sync);
-        handle
+        self.node.animate(Vec::vec(animations...), TimelineSync::Sync)
     }
 
     /// `animate_with` と同じだが、物語の進行とは無関係に始める。
     ///
     /// Like `animate_with`, but independent of the story.
     pub fn animate_free_with(self, animations: CanvasAnimation...) -> CanvasAnimationHandle {
-        let handle = CanvasObject::attach_all(self.object.id, Vec::vec(animations...));
-        runtime::timeline::timeline_fire(TimelineSync::Free);
-        handle
+        self.node.animate(Vec::vec(animations...), TimelineSync::Free)
     }
 
     // ---- 中身の転換 ----
@@ -2725,7 +4504,7 @@ impl[A] CanvasGroup[A] {
     /// Captures the current contents. Until a `transition`, the captured contents are shown (contents replaced in the
     /// meantime become the contents after the transition). Does nothing if already captured.
     pub fn freeze(self) -> Self {
-        runtime::canvas::canvas_group_transition_freeze(self.object.id);
+        runtime::canvas::canvas_group_transition_freeze(self.node.id());
         self
     }
 
@@ -2735,7 +4514,7 @@ impl[A] CanvasGroup[A] {
     /// ```biwa
     /// #face.freeze()
     /// #old.delete(ms(0))
-    /// #let new = face.show(Image::new("images/smile.png"), z_index(0), gx(0.0), gy(0.0), CanvasSize::contain(gw(100.0), gh(100.0)), Alpha::opaque())
+    /// #let new = face.image(Image::new("images/smile.png"), z_index(0), gx(0.0), gy(0.0), CanvasSize::contain(gw(100.0), gh(100.0)), Alpha::opaque())
     /// #face.transition(CanvasTransition::Crossfade(ms(300)))
     /// ```
     ///
@@ -2745,11 +4524,11 @@ impl[A] CanvasGroup[A] {
     /// ```biwa
     /// #face.freeze()
     /// #old.delete(ms(0))
-    /// #let new = face.show(Image::new("images/smile.png"), z_index(0), gx(0.0), gy(0.0), CanvasSize::contain(gw(100.0), gh(100.0)), Alpha::opaque())
+    /// #let new = face.image(Image::new("images/smile.png"), z_index(0), gx(0.0), gy(0.0), CanvasSize::contain(gw(100.0), gh(100.0)), Alpha::opaque())
     /// #face.transition(CanvasTransition::Crossfade(ms(300)))
     /// ```
     pub fn transition(self, transition: CanvasTransition) -> Self {
-        runtime::canvas::canvas_group_transition_add(self.object.id, transition);
+        runtime::canvas::canvas_group_transition_add(self.node.id(), transition);
         runtime::timeline::timeline_fire(TimelineSync::Sync);
         self
     }
@@ -2758,7 +4537,7 @@ impl[A] CanvasGroup[A] {
     ///
     /// Like `transition`, but independent of the story.
     pub fn transition_free(self, transition: CanvasTransition) -> Self {
-        runtime::canvas::canvas_group_transition_add(self.object.id, transition);
+        runtime::canvas::canvas_group_transition_add(self.node.id(), transition);
         runtime::timeline::timeline_fire(TimelineSync::Free);
         self
     }
@@ -2767,33 +4546,33 @@ impl[A] CanvasGroup[A] {
     ///
     /// Removes it together with its contents.
     pub fn delete(self, after: Duration) {
-        self.object.delete(after);
+        self.node.delete(after);
     }
 
-    /// チェーンの入口 (`CanvasObject::and` と同じ)。`animate_for` はグループを指す `CanvasObject` を返す。
+    /// チェーンの入口 (`CanvasImage::and` と同じ)。`animate_for` はグループを返す。
     ///
-    /// The entry of a chain (as `CanvasObject::and`). `animate_for` returns a `CanvasObject` referring to the group.
-    pub fn and(self) -> ObjectBatchChain { self.object.and() }
+    /// The entry of a chain (as `CanvasImage::and`). `animate_for` returns the group.
+    pub fn and(self) -> ObjectBatchChain[CanvasGroup[A]] { ObjectBatchChain::new(self, self.node) }
 
-    /// x 座標のチェーン (`CanvasObject::x_then` と同じ)。
+    /// x 座標のチェーン (`CanvasImage::x_then` と同じ)。
     ///
-    /// The chain for the x coordinate (as `CanvasObject::x_then`).
-    pub fn x_then(self) -> ObjectParamXChain { self.object.x_then() }
+    /// The chain for the x coordinate (as `CanvasImage::x_then`).
+    pub fn x_then(self) -> ObjectParamXChain[CanvasGroup[A]] { ObjectParamChain::new(self, self.node) }
 
-    /// y 座標のチェーン (`CanvasObject::y_then` と同じ)。
+    /// y 座標のチェーン (`CanvasImage::y_then` と同じ)。
     ///
-    /// The chain for the y coordinate (as `CanvasObject::y_then`).
-    pub fn y_then(self) -> ObjectParamYChain { self.object.y_then() }
+    /// The chain for the y coordinate (as `CanvasImage::y_then`).
+    pub fn y_then(self) -> ObjectParamYChain[CanvasGroup[A]] { ObjectParamChain::new(self, self.node) }
 
-    /// 不透明度のチェーン (`CanvasObject::alpha_then` と同じ)。
+    /// 不透明度のチェーン (`CanvasImage::alpha_then` と同じ)。
     ///
-    /// The chain for the opacity (as `CanvasObject::alpha_then`).
-    pub fn alpha_then(self) -> ObjectParamAlphaChain { self.object.alpha_then() }
+    /// The chain for the opacity (as `CanvasImage::alpha_then`).
+    pub fn alpha_then(self) -> ObjectParamAlphaChain[CanvasGroup[A]] { ObjectParamChain::new(self, self.node) }
 
-    /// 回転の角度のチェーン (`CanvasObject::theta_then` と同じ)。
+    /// 回転の角度のチェーン (`CanvasImage::theta_then` と同じ)。
     ///
-    /// The chain for the angle of rotation (as `CanvasObject::theta_then`).
-    pub fn theta_then(self) -> ObjectParamThetaChain { self.object.theta_then() }
+    /// The chain for the angle of rotation (as `CanvasImage::theta_then`).
+    pub fn theta_then(self) -> ObjectParamThetaChain[CanvasGroup[A]] { ObjectParamChain::new(self, self.node) }
 }
 
 // --- 1 つのパラメータを連続して動かすチェーン -------------------------------
@@ -2807,7 +4586,7 @@ impl[A] CanvasGroup[A] {
 // V: そのパラメータの値の型、D: 揺れ幅 (差分) の型。パラメータごとに型が決まっている
 // (`ObjectParamXChain` は x 座標 (`Cx` / `Gx`) と x 方向の揺れ幅 (`Cw` / `Gw`) を受け取る)。
 
-/// 1 つのパラメータを、遷移を続けて積んで動かすチェーン。`CanvasObject::x_then` などで始める。
+/// 1 つのパラメータを、遷移を続けて積んで動かすチェーン。`CanvasImage::x_then` などで始める。
 ///
 /// `linear_then` などで遷移を積むと、前の遷移が終わったところから次の遷移が始まる。`animate` / `animate_free` を
 /// 呼ぶまで何も起きず、呼ばずに捨てたチェーンの遷移は動かない。`V` はパラメータの値の型、`D` は揺れ幅の型である。
@@ -2817,7 +4596,7 @@ impl[A] CanvasGroup[A] {
 /// ```
 ///
 /// A chain that animates one parameter by queuing transitions one after another. Begin it with
-/// `CanvasObject::x_then` and the like.
+/// `CanvasImage::x_then` and the like.
 ///
 /// Each transition queued with `linear_then` and the like starts where the previous one ends. Nothing happens
 /// until `animate` / `animate_free` is called, and the transitions of a chain dropped without calling them never
@@ -2826,43 +4605,46 @@ impl[A] CanvasGroup[A] {
 /// ```biwa
 /// #pic.x_then().easeout_then(cx(20.0), ms(500)).nothing_then(ms(300)).linear_then(cx(0.0), ms(500)).animate()
 /// ```
-pub struct ObjectParamChain[V, D] {
-    obj: CanvasObject,
+pub struct ObjectParamChain[H, V, D] {
+    /// 動かすもの (`animate` が返す)。
+    owner: H,
+    node: CanvasNodeRef,
     /// 積んだ遷移。先頭から順に、それぞれの開始時刻で始まる。
     transitions: Vec[CanvasObjectScheduledTransition[V, D]],
     /// 次に積む遷移の開始時刻。前の遷移が終わる時刻である。
     after: Duration,
 }
 
-/// x 座標のチェーン。`CanvasObject::x_then` が返す。
+/// x 座標のチェーン。`CanvasImage::x_then` が返す。
 ///
-/// The chain for the x coordinate, returned by `CanvasObject::x_then`.
-pub type ObjectParamXChain = ObjectParamChain[PosX, SizeW];
-/// y 座標のチェーン。`CanvasObject::y_then` が返す。
+/// The chain for the x coordinate, returned by `CanvasImage::x_then`.
+pub type ObjectParamXChain[H] = ObjectParamChain[H, PosX, SizeW];
+/// y 座標のチェーン。`CanvasImage::y_then` が返す。
 ///
-/// The chain for the y coordinate, returned by `CanvasObject::y_then`.
-pub type ObjectParamYChain = ObjectParamChain[PosY, SizeH];
-/// 幅のチェーン。`CanvasObject::w_then` が返す。
+/// The chain for the y coordinate, returned by `CanvasImage::y_then`.
+pub type ObjectParamYChain[H] = ObjectParamChain[H, PosY, SizeH];
+/// 幅のチェーン。`CanvasImage::w_then` が返す。
 ///
-/// The chain for the width, returned by `CanvasObject::w_then`.
-pub type ObjectParamWChain = ObjectParamChain[SizeW, SizeW];
-/// 高さのチェーン。`CanvasObject::h_then` が返す。
+/// The chain for the width, returned by `CanvasImage::w_then`.
+pub type ObjectParamWChain[H] = ObjectParamChain[H, SizeW, SizeW];
+/// 高さのチェーン。`CanvasImage::h_then` が返す。
 ///
-/// The chain for the height, returned by `CanvasObject::h_then`.
-pub type ObjectParamHChain = ObjectParamChain[SizeH, SizeH];
-/// 不透明度のチェーン。`CanvasObject::alpha_then` が返す。
+/// The chain for the height, returned by `CanvasImage::h_then`.
+pub type ObjectParamHChain[H] = ObjectParamChain[H, SizeH, SizeH];
+/// 不透明度のチェーン。`CanvasImage::alpha_then` が返す。
 ///
-/// The chain for the opacity, returned by `CanvasObject::alpha_then`.
-pub type ObjectParamAlphaChain = ObjectParamChain[Alpha, Alpha];
-/// 回転の角度のチェーン。`CanvasObject::theta_then` が返す。
+/// The chain for the opacity, returned by `CanvasImage::alpha_then`.
+pub type ObjectParamAlphaChain[H] = ObjectParamChain[H, Alpha, Alpha];
+/// 回転の角度のチェーン。`CanvasImage::theta_then` が返す。
 ///
-/// The chain for the angle of rotation, returned by `CanvasObject::theta_then`.
-pub type ObjectParamThetaChain = ObjectParamChain[Theta, Theta];
+/// The chain for the angle of rotation, returned by `CanvasImage::theta_then`.
+pub type ObjectParamThetaChain[H] = ObjectParamChain[H, Angle, Angle];
 
-impl[V, D] ObjectParamChain[V, D] {
-    fn new(obj: CanvasObject) -> Self {
+impl[H, V, D] ObjectParamChain[H, V, D] {
+    fn new(owner: H, node: CanvasNodeRef) -> Self {
         Self {
-            obj = obj,
+            owner = owner,
+            node = node,
             transitions = Vec::new(),
             after = Duration::ms(0),
         }
@@ -2960,13 +4742,13 @@ impl[V, D] ObjectParamChain[V, D] {
 // テキストと同期する演出として発火するのが `animate()`、
 // テキストとは無関係に走らせる (クリックでは飛ばない) のが `animate_free()`。
 
-impl ObjectParamXChain {
+impl[H] ObjectParamXChain[H] {
     fn submit(self) {
         let i = 0;
         while i < self.transitions.len() {
             let scheduled = self.transitions.get(i).unwrap();
             runtime::canvas::canvas_object_add_x_transition(
-                self.obj.id, scheduled.transition, scheduled.after, i == 0);
+                self.node.id(), scheduled.transition, scheduled.after, i == 0);
             i = i + 1;
         }
     }
@@ -2976,30 +4758,30 @@ impl ObjectParamXChain {
     ///
     /// Starts the queued transitions and returns the object. They are tied to the story: the player's "advance"
     /// action skips them to the end, and `Game::pause_story_until_presentations_end` waits for them.
-    pub fn animate(self) -> CanvasObject {
+    pub fn animate(self) -> H {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Sync);
-        self.obj
+        self.owner
     }
 
     /// 積んだ遷移を、物語の進行とは無関係に始め、物体を返す。「進む」操作で飛ばず、待たれもしない。
     ///
     /// Starts the queued transitions independently of the story and returns the object. The "advance" action does not
     /// skip them and nothing waits for them.
-    pub fn animate_free(self) -> CanvasObject {
+    pub fn animate_free(self) -> H {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Free);
-        self.obj
+        self.owner
     }
 }
 
-impl ObjectParamYChain {
+impl[H] ObjectParamYChain[H] {
     fn submit(self) {
         let i = 0;
         while i < self.transitions.len() {
             let scheduled = self.transitions.get(i).unwrap();
             runtime::canvas::canvas_object_add_y_transition(
-                self.obj.id, scheduled.transition, scheduled.after, i == 0);
+                self.node.id(), scheduled.transition, scheduled.after, i == 0);
             i = i + 1;
         }
     }
@@ -3009,30 +4791,30 @@ impl ObjectParamYChain {
     ///
     /// Starts the queued transitions and returns the object. They are tied to the story: the player's "advance"
     /// action skips them to the end, and `Game::pause_story_until_presentations_end` waits for them.
-    pub fn animate(self) -> CanvasObject {
+    pub fn animate(self) -> H {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Sync);
-        self.obj
+        self.owner
     }
 
     /// 積んだ遷移を、物語の進行とは無関係に始め、物体を返す。「進む」操作で飛ばず、待たれもしない。
     ///
     /// Starts the queued transitions independently of the story and returns the object. The "advance" action does not
     /// skip them and nothing waits for them.
-    pub fn animate_free(self) -> CanvasObject {
+    pub fn animate_free(self) -> H {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Free);
-        self.obj
+        self.owner
     }
 }
 
-impl ObjectParamWChain {
+impl[H] ObjectParamWChain[H] {
     fn submit(self) {
         let i = 0;
         while i < self.transitions.len() {
             let scheduled = self.transitions.get(i).unwrap();
             runtime::canvas::canvas_object_add_w_transition(
-                self.obj.id, scheduled.transition, scheduled.after, i == 0);
+                self.node.id(), scheduled.transition, scheduled.after, i == 0);
             i = i + 1;
         }
     }
@@ -3042,30 +4824,30 @@ impl ObjectParamWChain {
     ///
     /// Starts the queued transitions and returns the object. They are tied to the story: the player's "advance"
     /// action skips them to the end, and `Game::pause_story_until_presentations_end` waits for them.
-    pub fn animate(self) -> CanvasObject {
+    pub fn animate(self) -> H {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Sync);
-        self.obj
+        self.owner
     }
 
     /// 積んだ遷移を、物語の進行とは無関係に始め、物体を返す。「進む」操作で飛ばず、待たれもしない。
     ///
     /// Starts the queued transitions independently of the story and returns the object. The "advance" action does not
     /// skip them and nothing waits for them.
-    pub fn animate_free(self) -> CanvasObject {
+    pub fn animate_free(self) -> H {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Free);
-        self.obj
+        self.owner
     }
 }
 
-impl ObjectParamHChain {
+impl[H] ObjectParamHChain[H] {
     fn submit(self) {
         let i = 0;
         while i < self.transitions.len() {
             let scheduled = self.transitions.get(i).unwrap();
             runtime::canvas::canvas_object_add_h_transition(
-                self.obj.id, scheduled.transition, scheduled.after, i == 0);
+                self.node.id(), scheduled.transition, scheduled.after, i == 0);
             i = i + 1;
         }
     }
@@ -3075,30 +4857,30 @@ impl ObjectParamHChain {
     ///
     /// Starts the queued transitions and returns the object. They are tied to the story: the player's "advance"
     /// action skips them to the end, and `Game::pause_story_until_presentations_end` waits for them.
-    pub fn animate(self) -> CanvasObject {
+    pub fn animate(self) -> H {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Sync);
-        self.obj
+        self.owner
     }
 
     /// 積んだ遷移を、物語の進行とは無関係に始め、物体を返す。「進む」操作で飛ばず、待たれもしない。
     ///
     /// Starts the queued transitions independently of the story and returns the object. The "advance" action does not
     /// skip them and nothing waits for them.
-    pub fn animate_free(self) -> CanvasObject {
+    pub fn animate_free(self) -> H {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Free);
-        self.obj
+        self.owner
     }
 }
 
-impl ObjectParamAlphaChain {
+impl[H] ObjectParamAlphaChain[H] {
     fn submit(self) {
         let i = 0;
         while i < self.transitions.len() {
             let scheduled = self.transitions.get(i).unwrap();
             runtime::canvas::canvas_object_add_alpha_transition(
-                self.obj.id, scheduled.transition, scheduled.after, i == 0);
+                self.node.id(), scheduled.transition, scheduled.after, i == 0);
             i = i + 1;
         }
     }
@@ -3108,30 +4890,30 @@ impl ObjectParamAlphaChain {
     ///
     /// Starts the queued transitions and returns the object. They are tied to the story: the player's "advance"
     /// action skips them to the end, and `Game::pause_story_until_presentations_end` waits for them.
-    pub fn animate(self) -> CanvasObject {
+    pub fn animate(self) -> H {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Sync);
-        self.obj
+        self.owner
     }
 
     /// 積んだ遷移を、物語の進行とは無関係に始め、物体を返す。「進む」操作で飛ばず、待たれもしない。
     ///
     /// Starts the queued transitions independently of the story and returns the object. The "advance" action does not
     /// skip them and nothing waits for them.
-    pub fn animate_free(self) -> CanvasObject {
+    pub fn animate_free(self) -> H {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Free);
-        self.obj
+        self.owner
     }
 }
 
-impl ObjectParamThetaChain {
+impl[H] ObjectParamThetaChain[H] {
     fn submit(self) {
         let i = 0;
         while i < self.transitions.len() {
             let scheduled = self.transitions.get(i).unwrap();
             runtime::canvas::canvas_object_add_theta_transition(
-                self.obj.id, scheduled.transition, scheduled.after, i == 0);
+                self.node.id(), scheduled.transition, scheduled.after, i == 0);
             i = i + 1;
         }
     }
@@ -3141,20 +4923,20 @@ impl ObjectParamThetaChain {
     ///
     /// Starts the queued transitions and returns the object. They are tied to the story: the player's "advance"
     /// action skips them to the end, and `Game::pause_story_until_presentations_end` waits for them.
-    pub fn animate(self) -> CanvasObject {
+    pub fn animate(self) -> H {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Sync);
-        self.obj
+        self.owner
     }
 
     /// 積んだ遷移を、物語の進行とは無関係に始め、物体を返す。「進む」操作で飛ばず、待たれもしない。
     ///
     /// Starts the queued transitions independently of the story and returns the object. The "advance" action does not
     /// skip them and nothing waits for them.
-    pub fn animate_free(self) -> CanvasObject {
+    pub fn animate_free(self) -> H {
         self.submit();
         runtime::timeline::timeline_fire(TimelineSync::Free);
-        self.obj
+        self.owner
     }
 }
 
@@ -3164,17 +4946,19 @@ impl ObjectParamThetaChain {
 // 時間は最後の `animate_for()` でまとめて決まるので、
 // それまでパラメータごとに 1 つずつ積んでおく。発火するまで syscall は発行しない。
 
-/// 複数のパラメータを同じ時間で一斉に動かすチェーン。`CanvasObject::and` で始める。
+/// 複数のパラメータを同じ時間で一斉に動かすチェーン。`CanvasImage::and` で始める。
 ///
 /// `x_move_and` などでパラメータごとに行き先を 1 つずつ積み、`animate_for` / `animate_free_for` で時間を与えて一斉に動かす。
 /// 同じパラメータを 2 回積むと、後のものが残る。
 ///
-/// A chain that animates several parameters together over the same duration. Begin it with `CanvasObject::and`.
+/// A chain that animates several parameters together over the same duration. Begin it with `CanvasImage::and`.
 ///
 /// Queue one destination per parameter with `x_move_and` and the like, then animate them together over the duration
 /// given to `animate_for` / `animate_free_for`. Queuing the same parameter twice keeps the later one.
-pub struct ObjectBatchChain {
-    obj: CanvasObject,
+pub struct ObjectBatchChain[H] {
+    /// 動かすもの (`animate_for` が返す)。
+    owner: H,
+    node: CanvasNodeRef,
     x: Option[CanvasObjectXBatchTransition],
     y: Option[CanvasObjectYBatchTransition],
     w: Option[CanvasObjectWBatchTransition],
@@ -3214,7 +4998,7 @@ type CanvasObjectYBatchTransition = CanvasObjectBatchTransition[PosY, SizeH];
 type CanvasObjectWBatchTransition = CanvasObjectBatchTransition[SizeW, SizeW];
 type CanvasObjectHBatchTransition = CanvasObjectBatchTransition[SizeH, SizeH];
 type CanvasObjectAlphaBatchTransition = CanvasObjectBatchTransition[Alpha, Alpha];
-type CanvasObjectThetaBatchTransition = CanvasObjectBatchTransition[Theta, Theta];
+type CanvasObjectThetaBatchTransition = CanvasObjectBatchTransition[Angle, Angle];
 
 impl[V, D] CanvasObjectBatchTransition[V, D] {
     fn as_transition(self, duration: Duration) -> Transition[V, D] {
@@ -3246,10 +5030,11 @@ impl[D] CanvasObjectBatchTransitionLoop[D] {
     }
 }
 
-impl ObjectBatchChain {
-    fn new(obj: CanvasObject) -> Self {
+impl[H] ObjectBatchChain[H] {
+    fn new(owner: H, node: CanvasNodeRef) -> Self {
         Self {
-            obj = obj,
+            owner = owner,
+            node = node,
             x = None,
             y = None,
             w = None,
@@ -3348,7 +5133,7 @@ impl ObjectBatchChain {
     /// 回転の角度を一定の速さで `theta` にする。
     ///
     /// Changes the angle of rotation to `theta` at a constant speed.
-    pub fn rotate_and(self, theta: Theta) -> Self {
+    pub fn rotate_and(self, theta: Angle) -> Self {
         self.theta = Some(CanvasObjectThetaBatchTransition::Linear(CanvasObjectBatchTransitionOnce { value = theta }));
         self
     }
@@ -3378,7 +5163,7 @@ impl ObjectBatchChain {
     /// 回転の角度を、今の値を中心に振幅 `amplitude`・周期 `period` の正弦波で揺らす。
     ///
     /// Oscillates the angle of rotation around its current value as a sine wave with amplitude `amplitude` and period `period`.
-    pub fn theta_sin_and(self, amplitude: Theta, period: Duration) -> Self {
+    pub fn theta_sin_and(self, amplitude: Angle, period: Duration) -> Self {
         self.theta = Some(CanvasObjectThetaBatchTransition::Sin(CanvasObjectBatchTransitionLoop {
             diff = amplitude,
             period = period,
@@ -3392,19 +5177,19 @@ impl ObjectBatchChain {
     /// Animates everything queued together over `duration` and returns the object. Oscillations (`*_sin_and`) swing
     /// with their period and stop when `duration` has passed. They are tied to the story: the player's "advance"
     /// action skips them to the end, and `Game::pause_story_until_presentations_end` waits for them.
-    pub fn animate_for(self, duration: Duration) -> CanvasObject {
+    pub fn animate_for(self, duration: Duration) -> H {
         self.stage(duration);
         runtime::timeline::timeline_fire(TimelineSync::Sync);
-        self.obj
+        self.owner
     }
 
     /// `animate_for` と同じだが、物語の進行とは無関係に動かす。「進む」操作で飛ばず、待たれもしない。
     ///
     /// Like `animate_for`, but independent of the story: the "advance" action does not skip it and nothing waits for it.
-    pub fn animate_free_for(self, duration: Duration) -> CanvasObject {
+    pub fn animate_free_for(self, duration: Duration) -> H {
         self.stage(duration);
         runtime::timeline::timeline_fire(TimelineSync::Free);
-        self.obj
+        self.owner
     }
 
     /// 積んだ遷移をパラメータごとに出す。
@@ -3412,42 +5197,42 @@ impl ObjectBatchChain {
         match self.x {
             Some(batch) => {
                 runtime::canvas::canvas_object_add_x_transition(
-                    self.obj.id, batch.as_transition(duration), Duration::ms(0), TRUE);
+                    self.node.id(), batch.as_transition(duration), Duration::ms(0), TRUE);
             },
             None => {},
         }
         match self.y {
             Some(batch) => {
                 runtime::canvas::canvas_object_add_y_transition(
-                    self.obj.id, batch.as_transition(duration), Duration::ms(0), TRUE);
+                    self.node.id(), batch.as_transition(duration), Duration::ms(0), TRUE);
             },
             None => {},
         }
         match self.w {
             Some(batch) => {
                 runtime::canvas::canvas_object_add_w_transition(
-                    self.obj.id, batch.as_transition(duration), Duration::ms(0), TRUE);
+                    self.node.id(), batch.as_transition(duration), Duration::ms(0), TRUE);
             },
             None => {},
         }
         match self.h {
             Some(batch) => {
                 runtime::canvas::canvas_object_add_h_transition(
-                    self.obj.id, batch.as_transition(duration), Duration::ms(0), TRUE);
+                    self.node.id(), batch.as_transition(duration), Duration::ms(0), TRUE);
             },
             None => {},
         }
         match self.alpha {
             Some(batch) => {
                 runtime::canvas::canvas_object_add_alpha_transition(
-                    self.obj.id, batch.as_transition(duration), Duration::ms(0), TRUE);
+                    self.node.id(), batch.as_transition(duration), Duration::ms(0), TRUE);
             },
             None => {},
         }
         match self.theta {
             Some(batch) => {
                 runtime::canvas::canvas_object_add_theta_transition(
-                    self.obj.id, batch.as_transition(duration), Duration::ms(0), TRUE);
+                    self.node.id(), batch.as_transition(duration), Duration::ms(0), TRUE);
             },
             None => {},
         }
