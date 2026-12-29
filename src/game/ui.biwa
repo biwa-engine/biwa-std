@@ -193,7 +193,7 @@ impl WindowHandle {
         let registry = UiRegistry::new();
         Self {
             canvas = CanvasHandle { ui_id = canvas.ui_id() },
-            message_area = MessageAreaHandle { ui_id = message_area.ui_id() },
+            message_area = MessageAreaHandle::new(message_area.ui_id(), registry),
             selector_area = SelectorAreaHandle::new(selector_area),
             config = config,
             sound = sound,
@@ -541,15 +541,205 @@ impl CanvasHandle {
     }
 }
 
-/// Content API の出力先。UI Element `MessageArea` の ui_id を持つだけの薄い struct。
-/// `WindowHandle` の中にある。
+/// scene の文章が出る MessageArea (ScenePage に置いたもの)。`Game::message_area` が返す。
 ///
-/// syscall には出力先としてこの ui_id を第一引数で渡す。
-pub(super) struct MessageAreaHandle {
+/// `set_*` は見た目をすぐに変える (`MessageArea` のビルダーの同じ名前のものと同じ値を取る)。`.transition(..)` を宣言しておけば
+/// 補間される。変えた見た目は **scene の出力**で、Canvas や BGM と同じく scene をまたがない: 葉の scene が終わるとき、
+/// ロードするとき、ゲームをやめたときに、`MessageArea` で宣言した見た目に戻る (`reset_look`)。scene をまたいで続けたいときは、
+/// 次の scene の先頭でもう一度設定する (ロードはその scene の先頭からやり直すので、それで再現される)。
+///
+/// ```biwa
+/// // 一枚絵を見せる間、メッセージ欄を薄くして消す (`.transition(..)` があればふわっと消える)
+/// game.message_area().set_opacity(0.0);
+/// ```
+///
+/// The MessageArea that receives the text of scenes (the one placed in the ScenePage), returned by `Game::message_area`.
+///
+/// The `set_*` methods change its look at once (they take the same values as the `MessageArea` builder methods of the same names),
+/// interpolated if a `.transition(..)` is declared. A changed look is a **scene output** and, like the Canvas and the BGM, does not
+/// carry over between scenes: when a leaf scene ends, when a save is loaded and when the game is quit, the look declared on the
+/// `MessageArea` comes back (`reset_look`). To keep a look over several scenes, set it again at the start of the next scene (loading
+/// restarts that scene from its start, so this also reproduces it).
+///
+/// ```biwa
+/// // Fade out the message area while showing a still picture (smoothly, if a `.transition(..)` is declared)
+/// game.message_area().set_opacity(0.0);
+/// ```
+pub struct MessageAreaHandle {
+    // Content API の syscall には、出力先としてこの ui_id を第一引数で渡す。
     ui_id: UiId,
+    reg: UiRegistry,
+    /// 宣言から見た目を変えたか (`reset_look` で戻す)。
+    changed: Bool,
 }
 
 impl MessageAreaHandle {
+    pub(super) fn new(ui_id: UiId, reg: UiRegistry) -> Self {
+        Self { ui_id = ui_id, reg = reg, changed = FALSE }
+    }
+
+    /// 見た目の property を 1 つすぐに変える。
+    fn set(self, prop: UiProperty) {
+        self.changed = TRUE;
+        runtime::ui::ui_set_property(self.ui_id, prop);
+    }
+
+    /// 幅。大きさ (`UiSize`) か `auto()`。
+    ///
+    /// The width: a size (`UiSize`) or `auto()`.
+    pub fn set_width[W: Into[UiExtent]](self, value: W) { self.set(UiProperty::Width(value.into())); }
+    /// 高さ。大きさ (`UiSize`) か `auto()`。
+    ///
+    /// The height: a size (`UiSize`) or `auto()`.
+    pub fn set_height[H: Into[UiExtent]](self, value: H) { self.set(UiProperty::Height(value.into())); }
+    /// 左の外側の余白。
+    ///
+    /// The outer space on the left.
+    pub fn set_margin_left(self, value: UiSize) { self.set(UiProperty::MarginLeft(value)); }
+    /// 右の外側の余白。
+    ///
+    /// The outer space on the right.
+    pub fn set_margin_right(self, value: UiSize) { self.set(UiProperty::MarginRight(value)); }
+    /// 上の外側の余白。
+    ///
+    /// The outer space at the top.
+    pub fn set_margin_top(self, value: UiSize) { self.set(UiProperty::MarginTop(value)); }
+    /// 下の外側の余白。
+    ///
+    /// The outer space at the bottom.
+    pub fn set_margin_bottom(self, value: UiSize) { self.set(UiProperty::MarginBottom(value)); }
+    /// 左の内側の余白。
+    ///
+    /// The inner space on the left.
+    pub fn set_padding_left(self, value: UiSize) { self.set(UiProperty::PaddingLeft(value)); }
+    /// 右の内側の余白。
+    ///
+    /// The inner space on the right.
+    pub fn set_padding_right(self, value: UiSize) { self.set(UiProperty::PaddingRight(value)); }
+    /// 上の内側の余白。
+    ///
+    /// The inner space at the top.
+    pub fn set_padding_top(self, value: UiSize) { self.set(UiProperty::PaddingTop(value)); }
+    /// 下の内側の余白。
+    ///
+    /// The inner space at the bottom.
+    pub fn set_padding_bottom(self, value: UiSize) { self.set(UiProperty::PaddingBottom(value)); }
+    /// 背景の色 (背景の画像と排他。後から設定した方になる)。
+    ///
+    /// The background color (exclusive with the background image; the later one is used).
+    pub fn set_background_color(self, value: Color) { self.set(UiProperty::BackgroundColor(value)); }
+    /// 背景の画像 (`assets/` からのパス。背景の色と排他)。
+    ///
+    /// The background image (a path from `assets/`; exclusive with the background color).
+    pub fn set_background_image(self, value: String) { self.set(UiProperty::BackgroundImage(value)); }
+    /// 本文のフォント (Content API の `fonted` で部分ごとに変えたものはそちらが勝つ)。
+    ///
+    /// The font of the text (parts changed with the Content API's `fonted` keep theirs).
+    pub fn set_text_font(self, value: Font) { self.set(UiProperty::TextFont(value)); }
+    /// 本文の塊の横の置き方。
+    ///
+    /// How the text block is placed horizontally.
+    pub fn set_align(self, value: Align) { self.set(UiProperty::Align(value)); }
+    /// 本文の塊の縦の置き方。
+    ///
+    /// How the text block is placed vertically.
+    pub fn set_justify(self, value: Justify) { self.set(UiProperty::Justify(value)); }
+    /// 本文がはみ出したときの扱い。
+    ///
+    /// What to do when the text overflows.
+    pub fn set_overflow(self, value: Overflow) { self.set(UiProperty::Overflow(value)); }
+    /// スクロールするときに見せるところ。
+    ///
+    /// Which part to show when scrolling.
+    pub fn set_scroll_anchor(self, value: ScrollAnchor) { self.set(UiProperty::ScrollAnchor(value)); }
+    /// 本文の行の揃え。
+    ///
+    /// The alignment of the lines of the text.
+    pub fn set_text_align(self, value: TextAlign) { self.set(UiProperty::TextAlign(value)); }
+    /// 本文の行の高さ (文字の大きさに対する倍率)。
+    ///
+    /// The line height of the text (a multiple of the text size).
+    pub fn set_line_height(self, value: Float) { self.set(UiProperty::LineHeight(value)); }
+    /// 枠線の太さ。
+    ///
+    /// The border width.
+    pub fn set_border_width(self, value: UiSize) { self.set(UiProperty::BorderWidth(value)); }
+    /// 枠線の色。
+    ///
+    /// The border color.
+    pub fn set_border_color(self, value: Color) { self.set(UiProperty::BorderColor(value)); }
+    /// すべての角の丸みの半径。角ごとのものとは、後から呼んだ方が勝つ。
+    ///
+    /// The radius of all corners. Between this and the per-corner ones, the later call wins.
+    pub fn set_corner_radius(self, value: UiSize) { self.set(UiProperty::CornerRadius(value, 0)); }
+    /// 左上の角の丸みの半径。
+    ///
+    /// The radius of the top-left corner.
+    pub fn set_corner_radius_top_left(self, value: UiSize) { self.set(UiProperty::CornerRadius(value, corner_top_left())); }
+    /// 右上の角の丸みの半径。
+    ///
+    /// The radius of the top-right corner.
+    pub fn set_corner_radius_top_right(self, value: UiSize) { self.set(UiProperty::CornerRadius(value, corner_top_right())); }
+    /// 右下の角の丸みの半径。
+    ///
+    /// The radius of the bottom-right corner.
+    pub fn set_corner_radius_bottom_right(self, value: UiSize) {
+        self.set(UiProperty::CornerRadius(value, corner_bottom_right()));
+    }
+    /// 左下の角の丸みの半径。
+    ///
+    /// The radius of the bottom-left corner.
+    pub fn set_corner_radius_bottom_left(self, value: UiSize) {
+        self.set(UiProperty::CornerRadius(value, corner_bottom_left()));
+    }
+    /// 不透明度 (0〜1)。背景も本文も薄くする。
+    ///
+    /// The opacity (0 to 1). Fades both the background and the text.
+    pub fn set_opacity(self, value: Float) { self.set(UiProperty::Opacity(value)); }
+    /// 描く大きさの倍率 (中央を中心に、本文も含めて拡大する。レイアウトは変えない)。
+    ///
+    /// The drawing scale (around the center, text included; the layout does not change).
+    pub fn set_scale(self, value: Float) { self.set(UiProperty::Scale(value)); }
+
+    /// 見せる・隠す。隠しても場所は占め、文字送りは続く (クリックで scene は進む)。
+    ///
+    /// Shows or hides it. A hidden MessageArea still takes up its space and the text keeps revealing (clicks still advance the scene).
+    pub fn set_visible(self, visible: Bool) {
+        self.changed = TRUE;
+        set_visibility(self.ui_id, visible);
+        self.reg.set_hidden(self.ui_id, !visible);
+    }
+
+    /// 見え方を変える (`Visibility::Collapsed` なら場所も取らない)。
+    ///
+    /// Changes how it is shown (`Visibility::Collapsed` also frees its space).
+    pub fn set_visibility(self, value: Visibility) {
+        let hidden = match value {
+            Visibility::Visible => FALSE,
+            _ => TRUE,
+        };
+        self.set(UiProperty::Visibility(value));
+        self.reg.set_hidden(self.ui_id, hidden);
+    }
+
+    /// `MessageArea` で宣言した見た目に戻す (宣言で省いたものは std の既定の値)。状態ごとの見た目・遷移・ハンドラは変わらない。
+    /// 葉の scene が終わるとき・ロードするとき・ゲームをやめたときに std が呼ぶ。変えていなければ何もしない。
+    ///
+    /// Puts back the look declared on the `MessageArea` (std's defaults for what the declaration omits). Per-state looks,
+    /// transitions and handlers are unchanged. std calls it when a leaf scene ends, when a save is loaded and when the game is quit.
+    /// Does nothing if nothing was changed.
+    pub fn reset_look(self) {
+        if self.changed {
+            self.changed = FALSE;
+            apply_defaults(self.ui_id, ElementDefaults::MessageArea);
+            match self.reg.declared_message_area {
+                Some(m) => { m.apply_declared_look(); },
+                None => {},
+            }
+            self.reg.set_hidden(self.ui_id, FALSE);
+        }
+    }
+
     /// テキストを 1 つ積む。まだ描画されない。
     ///
     /// 引数はすべて**解決済みの絶対値**である。設定を読んで
@@ -2137,15 +2327,21 @@ pub(package) struct UiRegistry {
     hovered: Vec[UiId],
     /// focus のある要素。
     focused: Option[UiId],
+    /// ScenePage の MessageArea の宣言 (`MessageArea::materialize`)。scene が変えた見た目を戻すのに使う (`MessageAreaHandle::reset_look`)。
+    declared_message_area: Option[MessageArea],
 }
 
 impl UiRegistry {
+    fn set_declared_message_area(self, m: MessageArea) {
+        self.declared_message_area = Some(m);
+    }
+
     pub(package) fn new() -> Self {
         Self {
             parents = Vec::new(), texts = Vec::new(), behaviors = Vec::new(), names = Vec::new(),
             hovers = Vec::new(), disabled = Vec::new(), hidden = Vec::new(), loads = Vec::new(), loaded = Vec::new(),
             containers = Vec::new(), root = None, by_name = Map::new(),
-            hovered = Vec::new(), focused = None,
+            hovered = Vec::new(), focused = None, declared_message_area = None,
         }
     }
 
